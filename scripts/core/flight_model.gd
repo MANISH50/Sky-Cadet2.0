@@ -49,6 +49,7 @@ var flaps_deg := 0.0
 var gear_pos := 1.0       # 1 = down and locked, 0 = up
 var spoilers := 0.0       # 0..1 deployed
 var steer_angle := 0.0
+var _prev_flap_dcl := -1.0
 
 # ---------------------------------------------------------------- pilot inputs
 var elevator := 0.0   # -1 push .. +1 pull
@@ -293,6 +294,12 @@ func step(dt: float) -> void:
 		beta = asin(clampf(air.dot(right) / v, -1.0, 1.0))
 
 	# ---------------------------------------------------- aerodynamic coefficients
+	# Flap trim compensation (as fly-by-wire airliners do): when flaps move, the trimmed
+	# angle of attack changes so the wing keeps the same lift instead of ballooning.
+	var fdcl := flap_dcl()
+	if _prev_flap_dcl >= 0.0 and auto_trim and not on_ground:
+		alpha_trim -= (fdcl - _prev_flap_dcl) / cl_alpha
+	_prev_flap_dcl = fdcl
 	var a_crit := critical_alpha()
 	var cl := cl0 + flap_dcl() + cl_alpha * alpha
 	stalled = false

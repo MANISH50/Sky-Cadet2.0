@@ -43,14 +43,22 @@ func info() -> Dictionary:
 		"stand": stand_name,
 		"hold_name": hold_name,
 		"gate": to_global(gate_position()),
-		"gate_heading": 0.0,
+		"gate_heading": 180.0,
+		"push_end": to_global(pushback_end()),
+		"push_heading": 270.0,
 		"hold": to_global(hold_position()),
 		"origin": global_position,
 	}
 
 
+## Stand 3: the aircraft parks nose-in, facing the terminal (south).
 func gate_position() -> Vector3:
-	return apron_center + Vector3(0, 0, 10)
+	return apron_center + Vector3(0, 0, 40)
+
+
+## Where the tug leaves the aircraft after pushback (nose facing west).
+func pushback_end() -> Vector3:
+	return apron_center + Vector3(19, 0, -26)
 
 
 func hold_position() -> Vector3:
@@ -61,7 +69,7 @@ func hold_position() -> Vector3:
 ## Taxi route from the gate to the holding point (local coordinates), used for guidance.
 func taxi_route_out() -> Array[Vector3]:
 	var x1 := -runway_length / 2.0 + 50.0
-	return [gate_position(), Vector3(apron_center.x, 0, taxi_offset), Vector3(x1, 0, taxi_offset), hold_position()]
+	return [pushback_end(), Vector3(apron_center.x - 80.0, 0, taxi_offset), Vector3(x1, 0, taxi_offset), hold_position()]
 
 
 ## Taxi route from the far end of the runway back to the gate.
@@ -97,6 +105,34 @@ func is_on_runway_local(lx: float, lz: float) -> bool:
 
 
 # ====================================================================== build
+var _bridge: Node3D
+var _bridge_tunnel: MeshInstance3D
+var _bridge_ext := 1.0
+var _bridge_target := 1.0
+var _bridge_len := 0.0
+var _beacon: SpotLight3D
+var _beacon_mesh: MeshInstance3D
+
+
+func _process(dt: float) -> void:
+	if _bridge:
+		_bridge_ext = move_toward(_bridge_ext, _bridge_target, dt / 6.0)
+		var l := lerpf(_bridge_len * 0.45, _bridge_len, _bridge_ext)
+		_bridge_tunnel.scale = Vector3(1, 1, l)
+		_bridge_tunnel.position = Vector3(0, 0, -l / 2.0)
+	if _beacon:
+		_beacon.rotation.y += dt * 2.6
+		var white := fmod(_beacon.rotation.y, TAU) < PI
+		_beacon.light_color = Color(1, 1, 0.9) if white else Color(0.2, 1.0, 0.3)
+
+
+## Extend (true) or retract (false) the jet bridge at our stand.
+func set_bridge(extended: bool, instant := false) -> void:
+	_bridge_target = 1.0 if extended else 0.0
+	if instant:
+		_bridge_ext = _bridge_target
+
+
 func build(night: float) -> void:
 	_night = night
 	_build_surfaces()
@@ -219,7 +255,7 @@ func _build_taxi_markings() -> void:
 		# Holding position markings (double solid + double dashed) at 75 m from centre line.
 		for k in 4:
 			t.append(Transform3D(Basis.from_scale(Vector3(28, 1, 0.3)), Vector3(cx, y, 68.0 + k * 1.0)))
-	t.append(Transform3D(Basis.from_scale(Vector3(0.4, 1, apron_center.z - taxi_offset)), Vector3(apron_center.x, y, (apron_center.z + taxi_offset) / 2.0)))
+	t.append(Transform3D(Basis.from_scale(Vector3(0.4, 1, apron_center.z + 40.0 - taxi_offset)), Vector3(apron_center.x, y, (apron_center.z + 40.0 + taxi_offset) / 2.0)))
 	# Stand lead-in lines.
 	for s in [-160.0, -80.0, 80.0, 160.0]:
 		t.append(Transform3D(Basis.from_scale(Vector3(0.4, 1, 60)), Vector3(apron_center.x + s, y, apron_center.z - 10.0)))
@@ -317,6 +353,41 @@ func _build_buildings() -> void:
 	cab.position = tower.position + Vector3(0, 29.5, 0)
 	add_child(cab)
 	_box(Vector3(20, 1.5, 20), cab.position + Vector3(0, 4.2, 0), roof)
+	# Animated jet bridge for stand 3, from the terminal to the front-left door of a
+	# nose-in aircraft (door at local (-1.97, -13.2) -> world offset (+1.97, +13.2)).
+	var gp := gate_position()
+	var p0 := Vector3(gp.x + 14.0, 4.6, term_z - 30.0)
+	var p1 := Vector3(gp.x + 3.2, 4.6, gp.z + 13.2)
+	_bridge = Node3D.new()
+	_bridge.position = p0
+	add_child(_bridge)
+	_bridge.look_at_from_position(p0, p1, Vector3.UP)
+	_bridge_len = p0.distance_to(p1)
+	_bridge_tunnel = MeshInstance3D.new()
+	var tb := BoxMesh.new()
+	tb.size = Vector3(3.6, 3.4, 1.0)
+	_bridge_tunnel.mesh = tb
+	_bridge_tunnel.material_override = concrete
+	_bridge.add_child(_bridge_tunnel)
+	var rot := MeshInstance3D.new()
+	var rc := CylinderMesh.new()
+	rc.top_radius = 3.0
+	rc.bottom_radius = 3.0
+	rc.height = 4.0
+	rot.mesh = rc
+	rot.material_override = glass
+	rot.position = p0
+	add_child(rot)
+	# Rotating airport beacon on the tower (white/green), lit at night.
+	if _night > 0.3:
+		_beacon = SpotLight3D.new()
+		_beacon.position = cab.position + Vector3(0, 6.0, 0)
+		_beacon.spot_range = 6000.0
+		_beacon.spot_angle = 6.0
+		_beacon.light_energy = 12.0 * _night
+		_beacon.shadow_enabled = false
+		add_child(_beacon)
+		_beacon.rotation.x = deg_to_rad(-4.0)
 	# Hangars.
 	var hangar := _mat(Color(0.6, 0.64, 0.68))
 	for i in 3:

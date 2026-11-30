@@ -26,7 +26,11 @@ var _taxi: SpotLight3D
 var _nose_wheel: Node3D
 var _t := 0.0
 var _cabin_mat: StandardMaterial3D
-var parked := false   # scenery aircraft: everything on layer 1, no cockpit interior
+var parked := false
+var night := 0.0       # set by the flight scene: dims/brightens cockpit lighting
+var _screen_mats: Array[StandardMaterial3D] = []
+var _flood: OmniLight3D
+var _fcu_label: Label3D   # scenery aircraft: everything on layer 1, no cockpit interior
 
 var white := _mat(Color(0.95, 0.95, 0.97), 0.35)
 var blue := _mat(Color(0.05, 0.22, 0.55), 0.4)
@@ -333,6 +337,43 @@ func _build_cockpit_interior() -> void:
 		_box(Vector3(0.06, 0.75, 0.06), frame, e + Vector3(sx, 0.02, -0.62), Vector3(-20, 0, side * -8.0), self, L)
 		_box(Vector3(0.08, 0.08, 1.4), frame, e + Vector3(sx + side * 0.1, -0.38, -0.1), Vector3.ZERO, self, L)
 	_box(Vector3(2.9, 0.12, 1.0), panel, e + Vector3(cx, 0.42, -0.55), Vector3(12, 0, 0), self, L)
+	# FCU strip on the glareshield with live amber readouts.
+	_box(Vector3(1.1, 0.09, 0.16), _mat(Color(0.12, 0.13, 0.15), 0.6), e + Vector3(cx, -0.36, -0.86), Vector3(-8, 0, 0), self, L)
+	_fcu_label = Label3D.new()
+	_fcu_label.font_size = 40
+	_fcu_label.pixel_size = 0.0011
+	_fcu_label.modulate = Color(1.0, 0.7, 0.2)
+	_fcu_label.outline_size = 0
+	_fcu_label.shaded = false
+	_fcu_label.position = e + Vector3(cx, -0.31, -0.8)
+	_fcu_label.rotation_degrees = Vector3(-50, 0, 0)
+	_fcu_label.layers = L
+	_fcu_label.text = "SPD ---   HDG ---   ALT -----"
+	add_child(_fcu_label)
+	# Glowing top edges of the five display units seen below the glareshield.
+	for i in 5:
+		var sm := _mat(Color(0.05, 0.1, 0.16))
+		sm.emission_enabled = true
+		sm.emission = Color(0.35, 0.65, 1.0)
+		sm.emission_energy_multiplier = 0.0
+		_screen_mats.append(sm)
+		var sx := cx + (i - 2) * 0.42
+		_box(Vector3(0.34, 0.03, 0.02), sm, e + Vector3(sx, -0.47, -1.08), Vector3(-10, 0, 0), self, L)
+	# Side consoles, sliding-window rails and the first officer's seat.
+	var console := _mat(Color(0.24, 0.26, 0.29), 0.8)
+	_box(Vector3(0.35, 0.25, 1.4), console, e + Vector3(-0.55, -0.55, 0.2), Vector3.ZERO, self, L)
+	_box(Vector3(0.35, 0.25, 1.4), console, e + Vector3(cx + 1.1, -0.55, 0.2), Vector3.ZERO, self, L)
+	var seat := _mat(Color(0.18, 0.2, 0.26), 0.9)
+	_box(Vector3(0.55, 0.75, 0.15), seat, e + Vector3(cx * 2.0, -0.1, 0.55), Vector3(-8, 0, 0), self, L)
+	_box(Vector3(0.3, 0.22, 0.12), seat, e + Vector3(cx * 2.0, 0.38, 0.6), Vector3.ZERO, self, L)
+	# Warm flood light for night flying.
+	_flood = OmniLight3D.new()
+	_flood.position = e + Vector3(cx, 0.35, -0.45)
+	_flood.omni_range = 2.2
+	_flood.light_color = Color(1.0, 0.82, 0.6)
+	_flood.light_energy = 0.0
+	_flood.shadow_enabled = false
+	add_child(_flood)
 
 
 ## Animate the model from the simulation state.
@@ -383,3 +424,15 @@ func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 		ll.light_energy = 8.0 if (powered and sys.landing_lights) else 0.0
 	_taxi.light_energy = 5.0 if (powered and sys.taxi_lights and fm.gear_pos > 0.9) else 0.0
 	_cabin_mat.emission_energy_multiplier = 1.2 if powered else 0.0
+	for m in _screen_mats:
+		m.emission_energy_multiplier = (1.0 + night * 1.5) if powered else 0.0
+	if _flood:
+		_flood.light_energy = 0.5 * night if powered else 0.0
+
+
+## Live autopilot readout on the glareshield FCU.
+func set_fcu(ap: Autopilot, powered: bool) -> void:
+	if _fcu_label == null:
+		return
+	_fcu_label.visible = powered
+	_fcu_label.text = "SPD %03d   HDG %03d   ALT %05d   %s %s" % [int(ap.spd_sel), int(ap.hdg_sel), int(ap.alt_sel), "AP1" if ap.ap_on else "   ", "A/THR" if ap.athr_on else ""]

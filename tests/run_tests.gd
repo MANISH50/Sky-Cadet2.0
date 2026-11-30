@@ -19,6 +19,7 @@ func check(cond: bool, name: String, detail := "") -> void:
 func _ready() -> void:
 	print("== SkyCadet tests ==")
 	GameState.persist = false
+	GameState.settings.assist = 1
 	test_atmosphere()
 	test_vspeeds()
 	test_takeoff_roll()
@@ -32,8 +33,20 @@ func _ready() -> void:
 	test_lesson_conditions_parse()
 	test_checklist_conditions_parse()
 	test_ils_geometry()
+	test_badges()
+	test_beginner_assists()
 	await test_full_flight_scene()
+	GameState.settings.quality = 0
+	await test_full_flight_scene()
+	GameState.settings.quality = 2
+	await test_full_flight_scene()
+	GameState.settings.quality = 1
 	await test_lesson_scene()
+	await test_flight_director()
+	await test_rewind()
+	await test_pushback()
+	await test_traffic_runway_safety()
+	await test_challenges_load()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -418,6 +431,196 @@ func test_lesson_scene() -> void:
 	await get_tree().process_frame
 
 
+func test_badges() -> void:
+	print("badges")
+	GameState.progress.badges = {}
+	check(GameState.award_badge("butter"), "a new badge is awarded")
+	check(not GameState.award_badge("butter"), "a badge is only awarded once")
+	check(not GameState.award_badge("no_such_badge"), "unknown badges are rejected")
+	GameState.progress.badges = {}
+	var d := GameState.daily_challenge()
+	check(d.get("daily", false) and d.has("goal"), "daily challenge is generated", str(d.get("title", "")))
+
+
+func test_beginner_assists() -> void:
+	print("beginner assists")
+	var fm := new_fm()
+	fm.place_in_air(Vector3(0, 3000, 0), 90.0, 220.0, 0.0)
+	var fake := _AssistHost.new()
+	fake.fm = fm
+	GameState.settings.assist = 0
+	var max_bank := 0.0
+	var stalled := false
+	for i in 60 * 25:
+		fm.aileron = 1.0
+		fm.elevator = 1.0
+		fake.apply()
+		fm.step(1.0 / 60.0)
+		max_bank = maxf(max_bank, absf(fm.roll_deg))
+		stalled = stalled or fm.stalled
+	GameState.settings.assist = 1
+	check(max_bank < 40.0, "bank protection holds the bank near 33 degrees", "%.0f deg" % max_bank)
+	check(not stalled, "stall protection prevents a stall with full back stick")
+
+
+class _AssistHost:
+	## Runs the flight scene's Beginner assist logic against a bare FlightModel.
+	var fm: FlightModel
+	func apply() -> void:
+		var crit := fm.critical_alpha()
+		if fm.alpha > crit - deg_to_rad(3.0) and fm.elevator > -0.15:
+			fm.elevator = minf(fm.elevator, -0.15)
+		if absf(fm.roll_deg) > 33.0 and signf(fm.aileron) != -signf(fm.roll_deg):
+			fm.aileron = -signf(fm.roll_deg) * 0.3
+
+
+func _sim(f, seconds: float) -> void:
+	for i in int(seconds * 60.0):
+		f._sim_step(1.0 / 60.0)
+		if f.finished:
+			return
+
+
+func test_flight_director() -> void:
+	print("integration: hand-flying the ILS by following only the flight director bars")
+	var f = await _spawn({"mode": "lesson", "id": "L6_approach"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	f.ap.disengage()
+	f.ap.athr_on = true
+	f.ap.spd_sel = 180
+	f.sys.flaps_lever = 2
+	var fm: FlightModel = f.fm
+	var g: Guidance = f.guidance
+	var worst_v := 0.0
+	var worst_l := 0.0
+	var approach_seen := false
+	for i in 60 * 200:
+		# A pilot who simply puts the aircraft symbol on the flight-director cross.
+		var e := clampf((g.fd_pitch - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.05, -0.6, 0.6)
+		var a := clampf((g.fd_roll - fm.roll_deg) * 0.05, -0.6, 0.6)
+		f.ui.yoke.value = Vector2(a, e) if g.valid else Vector2.ZERO
+		f.ui.refresh(1.0 / 60.0)
+		f._sim_step(1.0 / 60.0)
+		if g.mode == "APPROACH":
+			approach_seen = true
+			if f.ils.dist_m < 12000.0:
+				worst_v = maxf(worst_v, absf(g.vertical_error_m))
+				worst_l = maxf(worst_l, absf(g.lateral_error_m))
+		if fm.agl_ft < 300.0:
+			break
+	check(approach_seen, "guidance switches to APPROACH mode")
+	check(worst_l < 120.0, "following the FD keeps the localizer inside 12 km", "worst %.0f m" % worst_l)
+	check(worst_v < 60.0, "following the FD keeps the glide path inside 12 km", "worst %.0f m" % worst_v)
+	check(f.guidance.path.size() > 0, "sky-path hoops generated")
+	f.queue_free()
+	await get_tree().process_frame
+
+
+func test_rewind() -> void:
+	print("integration: rewind and crash recovery")
+	var f = await _spawn({"mode": "lesson", "id": "L7_landing"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	_sim(f, 12.0)
+	var snaps: Array = f.recorder.snaps
+	var expected: Vector3 = snaps[snaps.size() - 20].fm.pos
+	var pos_now: Vector3 = f.fm.pos
+	f.rewind(10.0)
+	check(f.fm.pos.is_equal_approx(expected), "rewind restores the position from 10 s earlier", "%.0f m back" % pos_now.distance_to(f.fm.pos))
+	_sim(f, 3.0)
+	check(not f.finished and f.fm.alt_ft > 300.0, "simulation continues after rewind")
+	f.monitor._crash("test crash")
+	f.finish_flight(false)
+	check(f.finished, "crash ends the flight")
+	f.rewind(10.0)
+	check(not f.finished and f.monitor.crash_reason == "" and not get_tree().paused, "rewind after a crash resumes flying")
+	_sim(f, 2.0)
+	f.queue_free()
+	get_tree().paused = false
+	await get_tree().process_frame
+
+
+func test_pushback() -> void:
+	print("integration: pushback from the stand")
+	var f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	check(f.at_stand and absf(f.fm.heading_deg - 180.0) < 1.0, "aircraft parked nose-in at the stand")
+	f.atc.request()   # clearance
+	f.atc.request()   # pushback & start
+	check(f.pushback_state == "approaching", "pushback approved by ATC", f.pushback_state)
+	_sim(f, 10.0)
+	check(f.pushback_state == "connected", "tug connects", f.pushback_state)
+	f.sys.parking_brake = false
+	_sim(f, 70.0)
+	check(f.pushback_state == "disconnect" or f.pushback_state == "done", "pushback completes", f.pushback_state)
+	check(absf(f.fm.heading_deg - 270.0) < 2.0, "aircraft faces west after the push", "%.0f deg" % f.fm.heading_deg)
+	check(f.surface == "paved", "still on the apron")
+	check(f.monitor.total_penalty() == 0, "no penalties during pushback", str(f.monitor.penalties))
+	f.queue_free()
+	await get_tree().process_frame
+
+
+func test_traffic_runway_safety() -> void:
+	print("integration: AI traffic never uses the runway while the player is on it")
+	var f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	f._apply_start("runway")
+	f.atc.set_state(ATC.S.TAKEOFF)
+	var t: Traffic = f.traffic
+	t._timers["SKC_arr"] = 1.0
+	t._timers["SKC_dep"] = 2.0
+	var violations := 0
+	var seen := {}
+	for i in 60 * 300:
+		f._sim_step(1.0 / 60.0)
+		for p in t.planes:
+			seen[p.kind + ":" + p.phase] = true
+			if p.airport.code == "SKC" and p.phase in ["flare", "rollout", "lineup", "takeoff"]:
+				violations += 1
+	check(seen.size() > 0, "AI traffic spawned", str(seen.keys()))
+	check(seen.has("arrival:goaround") or seen.has("departure:holding"), "AI yields to the player (go-around or hold)", str(seen.keys()))
+	check(violations == 0, "no AI on the runway while the player occupies it", "%d frames" % violations)
+	f.queue_free()
+	await get_tree().process_frame
+
+
+func test_challenges_load() -> void:
+	print("integration: every challenge loads and its goal can be evaluated")
+	for c in GameState.challenges:
+		var f = await _spawn({"mode": "challenge", "id": c.id})
+		f.set_physics_process(false)
+		f.audio.enabled = false
+		f.audio.voice_enabled = false
+		_sim(f, 2.0)
+		var e1 := Expression.new()
+		var e2 := Expression.new()
+		var ok: bool = e1.parse(str(c.end), ["s", "f", "w", "ap"]) == OK and e2.parse(str(c.goal), ["s", "f", "w", "ap"]) == OK
+		if ok:
+			e2.execute([f.sys, f.fm, f, f.ap], null, false)
+			ok = not e2.has_execute_failed()
+		check(ok and not f.finished, "challenge %s starts and evaluates" % c.id)
+		f.queue_free()
+		get_tree().paused = false
+		await get_tree().process_frame
+	# Engine cut at V1 actually fails an engine.
+	var g = await _spawn({"mode": "challenge", "id": "C3_v1_cut"})
+	g.set_physics_process(false)
+	g.audio.enabled = false
+	g.sys.parking_brake = false
+	g.sys.throttle = 1.0
+	_sim(g, 30.0)
+	check(g.sys.engines[0].state == AircraftSystems.Eng.FAILED, "V1 cut fails engine 1 on the roll")
+	g.queue_free()
+	await get_tree().process_frame
+
+
 func _trainee_action(f, h: String, cond: String) -> void:
 	var sys: AircraftSystems = f.sys
 	if f.eval_condition(cond):
@@ -438,6 +641,7 @@ func _trainee_action(f, h: String, cond: String) -> void:
 		"ovh.seatbelt": sys.seatbelt_sign = true
 		"ovh.beacon": sys.beacon = true
 		"btn.atc": f.atc.request()
+		"pbrake": sys.parking_brake = "s.parking_brake" in cond and not "not s.parking_brake" in cond
 		"ped.eng_mode": sys.eng_mode_start = not sys.eng_mode_start
 		"ped.eng1_start": f.press_engine_start(0)
 		"ped.eng2_start": f.press_engine_start(1)

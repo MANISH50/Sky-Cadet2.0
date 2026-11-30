@@ -66,6 +66,9 @@ func chime(kind: String) -> void:
 				_tones.append([1200.0, 0.08, 0.3]); _tones.append([900.0, 0.08, 0.3]); _tones.append([700.0, 0.1, 0.3])
 		"cabin":
 			_tones.append([660.0, 0.35, 0.25]); _tones.append([520.0, 0.5, 0.25])
+		"thunder":
+			for i in 6:
+				_tones.append([45.0 + i * 7.0, 0.18, 0.35 - i * 0.04])
 		"click":
 			_tones.append([2000.0, 0.015, 0.2])
 		"stall":

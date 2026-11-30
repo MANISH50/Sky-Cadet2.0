@@ -12,23 +12,109 @@ func _ready() -> void:
 		out_dir = args[0]
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	get_window().size = Vector2i(1920, 1080)
-	await _menu()
-	await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
-	await _scenario("taxi_wide", {"mode": "lesson", "id": "L3_taxi"}, "WIDE", func(f): f.sys.taxi_lights = true)
-	await _scenario("runway_cockpit", {"mode": "free", "id": "free", "start": "runway"}, "COCKPIT", func(f): pass)
-	await _scenario("approach_cockpit", {"mode": "lesson", "id": "L6_approach"}, "COCKPIT", func(f): pass)
-	await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
-	await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
-	await _scenario("climb_top", {"mode": "lesson", "id": "L5_cruise"}, "TOP", func(f): f.ui.open_panel("fcu"))
-	await _scenario("night_mission", {"mode": "mission", "id": "M4_night"}, "WIDE", func(f): f.lesson_next())
-	await _scenario("pedestal", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("pedestal"))
-	await _scenario("checklist", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f): f.lesson_next(); f.ui.open_panel("checklist"))
-	await _scenario("debrief", {"mode": "lesson", "id": "L7_landing"}, "WIDE", func(f):
-		f.monitor.penalize("x", "Firm landing (-412 fpm)", 12)
-		f.monitor.landing = {"fpm": -412.0, "rating": "Hard", "centerline_m": 2.1, "distance_m": 420.0, "ias_kt": 128.0}
-		f.lesson.done = true
-		f.finish_flight(true))
+	var only := OS.get_environment("SHOTS")
+	if only == "" or only == "v1":
+		await _menu()
+		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
+		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
+		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	# ---- v2 features
+	await _menu2()
+	await _scenario("fd_cockpit", {"mode": "lesson", "id": "L6_approach"}, "COCKPIT", func(f):
+		f.ap.disengage()
+		_fly(f, 70.0))
+	await _scenario("hoops_wide", {"mode": "lesson", "id": "L7_landing"}, "WIDE", func(f): pass, 1.5)
+	await _scenario("in_cloud_night", {"mode": "challenge", "id": "C5_night"}, "COCKPIT", func(f): pass, 2.0)
+	await _scenario("clouds_above", {"mode": "mission", "id": "M2_return_crosswind"}, "WIDE", func(f):
+		f.sys.set_airborne(0, false)
+		f.fm.gear_pos = 0.0
+		f.fm.place_in_air(Vector3(85000, 2300, -6000), 270.0, 250.0, 0.0)
+		f.monitor.took_off = true, 1.0)
+	await _scenario("rain_ground_storm", {"mode": "mission", "id": "M4_night"}, "COCKPIT", func(f): f.lesson_next(), 3.0)
+	await _scenario("night_cockpit_glow", {"mode": "mission", "id": "M4_night"}, "COCKPIT", func(f):
+		f.lesson_next()
+		f.camera.look_pitch = deg_to_rad(-18.0), 1.0)
+	await _scenario("pushback_wide", {"mode": "mission", "id": "M1_first_revenue"}, "ORBIT", func(f):
+		f.lesson_next()
+		f.atc.request()
+		f.atc.request()
+		_fly(f, 10.0)
+		f.sys.parking_brake = false
+		_fly(f, 22.0)
+		f.camera.orbit_yaw = deg_to_rad(140.0)
+		f.camera.orbit_dist = 90.0, 0.5)
+	await _scenario("tyre_smoke", {"mode": "free", "id": "free", "start": "runway"}, "ORBIT", func(f):
+		f.lesson_next()
+		var tf := Transform3D(f.fm.basis, f.fm.pos)
+		for i in 3:
+			f.effects.tyre_smoke(tf * Vector3(-4.0 + i * 4.0, -3.2, 20.0 + i * 6.0), 1.2)
+		f.camera.orbit_yaw = deg_to_rad(30.0)
+		f.camera.orbit_dist = 70.0, 0.05)
+	await _scenario("ai_traffic", {"mode": "free", "id": "free", "start": "runway_hold"}, "COCKPIT", func(f):
+		f.lesson_next()
+		var ap: Airport = f.world.airports["SKC"]
+		f.traffic._spawn_arrival(ap)
+		f.traffic.planes[0].along = -1400.0
+		_fly(f, 18.0)
+		f.camera.look_yaw = deg_to_rad(35.0)
+		f.camera.look_pitch = deg_to_rad(-3.0), 0.3)
+	await _scenario("debrief_v2", {"mode": "challenge", "id": "C1_butter"}, "WIDE", func(f):
+		f.lesson_next()
+		f.monitor.penalize("taxispd", "Taxi speed above 30 knots", 5)
+		f.monitor.landing = {"fpm": -390.0, "rating": "Hard", "centerline_m": 9.5, "distance_m": 950.0, "ias_kt": 131.0, "on_runway": true}
+		f.landed = true
+		f.finish_flight(false))
+	await _perf()
 	get_tree().quit()
+
+
+func _fly(f, seconds: float) -> void:
+	for i in int(seconds * 60.0):
+		f.ui.refresh(1.0 / 60.0)
+		var g: Guidance = f.guidance
+		if g.valid and not f.fm.on_ground:
+			var e := clampf((g.fd_pitch - f.fm.pitch_deg) * 0.12 - rad_to_deg(f.fm.q) * 0.05, -0.6, 0.6)
+			var a := clampf((g.fd_roll - f.fm.roll_deg) * 0.05, -0.6, 0.6)
+			f.ui.yoke.value = Vector2(a, e)
+		f._sim_step(1.0 / 60.0)
+
+
+func _menu2() -> void:
+	GameState.progress.badges = {"butter": "2026-11-30", "first_solo": "2026-11-30", "night_owl": "2026-11-30"}
+	var m: Node = load("res://scenes/main_menu.tscn").instantiate()
+	add_child(m)
+	await _frames(15)
+	m.show_challenges()
+	await _frames(8)
+	_save("menu_challenges")
+	m.show_settings()
+	await _frames(8)
+	_save("menu_settings")
+	m.show_logbook()
+	await _frames(8)
+	_save("menu_logbook")
+	m.queue_free()
+	await _frames(2)
+
+
+func _perf() -> void:
+	for q in [0, 2]:
+		GameState.settings.quality = q
+		GameState.session = {"mode": "mission", "id": "M6_checkride"}
+		var f: Node = load("res://scenes/flight.tscn").instantiate()
+		add_child(f)
+		await _frames(5)
+		f.audio.enabled = false
+		f.camera.set_mode("WIDE")
+		await _frames(30)
+		var t0 := Time.get_ticks_usec()
+		await _frames(90)
+		var ms := (Time.get_ticks_usec() - t0) / 90000.0
+		print("PERF quality=%s  %.1f ms/frame (software renderer)" % [GameState.QUALITY_NAMES[q], ms])
+		_save("perf_quality_%d" % q)
+		f.queue_free()
+		await _frames(3)
+	GameState.settings.quality = 1
 
 
 func _menu() -> void:

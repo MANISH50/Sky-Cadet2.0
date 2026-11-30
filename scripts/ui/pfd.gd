@@ -110,6 +110,15 @@ func _draw_attitude(fm: FlightModel, c: Vector2, rect: Rect2, s: float) -> void:
 	draw_rect(Rect2(c - Vector2(68, 2) * s, Vector2(36, 4) * s), YELLOW)
 	draw_rect(Rect2(c + Vector2(32, -2) * s, Vector2(36, 4) * s), YELLOW)
 	draw_rect(Rect2(c - Vector2(4, 4) * s, Vector2(8, 8) * s), YELLOW)
+	# Flight director bars: fly the yellow aircraft symbol onto the green cross.
+	if w.guidance_on and w.guidance and w.guidance.valid:
+		var g: Guidance = w.guidance
+		var fy := clampf(c.y - (g.fd_pitch - pitch) * ppd, rect.position.y + 10 * s, rect.end.y - 10 * s)
+		var fx := clampf(c.x + (g.fd_roll - roll) * 2.6 * s, rect.position.x + 10 * s, rect.end.x - 10 * s)
+		draw_line(Vector2(c.x - 60 * s, fy), Vector2(c.x + 60 * s, fy), GREEN, 3.0)
+		draw_line(Vector2(fx, c.y - 60 * s), Vector2(fx, c.y + 60 * s), GREEN, 3.0)
+		if g.flare_cue and w.assist_level == 0:
+			_txt(Vector2(rect.position.x, rect.position.y + 60 * s), "FLARE", Color(1, 0.9, 0.2), int(34 * s), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
 	# Slip/skid indicator under the roll pointer.
 	var slip := clampf(rad_to_deg(fm.beta) * 2.0, -12, 12) * s
 	draw_rect(Rect2(base + Vector2(slip - 7 * s, 2 * s), Vector2(14, 4) * s), bank_col)

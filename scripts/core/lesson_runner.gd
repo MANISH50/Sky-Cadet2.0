@@ -42,6 +42,12 @@ func next_pressed() -> void:
 		_go(index + 1)
 
 
+## Used by REWIND to return to an earlier step.
+func jump_to(i: int) -> void:
+	done = false
+	_go(clampi(i, 0, steps.size() - 1))
+
+
 func _go(i: int) -> void:
 	index = i
 	step_time = 0.0

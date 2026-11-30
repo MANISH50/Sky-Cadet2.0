@@ -17,6 +17,7 @@ var active := {}                  # currently active alert ids
 var flight_time := 0.0
 var airborne_time := 0.0
 var took_off := false
+var tolerance := 1.0     # landing grading: 1.3 for Beginner, 0.85 for Pro
 var w
 var _once := {}
 var _callouts_done := {}
@@ -159,7 +160,7 @@ func _on_touchdown(fm: FlightModel, sys: AircraftSystems) -> void:
 		"pitch_deg": fm.pitch_deg,
 		"on_runway": w.on_runway,
 	}
-	var a := absf(fpm)
+	var a := absf(fpm) / tolerance
 	var rating := "Butter!"
 	if a > 600.0:
 		rating = "Very hard - maintenance inspection required"
@@ -184,6 +185,42 @@ func _on_touchdown(fm: FlightModel, sys: AircraftSystems) -> void:
 		penalize("long", "Long landing - beyond the touchdown zone", 10)
 	if fm.pitch_deg < -0.5:
 		penalize("nose", "Nose-wheel-first landing", 15)
+
+
+## Specific, actionable advice for the debrief, based on what went wrong.
+func tips() -> Array:
+	var t := []
+	if not landing.is_empty():
+		var fpm: float = landing.fpm
+		if fpm < -360.0:
+			t.append("Hard landing: at 30 ft pull the thrust to idle and raise the nose 2-3 degrees, then hold it - let the aircraft settle.")
+		elif fpm > -60.0 and float(landing.distance_m) > 800.0:
+			t.append("You floated in the flare: once the nose is up 2-3 degrees, stop pulling and let it touch down.")
+		if float(landing.centerline_m) > 8.0:
+			t.append("Off the centre line: line up early on final and make small rudder corrections in the flare.")
+		if float(landing.distance_m) > 900.0:
+			t.append("Long landing: aim at the big white aiming-point blocks 300 m past the threshold and fly the glide path (2 white, 2 red PAPI).")
+		if float(landing.distance_m) < 100.0:
+			t.append("Very short touchdown: stay on the glide path all the way - don't duck under it close to the runway.")
+	var tip_for := {
+		"taxispd": "Keep taxi speed below 20 kt (10 kt in turns); jets accelerate at idle, so brake gently and often.",
+		"stall": "Stall: if you hear STALL, push the nose down and add thrust - never keep pulling.",
+		"flapspd": "Flap overspeed: check the speed tape red-and-black limit before selecting each flap setting.",
+		"gearspd": "Lower the gear below 250 kt.",
+		"sink": "SINK RATE: keep the descent below about 1000 ft/min close to the ground.",
+		"belts": "Seat-belt sign ON for takeoff, landing and turbulence.",
+		"lights": "Landing lights ON below 10 000 ft.",
+		"xpdr": "Set the transponder to TA/RA before entering the runway.",
+		"tail": "Tail strike: rotate smoothly at about 3 degrees per second and stop at 15 degrees.",
+		"excursion": "Stay on the paved surface: slow down before turns and follow the yellow line.",
+		"hot": "Hot start: wait until N2 passes 20% before moving the fuel lever to RUN.",
+	}
+	for id in tip_for:
+		if _once.has(id):
+			t.append(tip_for[id])
+	if comfort < 70.0:
+		t.append("Passengers were uncomfortable: keep the bank at 25 degrees or less and make gentle pitch changes.")
+	return t.slice(0, 4)
 
 
 func _crash(reason: String) -> void:

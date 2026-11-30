@@ -111,10 +111,10 @@ func _build_ui() -> void:
 	rank.add_theme_constant_override("outline_size", 6)
 	rank.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	left.add_child(rank)
-	for d in [["Flight School", show_lessons], ["Passenger Flights", show_missions], ["Free Flight", show_free], ["Pilot Logbook", show_logbook], ["Settings", show_settings]]:
+	for d in [["Flight School", show_lessons], ["Passenger Flights", show_missions], ["Challenges", show_challenges], ["Free Flight", show_free], ["Pilot Logbook", show_logbook], ["Settings", show_settings]]:
 		var b := Button.new()
 		b.text = d[0]
-		b.custom_minimum_size = Vector2(480, 86)
+		b.custom_minimum_size = Vector2(480, 76)
 		b.add_theme_font_size_override("font_size", 32)
 		b.pressed.connect(d[1])
 		left.add_child(b)
@@ -155,7 +155,9 @@ func _theme() -> Theme:
 	bd.bg_color = Color(0.25, 0.25, 0.28, 0.9)
 	t.set_stylebox("normal", "Button", bn)
 	t.set_stylebox("hover", "Button", bh)
-	t.set_stylebox("pressed", "Button", bh)
+	var bsel := bn.duplicate()
+	bsel.bg_color = Color(0.15, 0.55, 0.35, 0.95)
+	t.set_stylebox("pressed", "Button", bsel)
 	t.set_stylebox("disabled", "Button", bd)
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	return t
@@ -242,6 +244,17 @@ func _time_str(h: float) -> String:
 	return "%02d:%02d" % [int(h), int((h - int(h)) * 60)]
 
 
+func show_challenges() -> void:
+	_clear("Challenges", "Short, focused scenarios - perfect for practising one skill. Each takes a couple of minutes. Beat the goal to earn stars and badges.")
+	var daily := GameState.daily_challenge()
+	var done_today: bool = GameState.progress.get("daily_done", "") == Time.get_date_string_from_system()
+	_card("★ " + str(daily.title), "%s\nGOAL: %s\nToday's weather: wind %03d/%d kt, %s.%s" % [daily.brief, daily.goal_text, int(daily.wind_from), int(daily.wind_kt), _time_str(daily.time_h), "\nCompleted today - come back tomorrow for a new one!" if done_today else "  Double XP!"], -1, false, func(): GameState.start_challenge(str(daily.id), true))
+	for c in GameState.challenges:
+		var stars := int(GameState.progress.challenges.get(c.id, 0))
+		var id: String = c.id
+		_card(c.title, "%s\nGOAL: %s" % [c.brief, c.goal_text], stars, false, func(): GameState.start_challenge(id))
+
+
 func show_free() -> void:
 	_clear("Free Flight", "Practise anything, no score.")
 	_card("Cold & Dark at the Gate", "Start from a completely powered-down aircraft at Cadet International.", -1, false, func(): GameState.start_free_flight("gate_cold"))
@@ -254,10 +267,35 @@ func show_free() -> void:
 func show_logbook() -> void:
 	var p: Dictionary = GameState.progress
 	_clear("Pilot Logbook", "Rank: %s\nExperience: %d XP\nFlight hours: %.1f\nPassenger flights: %d\nLandings: %d\nBest landing: %s" % [GameState.rank_name(), p.xp, p.hours, p.flights, p.landings, ("%d fpm" % int(p.best_landing_fpm)) if p.landings > 0 else "-"])
+	var bh := Label.new()
+	bh.text = "Badges (%d / %d)" % [p.badges.size(), GameState.BADGES.size()]
+	bh.add_theme_font_size_override("font_size", 30)
+	bh.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+	_content.add_child(bh)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 30)
+	_content.add_child(grid)
+	for id in GameState.BADGES:
+		var b: Dictionary = GameState.BADGES[id]
+		var got: bool = p.badges.has(id)
+		var bl := Label.new()
+		bl.text = ("● " if got else "○ ") + b.title + " - " + b.desc
+		bl.custom_minimum_size = Vector2(520, 0)
+		bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		bl.add_theme_font_size_override("font_size", 20)
+		bl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35) if got else Color(0.5, 0.52, 0.56))
+		grid.add_child(bl)
+	var lh := Label.new()
+	lh.text = "Recent flights"
+	lh.add_theme_font_size_override("font_size", 30)
+	_content.add_child(lh)
 	for e in p.logbook:
 		var title := ""
 		if e.kind == "lesson":
 			title = GameState.lesson_by_id(e.id).get("title", e.id)
+		elif e.kind == "challenge":
+			title = GameState.challenge_by_id(e.id).get("title", e.id)
 		else:
 			title = GameState.mission_by_id(e.id).get("title", e.id)
 		var l := Label.new()
@@ -268,6 +306,15 @@ func show_logbook() -> void:
 
 func show_settings() -> void:
 	_clear("Settings")
+	_option_row("Assist level", GameState.ASSIST_NAMES, "assist", "Beginner: auto-rudder, stall and bank protection, flare cue, gentler scoring.  Pro: no aids, no guidance, stricter scoring, +25% XP.")
+	_option_row("Graphics quality", GameState.QUALITY_NAMES, "quality", "Low for older phones (fewer clouds, trees and effects, no shadows). High adds shadows, MSAA and full effects.")
+	for opt in [["flight_guidance", "Flight director & sky-path hoops"], ["haptics", "Vibration (touchdown, stall, warnings)"]]:
+		var cb2 := CheckButton.new()
+		cb2.text = opt[1]
+		cb2.button_pressed = GameState.settings.get(opt[0], true)
+		var key2: String = opt[0]
+		cb2.toggled.connect(func(v): GameState.settings[key2] = v; GameState.save_progress())
+		_content.add_child(cb2)
 	for opt in [["voice", "Voice callouts, instructor & ATC speech"], ["sound", "Engine & cockpit sounds"], ["invert_pitch", "Invert pitch (drag UP = nose up)"], ["auto_trim", "Auto-trim assist (recommended for beginners)"], ["show_guidance", "Green taxi guidance chevrons"]]:
 		var cb := CheckButton.new()
 		cb.text = opt[1]
@@ -297,7 +344,37 @@ func show_settings() -> void:
 		GameState.progress.missions = {}
 		GameState.progress.xp = 0
 		GameState.progress.logbook = []
+		GameState.progress.challenges = {}
+		GameState.progress.badges = {}
 		GameState.save_progress()
 		_update_rank()
 		show_settings())
 	_content.add_child(reset)
+
+
+func _option_row(title: String, names: Array, key: String, help: String) -> void:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	var l := Label.new()
+	l.text = title
+	l.custom_minimum_size = Vector2(300, 0)
+	hb.add_child(l)
+	for i in names.size():
+		var b := Button.new()
+		b.text = names[i]
+		b.toggle_mode = true
+		b.button_pressed = int(GameState.settings.get(key, 1)) == i
+		b.custom_minimum_size = Vector2(170, 64)
+		var idx := i
+		b.pressed.connect(func():
+			GameState.settings[key] = idx
+			GameState.save_progress()
+			show_settings())
+		hb.add_child(b)
+	_content.add_child(hb)
+	var h := Label.new()
+	h.text = help
+	h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	h.add_theme_font_size_override("font_size", 19)
+	h.add_theme_color_override("font_color", Color(0.7, 0.72, 0.76))
+	_content.add_child(h)

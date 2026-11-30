@@ -20,6 +20,9 @@ var progress := {
 	"hours": 0.0,
 	"best_landing_fpm": 0.0,
 	"logbook": [],
+	"challenges": {},   # id -> best stars
+	"badges": {},       # id -> date earned
+	"daily_done": "",   # date of the last completed daily challenge
 }
 var settings := {
 	"voice": true,
@@ -27,17 +30,40 @@ var settings := {
 	"invert_pitch": false,     # false = drag down to pull back (like a real stick)
 	"sensitivity": 1.0,
 	"auto_trim": true,
-	"show_guidance": true,
+	"show_guidance": true,      # green taxi chevrons
+	"flight_guidance": true,    # flight director bars + sky-path hoops
+	"assist": 0,                # 0 Beginner, 1 Normal, 2 Pro
+	"quality": 1,               # 0 Low, 1 Medium, 2 High
+	"haptics": true,
+}
+const ASSIST_NAMES := ["Beginner", "Normal", "Pro"]
+const QUALITY_NAMES := ["Low", "Medium", "High"]
+const BADGES := {
+	"first_solo": {"title": "First Solo", "desc": "Land any flight by yourself."},
+	"first_pax": {"title": "Revenue Pilot", "desc": "Complete a passenger flight."},
+	"landings_10": {"title": "Ten Landings", "desc": "Log 10 landings."},
+	"butter": {"title": "Butter!", "desc": "Touch down softer than 100 ft/min."},
+	"perfect": {"title": "By the Book", "desc": "Finish a passenger flight with zero examiner notes."},
+	"graduate": {"title": "Graduate", "desc": "Complete all Flight School lessons."},
+	"honours": {"title": "Honours Graduate", "desc": "3 stars in every lesson."},
+	"night_owl": {"title": "Night Owl", "desc": "Land at night."},
+	"engine_out": {"title": "Cool Under Pressure", "desc": "Survive an engine failure and land or reach safe altitude."},
+	"crosswind": {"title": "Crosswind Ace", "desc": "Win the crosswind landing challenge."},
+	"no_rewind": {"title": "No Second Chances", "desc": "Complete a passenger flight without rewinding."},
+	"daily": {"title": "Daily Flyer", "desc": "Complete a daily challenge."},
+	"captain": {"title": "Four Stripes", "desc": "Reach the rank of Captain."},
 }
 var session := {}
 var persist := true   # tests switch this off so they never touch the player's save
 var lessons: Array = []
 var missions: Array = []
+var challenges: Array = []
 
 
 func _ready() -> void:
 	lessons = _load_json("res://data/lessons.json")
 	missions = _load_json("res://data/missions.json")
+	challenges = _load_json("res://data/challenges.json")
 	load_progress()
 
 
@@ -86,6 +112,38 @@ func mission_by_id(id: String) -> Dictionary:
 	return {}
 
 
+func challenge_by_id(id: String) -> Dictionary:
+	for c in challenges:
+		if c.id == id:
+			return c
+	return {}
+
+
+## Today's daily challenge: a challenge picked by date with date-seeded weather.
+func daily_challenge() -> Dictionary:
+	var d := Time.get_date_dict_from_system()
+	var seed_val := int(d.year) * 400 + int(d.month) * 32 + int(d.day)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var base: Dictionary = challenges[seed_val % challenges.size()].duplicate(true)
+	base["daily"] = true
+	base["title"] = "Daily: " + str(base.title)
+	if not base.has("wind_from"):
+		base["wind_from"] = rng.randi_range(40, 140)
+		base["wind_kt"] = rng.randi_range(4, 18)
+	base["time_h"] = [8.0, 12.0, 16.5, 19.0, 22.0][rng.randi_range(0, 4)]
+	base["gust_kt"] = rng.randi_range(0, 8)
+	return base
+
+
+func award_badge(id: String) -> bool:
+	if not BADGES.has(id) or progress.badges.has(id):
+		return false
+	progress.badges[id] = Time.get_date_string_from_system()
+	save_progress()
+	return true
+
+
 func lesson_unlocked(index: int) -> bool:
 	if index == 0:
 		return true
@@ -114,7 +172,11 @@ func next_rank_xp() -> int:
 
 
 func record_result(kind: String, id: String, stars: int, xp: int, flight_seconds: float, landed: bool, landing_fpm: float) -> void:
-	var table: Dictionary = progress.lessons if kind == "lesson" else progress.missions
+	var table: Dictionary = progress.lessons
+	if kind == "mission":
+		table = progress.missions
+	elif kind == "challenge":
+		table = progress.challenges
 	if stars > 0:
 		table[id] = maxi(int(table.get(id, 0)), stars)
 	progress.xp += xp
@@ -139,6 +201,11 @@ func start_lesson(id: String) -> void:
 
 func start_mission(id: String) -> void:
 	session = {"mode": "mission", "id": id}
+	get_tree().change_scene_to_file("res://scenes/flight.tscn")
+
+
+func start_challenge(id: String, daily := false) -> void:
+	session = {"mode": "challenge", "id": id, "daily": daily}
 	get_tree().change_scene_to_file("res://scenes/flight.tscn")
 
 

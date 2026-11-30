@@ -41,6 +41,37 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Learn faster (v2)
+* **Flight director + sky path:** green FD bars on the PFD and 3D hoops in the sky show exactly
+  where to fly on takeoff, along the route and down the ILS (green = on path, amber = off), plus a
+  glide-path ribbon to the runway. A test shows that simply following the bars flies the ILS to
+  within a few metres.
+* **Rewind & replay:** REW goes back 10 seconds (free in lessons, -2 points in passenger flights;
+  also offered after a crash). After landing, *Watch Replay* plays the last approach with chase,
+  tower and wheel cameras, slow motion at touchdown and live data.
+* **Assist levels:** Beginner (auto-rudder incl. engine-failure yaw and runway centreline hold,
+  stall and bank protection, FLARE cue, gentler grading), Normal, Pro (no aids, stricter, +25% XP).
+* **Challenges:** 7 two-minute scenarios (butter landing, 25 kt crosswind, engine failure at V1,
+  go-around, night approach in mist, short-field stop, taxi time trial) plus a **daily challenge**
+  with date-seeded weather and double XP.
+* **Badges** (13) shown in the logbook, **vibration** on touchdown/stall/warnings, a **WHY?**
+  button on instructor steps explaining the real-world reason, and **instructor tips** in every
+  debrief based on what went wrong.
+
+## Graphics & atmosphere (v2)
+* **Graphics quality** Low / Medium / High (render scale, shadows, MSAA, glow, tree/building
+  counts, cloud and particle counts, water shader). Low renders about 3.5x faster than High.
+* **Weather:** cumulus cloud layers you fly through (whiteout and bumps inside), rain with drops
+  streaming over the windscreen, thunderstorms with lightning and thunder, animated sea with
+  sun glint, sun glare and lens flare.
+* **Effects:** tyre smoke on touchdown, engine exhaust shimmer, contrails above FL260, wingtip
+  vapour at high angle of attack in humid air, runway spray, reverser dust.
+* **Living airports:** AI airliners that land and take off, sequenced around you (they go
+  around or hold short; ATC tells you to hold for landing traffic), apron vehicles with flashing
+  beacons, a pushback tug and jet bridge for nose-in stands, a rotating airport beacon at night.
+* **3D cockpit:** live FCU readout on the glareshield, glowing display edges, side consoles,
+  first officer's seat and a warm flood light at night.
+
 ## Realism features
 * Force-based flight model: lift from angle of attack with flap/gear/spoiler effects, ground
   effect, stall and stall warning, drag rise, thrust lapse with altitude and speed, turbofan
@@ -109,7 +140,9 @@ and builds a debug APK, which you can download from the run's artifacts.
 ```
 godot --headless --path . res://tests/run_tests.tscn
 ```
-The suite checks the atmosphere, V-speeds, takeoff distance, stall, idle glide, turning, taxi
+The suite (98 checks) also covers the flight director, rewind, pushback, AI traffic runway
+safety, assists, badges and every challenge, and runs the full flight at Low and High quality.
+It checks the atmosphere, V-speeds, takeoff distance, stall, idle glide, turning, taxi
 handling, the engine start sequence, all lesson/checklist conditions and ILS geometry, then flies
 two integration runs: a full SKC → HBF flight (takeoff, NAV route, descent, ILS capture, flare,
 landing, rollout) and lesson 2 driven only by its own instructor steps.

@@ -32,6 +32,14 @@ var instructor: PanelContainer
 var instr_title: Label
 var instr_text: RichTextLabel
 var instr_next: Button
+var instr_why: Button
+var _why_text := ""
+var _instr_base := ""
+var _why_open := false
+var overlay: WeatherOverlay
+var toast_label: Label
+var _toast_t := 0.0
+var replay_mode := false
 var instr_progress: Label
 var atc_strip: RichTextLabel
 var atc_log: Array = []
@@ -115,6 +123,22 @@ func setup(flight) -> void:
 	highlight.ui = self
 	highlight.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(highlight)
+	overlay = WeatherOverlay.new()
+	overlay.w = w
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(overlay)
+	root.move_child(overlay, 0)
+	toast_label = Label.new()
+	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label.add_theme_font_size_override("font_size", 30)
+	toast_label.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
+	toast_label.add_theme_constant_override("outline_size", 8)
+	toast_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toast_label.position = Vector2(0, 160)
+	toast_label.size = Vector2(1920, 50)
+	root.add_child(toast_label)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -226,6 +250,7 @@ func _build_top_bar() -> void:
 		["btn.atc", "ATC", "radio", func(): open_panel("atc")],
 		["btn.hide", "PANEL", "hide", func(): panel_hidden = not panel_hidden; _layout()],
 		["btn.simrate", "SIM", "x1", func(): w.cycle_sim_rate()],
+		["btn.rewind", "REW", "10 sec", func(): w.rewind(10.0)],
 	]
 	for d in defs:
 		var b := _tb(d[0], d[1], "key", d[2])
@@ -447,18 +472,66 @@ func _build_instructor() -> void:
 	instr_next.custom_minimum_size = Vector2(220, 60)
 	instr_next.size_flags_horizontal = Control.SIZE_SHRINK_END
 	instr_next.pressed.connect(func(): w.lesson_next())
-	vb.add_child(instr_next)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 14)
+	vb.add_child(row)
+	instr_why = Button.new()
+	instr_why.text = "WHY?"
+	instr_why.custom_minimum_size = Vector2(150, 60)
+	instr_why.pressed.connect(func():
+		_why_open = not _why_open
+		_refresh_instr_text())
+	row.add_child(instr_why)
+	row.add_child(instr_next)
 
 
-func show_instruction(title: String, text: String, step_no: int, total: int, needs_next: bool) -> void:
+func show_instruction(title: String, text: String, step_no: int, total: int, needs_next: bool, why := "") -> void:
 	instructor.visible = true
 	instr_title.text = "FLIGHT INSTRUCTOR  ·  " + title
 	instr_progress.text = "%d / %d" % [step_no, total]
-	instr_text.text = text
+	_instr_base = text
+	_why_text = why
+	_why_open = false
+	instr_why.visible = why != ""
+	_refresh_instr_text()
 	instr_next.visible = needs_next
 	instr_next.text = "NEXT  >" if step_no < total else "FINISH"
 	instructor.reset_size()
 	call_deferred("_layout")
+
+
+func _refresh_instr_text() -> void:
+	var t := _instr_base
+	if _why_open and _why_text != "":
+		t += "\n[color=#8fd3ff][i]Why: " + _why_text + "[/i][/color]"
+	instr_text.text = t
+	instr_why.text = "HIDE" if _why_open else "WHY?"
+	instructor.reset_size()
+	call_deferred("_layout")
+
+
+func toast(text: String) -> void:
+	toast_label.text = text
+	_toast_t = 3.5
+
+
+func hide_debrief() -> void:
+	debrief.visible = false
+	dim.visible = false
+	highlight.visible = true
+
+
+## Hide everything but the replay overlay while the landing replay plays.
+func set_replay_mode(on: bool) -> void:
+	replay_mode = on
+	top_bar.visible = not on
+	main_panel.visible = not on
+	debrief.visible = not on and w.finished
+	dim.visible = not on and w.finished
+	atc_strip.visible = false
+	mission_strip.visible = not on
+	overlay.visible = not on
 
 
 func hide_instruction() -> void:
@@ -486,6 +559,8 @@ func add_atc(station: String, text: String, is_pilot: bool) -> void:
 	var line := ""
 	if is_pilot:
 		line = "[color=#9ad0ff]YOU:[/color] " + text
+	elif station == "":
+		line = text
 	else:
 		line = "[color=#7dff9a]%s:[/color] %s" % [station.to_upper(), text]
 	atc_log.append(line)
@@ -768,6 +843,18 @@ func show_debrief(data: Dictionary) -> void:
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 20)
 	vb.add_child(hb)
+	if data.get("rewind", false):
+		var rw := Button.new()
+		rw.text = "Rewind & Retry"
+		rw.custom_minimum_size = Vector2(240, 70)
+		rw.pressed.connect(func(): w.rewind(10.0))
+		hb.add_child(rw)
+	if data.get("replay", false):
+		var rp := Button.new()
+		rp.text = "Watch Replay"
+		rp.custom_minimum_size = Vector2(240, 70)
+		rp.pressed.connect(func(): w.play_replay())
+		hb.add_child(rp)
 	var retry := Button.new()
 	retry.text = "Fly Again"
 	retry.custom_minimum_size = Vector2(240, 70)
@@ -890,6 +977,10 @@ func refresh(dt: float) -> void:
 			_refresh_atc()
 	if panel == "checklist" and Engine.get_process_frames() % 20 == 0:
 		_refresh_checklist()
+	_toast_t -= dt
+	toast_label.visible = _toast_t > 0.0
+	toast_label.size.x = root.get_viewport_rect().size.x
+	(_btns["btn.rewind"] as TouchButton).disabled = not w.recorder.can_rewind()
 	_callout_t -= dt
 	callout_label.visible = _callout_t > 0.0
 	mission_strip.text = w.status_text()

@@ -48,7 +48,7 @@ func _pilot(text: String) -> void:
 func request_label() -> String:
 	match state:
 		S.PARKED: return "Request IFR clearance"
-		S.CLEARANCE: return "Request start-up"
+		S.CLEARANCE: return "Request pushback & start" if w.at_stand else "Request start-up"
 		S.STARTUP: return "Request taxi"
 		S.TAXI: return "Ready for departure"
 		S.DEPARTURE: return "Request approach"
@@ -66,10 +66,18 @@ func request() -> void:
 			_say(o.name + " Delivery", "%s, cleared to %s, runway %s departure, climb 5000 feet, expect flight level %d, squawk %s." % [callsign, d.name, o.runway_name, cruise_fl, squawk])
 			state = S.CLEARANCE
 		S.CLEARANCE:
-			_pilot("%s, request start-up." % callsign)
-			_say(o.name + " Ground", "%s, start-up approved, QNH 1013." % callsign)
+			if w.at_stand:
+				_pilot("%s, stand %s, request pushback and start-up." % [callsign, o.stand])
+				_say(o.name + " Ground", "%s, pushback and start-up approved, face west, QNH 1013." % callsign)
+				w.begin_pushback()
+			else:
+				_pilot("%s, request start-up." % callsign)
+				_say(o.name + " Ground", "%s, start-up approved, QNH 1013." % callsign)
 			state = S.STARTUP
 		S.STARTUP:
+			if w.pushback_state in ["approaching", "connected", "pushing"]:
+				_say(o.name + " Ground", "%s, call me when the pushback is complete." % callsign)
+				return
 			if not w.sys.both_engines_running:
 				_say(o.name + " Ground", "%s, call me when you are ready to taxi with both engines running." % callsign)
 				return
@@ -81,6 +89,13 @@ func request() -> void:
 				_say(o.name + " Tower", "%s, report ready at holding point %s." % [callsign, o.hold_name])
 				return
 			_pilot("%s Tower, %s, ready for departure runway %s." % [o.name, callsign, o.runway_name])
+			if w.traffic and (w.traffic.runway_busy_for_departure(o.code) or w.traffic.runway_occupied(o.code)):
+				var nm: float = w.traffic.nearest_arrival_nm(o.code)
+				if nm < 50.0:
+					_say(o.name + " Tower", "%s, hold short runway %s, landing traffic on %d mile final. Call me again after it lands." % [callsign, o.runway_name, maxi(1, int(roundf(nm)))])
+				else:
+					_say(o.name + " Tower", "%s, hold short runway %s, traffic on the runway." % [callsign, o.runway_name])
+				return
 			_say(o.name + " Tower", "%s, %s, runway %s, cleared for takeoff." % [callsign, _wind_text(), o.runway_name])
 			state = S.TAKEOFF
 		S.DEPARTURE:
@@ -88,6 +103,9 @@ func request() -> void:
 			_give_approach()
 		S.APPROACH:
 			_pilot("%s Tower, %s, established ILS runway %s." % [d.name, callsign, d.runway_name])
+			if w.traffic and w.traffic.runway_occupied(d.code):
+				_say(d.name + " Tower", "%s, continue approach, departing traffic. Expect late landing clearance." % callsign)
+				return
 			_say(d.name + " Tower", "%s, %s, runway %s, cleared to land." % [callsign, _wind_text(), d.runway_name])
 			state = S.LANDING
 		S.LANDED:
@@ -121,7 +139,7 @@ func update(dt: float) -> void:
 			if w.dist_to_dest_m < tod_m and w.route_progress >= w.route_len - 3 and w.fm.alt_ft > 1500.0:
 				_give_approach()
 		S.APPROACH:
-			if w.dist_to_dest_m < 14000.0 and absf(w.loc_dev) < 3.0:
+			if w.dist_to_dest_m < 14000.0 and absf(w.loc_dev) < 3.0 and not (w.traffic and w.traffic.runway_occupied(d.code)):
 				_say(d.name + " Approach", "%s, contact Tower 118.7." % callsign)
 				_say(d.name + " Tower", "%s, %s, runway %s, cleared to land." % [callsign, _wind_text(), d.runway_name])
 				state = S.LANDING

@@ -52,6 +52,21 @@ var _failure_done := false
 var _guide: MultiMeshInstance3D
 var _taxi_phase := ""
 var _approach_set_for := ""
+var _event_done := false
+
+# v2 systems
+var guidance: Guidance
+var sky_path: SkyPath
+var recorder: Recorder
+var replay: ReplayPlayer
+var effects: Effects
+var clouds: Clouds
+var traffic: Traffic
+var pushback_state := ""     # "", approaching, connected, pushing, disconnect, done
+var _push_t := 0.0
+var _push_dist := 0.0
+var _stall_buzz := 0.0
+var new_badges: Array = []
 
 
 # ===================================================================== setup
@@ -79,9 +94,18 @@ func _ready() -> void:
 		for k in weather:
 			if data.has(k):
 				weather[k] = float(data[k])
+	elif mode == "challenge":
+		data = GameState.daily_challenge() if session.get("daily", false) else GameState.challenge_by_id(session.id)
+		start = data.start
+		passengers = 150
+		fuel = 5000.0
+		for k in weather:
+			if data.has(k):
+				weather[k] = float(data[k])
 	else:
 		passengers = 120
 
+	Quality.apply_viewport(get_viewport())
 	world = World.new()
 	add_child(world)
 	world.build(weather.time_h, weather.visibility_m)
@@ -117,6 +141,30 @@ func _ready() -> void:
 
 	visual = AircraftVisual.new()
 	add_child(visual)
+	effects = Effects.new()
+	add_child(effects)
+	effects.setup(self)
+	traffic = Traffic.new()
+	add_child(traffic)
+	traffic.setup(self)
+	traffic.conflicts = mode == "mission"
+	clouds = Clouds.new()
+	add_child(clouds)
+	var cloud_cfg: Dictionary = data.get("clouds", {}).duplicate()
+	cloud_cfg["rain"] = data.get("rain", false)
+	cloud_cfg["storm"] = data.get("storm", false)
+	clouds.setup(self, cloud_cfg)
+	effects.wet = bool(cloud_cfg.rain)
+	effects.humid = bool(cloud_cfg.rain) or weather.visibility_m < 8000.0 or float(cloud_cfg.get("cover", 0.0)) > 0.5
+	guidance = Guidance.new()
+	guidance.w = self
+	sky_path = SkyPath.new()
+	sky_path.guidance = guidance
+	add_child(sky_path)
+	recorder = Recorder.new()
+	replay = ReplayPlayer.new()
+	replay.w = self
+	add_child(replay)
 	camera = CameraRig.new()
 	add_child(camera)
 	camera.target = visual
@@ -133,6 +181,10 @@ func _ready() -> void:
 	apply_settings()
 
 	_apply_start(start)
+	if data.has("atc"):
+		atc.set_state(ATC.STATE_NAMES.find(str(data.atc)))
+	if dest_ap != origin_ap:
+		dest_ap.set_bridge(false, true)
 	fuel_start = fm.fuel_kg
 	_build_route()
 	if start == "approach" or start == "final":
@@ -151,6 +203,8 @@ func _ready() -> void:
 	elif mode == "mission":
 		_post_message("MISSION: " + str(data.title).to_upper(), 0)
 		ui.show_instruction(data.title, "[b]%s → %s[/b]  ·  %d passengers  ·  fuel %d kg\n%s\n\n[color=#8fd3ff]Use the CHECKLIST and ATC buttons. Your examiner is watching![/color]" % [origin.name, dest.name, passengers, int(fuel), data.brief], 1, 1, true)
+	elif mode == "challenge":
+		ui.show_instruction(str(data.title), "%s\n\n[color=#ffd35a][b]GOAL:[/b] %s[/color]" % [data.brief, data.goal_text], 1, 1, true)
 	else:
 		ui.show_instruction("Free Flight", "Fly anywhere you like. Cadet International (SKC) is here; Harbor Field (HBF) is 50 nm east. The magenta route on the ND leads back to the ILS for runway 09.", 1, 1, true)
 
@@ -161,12 +215,19 @@ func _apply_start(start: String) -> void:
 		"gate_cold":
 			sys.set_cold_and_dark()
 			fm.place_on_ground(gate, origin.gate_heading)
+			origin_ap.set_bridge(true, true)
 			atc.set_state(ATC.S.PARKED)
 		"gate_engines_running":
+			# Already pushed back from the stand, engines started, facing the taxiway.
 			sys.set_cold_and_dark()
 			sys.set_engines_running()
-			fm.place_on_ground(gate, origin.gate_heading)
+			fm.place_on_ground(origin.push_end, origin.push_heading)
+			origin_ap.set_bridge(false, true)
+			pushback_state = "done"
 			atc.set_state(ATC.S.STARTUP)
+		"runway_hold", "runway", "airborne_climb", "approach", "final":
+			origin_ap.set_bridge(false, true)
+	match start:
 		"runway_hold":
 			sys.set_cold_and_dark()
 			sys.set_engines_running()
@@ -292,8 +353,14 @@ func _physics_process(delta: float) -> void:
 		_sim_step(DT)
 		if finished:
 			break
+	visual.night = world.night_factor()
 	visual.update_from(fm, sys, delta)
+	if Engine.get_physics_frames() % 10 == 0:
+		visual.set_fcu(ap, sys.battery)
 	camera.update_camera(delta)
+	effects.update(delta)
+	clouds.update(delta, camera)
+	sky_path.refresh(guidance_on, dest, fm.gear_height)
 	for code in world.airports:
 		world.airports[code].update_papi(camera.global_position)
 	ui.refresh(delta)
@@ -315,11 +382,13 @@ func _sim_step(dt: float) -> void:
 	if out.has("throttle") and not sys.reverse:
 		sys.throttle = out.throttle
 	fm.brake = ui.toe_brake
-	fm.auto_trim = GameState.settings.auto_trim
+	fm.auto_trim = GameState.settings.auto_trim and assist_level != 2
 	sys.pitch_trim = trim_input
+	_apply_assists()
 	# ---------------------------------------------------------------- simulate
 	sys.update(dt, fm)
-	fm.step(dt)
+	if not _update_pushback(dt):
+		fm.step(dt)
 	monitor.update(dt)
 	atc.update(dt)
 	if lesson:
@@ -345,6 +414,23 @@ func _sim_step(dt: float) -> void:
 		ui.show_callout(co)
 		audio.say(co, true)
 	_check_failure()
+	_check_event()
+	traffic.update(dt)
+	guidance.update()
+	recorder.record(dt, self)
+	if fm.touchdown_event:
+		effects.on_touchdown(fm.touchdown_vs * FlightModel.M_TO_FT * 60.0)
+		_vibrate(int(clampf(absf(fm.touchdown_vs) * 90.0, 40.0, 450.0)))
+	if fm.stall_warning:
+		_stall_buzz -= dt
+		if _stall_buzz <= 0.0:
+			_stall_buzz = 0.35
+			_vibrate(60)
+	if mode == "challenge" and not finished and eval_condition(str(data.end)):
+		finish_flight(eval_condition(str(data.goal)))
+		return
+	if atc.state == ATC.S.DONE and landed:
+		dest_ap.set_bridge(true)
 	for m in _messages:
 		m.t -= dt
 	_messages = _messages.filter(func(m): return m.t > 0.0)
@@ -467,8 +553,13 @@ func _takeoff_callouts() -> void:
 
 
 func _check_failure() -> void:
-	var f: Dictionary = data.get("failure", {}) if mode == "mission" else {}
+	var f: Dictionary = data.get("failure", {}) if (mode == "mission" or mode == "challenge") else {}
 	if f.is_empty() or _failure_done:
+		return
+	if f.type == "engine_v1" and fm.on_ground and fm.ias_kt >= fm.v_speeds().v1 and sys.throttle > 0.7:
+		_failure_done = true
+		sys.fail_engine(int(f.engine))
+		_vibrate(300)
 		return
 	if f.type == "engine" and monitor.took_off and fm.agl_ft > float(f.agl_ft):
 		_failure_done = true
@@ -477,6 +568,141 @@ func _check_failure() -> void:
 		ui.add_atc("", "MAYDAY MAYDAY MAYDAY, %s, engine failure, returning to %s." % [atc.callsign, dest.name], true)
 		ui.add_atc(origin.name + " Tower", "%s, roger MAYDAY. Fly the published route, climb 3000 feet, cleared ILS 09 when ready. Emergency services standing by." % atc.callsign, false)
 		audio.say_atc("Roger mayday. Emergency services standing by.")
+
+
+func _check_event() -> void:
+	var ev: Dictionary = data.get("event", {}) if mode == "challenge" else {}
+	if ev.is_empty() or _event_done:
+		return
+	if ev.type == "go_around" and not fm.on_ground and fm.agl_ft < float(ev.agl_ft):
+		_event_done = true
+		var d := dest
+		ui.add_atc(d.name + " Tower", "%s, GO AROUND, I say again GO AROUND, vehicle on the runway. Climb straight ahead to 2000 feet." % atc.callsign, false)
+		audio.say_atc("Go around, I say again, go around")
+		_post_message("GO AROUND", 2)
+		_vibrate(250)
+
+
+func _vibrate(ms: int) -> void:
+	if GameState.settings.get("haptics", true):
+		Input.vibrate_handheld(ms)
+
+
+## Beginner assists: auto-rudder, runway centre-line hold, stall protection, bank limit and
+## a gentle flare. Normal and Pro fly the raw aircraft.
+func _apply_assists() -> void:
+	monitor.tolerance = [1.3, 1.0, 0.85][assist_level]
+	if assist_level != 0 or (ap.ap_on and not fm.on_ground):
+		return
+	if not fm.on_ground:
+		var crit := fm.critical_alpha()
+		if fm.alpha > crit - deg_to_rad(3.0) and fm.elevator > -0.15:
+			fm.elevator = minf(fm.elevator, -0.15)
+		if absf(fm.roll_deg) > 33.0 and signf(fm.aileron) != -signf(fm.roll_deg):
+			fm.aileron = -signf(fm.roll_deg) * 0.3
+		if absf(ui.rudder) < 0.08:
+			var asym: float = fm.engine_thrust_frac[0] - fm.engine_thrust_frac[1]
+			fm.rudder = clampf(-asym * 0.7 + fm.beta * 3.0, -1.0, 1.0)
+		if fm.agl_ft < 30.0 and fm.vs_fpm < -350.0 and monitor.took_off:
+			fm.elevator = minf(1.0, fm.elevator + 0.2)
+	elif on_runway and fm.gs_kt > 30.0 and absf(ui.rudder) < 0.08:
+		var rp := runway_position()
+		var hdg_err := wrapf(fm.heading_deg - 90.0, -180.0, 180.0)
+		fm.rudder = clampf(-float(rp.cross_m) * 0.03 - hdg_err * 0.12, -0.6, 0.6)
+
+
+# ===================================================================== pushback
+func begin_pushback() -> void:
+	if pushback_state != "" or not at_stand:
+		return
+	pushback_state = "approaching"
+	_push_t = 0.0
+	_push_dist = 0.0
+	origin_ap.set_bridge(false)
+	_post_message("JET BRIDGE RETRACTING - TUG CONNECTING", 0)
+
+
+## Drives the pushback. Returns true while the tug moves the aircraft (physics skipped).
+func _update_pushback(dt: float) -> bool:
+	match pushback_state:
+		"approaching":
+			_push_t += dt
+			traffic.place_tug(fm, _push_t / 8.0)
+			if _push_t >= 8.0:
+				pushback_state = "connected"
+				ui.add_atc("Ground crew", "Tug connected, bridge is clear. Release the parking brake for pushback.", false)
+				audio.say_atc("Tug connected. Release parking brake.")
+		"connected":
+			traffic.place_tug(fm, 1.0)
+			if not sys.parking_brake:
+				pushback_state = "pushing"
+				ui.add_atc("Ground crew", "Brakes released, pushing back.", false)
+		"pushing":
+			traffic.place_tug(fm, 1.0)
+			if sys.parking_brake:
+				return true
+			var ds := 1.6 * dt
+			_push_dist += ds
+			var h := fm.heading_deg
+			if _push_dist > 42.0:
+				h = minf(270.0, h + 3.0 * ds)
+			var p := fm.pos - FlightModel.heading_vector(deg_to_rad(h)) * ds
+			fm.pos = p
+			fm.vel = Vector3.ZERO
+			fm.set_heading_on_ground(deg_to_rad(h))
+			if h >= 269.9:
+				pushback_state = "disconnect"
+				_push_t = 0.0
+				ui.add_atc("Ground crew", "Pushback complete, set the parking brake. Disconnecting, have a good flight!", false)
+				audio.say_atc("Pushback complete. Set parking brake.")
+			return true
+		"disconnect":
+			_push_t += dt
+			traffic.place_tug(fm, 1.0 - _push_t / 8.0)
+			if _push_t >= 8.0:
+				pushback_state = "done"
+				traffic.tug.visible = false
+	return false
+
+
+# ===================================================================== rewind & replay
+func rewind(seconds := 10.0) -> void:
+	if replay.playing:
+		return
+	if not recorder.can_rewind():
+		_post_message("NOTHING TO REWIND YET", 1)
+		return
+	var keep := mode == "mission"
+	recorder.rewind(self, seconds, keep)
+	if keep:
+		monitor.penalize("rewind%d" % recorder.rewinds_used, "Used rewind", 2, true)
+	if finished:
+		finished = false
+		get_tree().paused = false
+		ui.hide_debrief()
+	sim_rate = 1
+	_messages.clear()
+	_post_message("REWOUND %d SECONDS" % int(seconds), 0)
+	visual.update_from(fm, sys, 0.0)
+	audio.chime("click")
+
+
+func play_replay() -> void:
+	var clip := recorder.landing_clip()
+	var td := -1
+	if recorder.touchdown_pose_index >= 0:
+		var first: int = recorder.poses.find(clip[0]) if not clip.is_empty() else 0
+		td = recorder.touchdown_pose_index - first
+	ui.set_replay_mode(true)
+	if not replay.start(clip, td):
+		ui.set_replay_mode(false)
+		return
+	if not replay.ended.is_connected(_on_replay_ended):
+		replay.ended.connect(_on_replay_ended)
+
+
+func _on_replay_ended() -> void:
+	ui.set_replay_mode(false)
 
 
 func _announce_landing() -> void:
@@ -532,7 +758,7 @@ func _on_crash(reason: String) -> void:
 
 func _on_lesson_step(index: int, step: Dictionary) -> void:
 	var text := LessonRunner.format_text(str(step.get("text", "")), lesson_tokens())
-	ui.show_instruction(str(data.title), text, index + 1, lesson.steps.size(), lesson.needs_next_button())
+	ui.show_instruction(str(data.title), text, index + 1, lesson.steps.size(), lesson.needs_next_button(), str(step.get("why", "")))
 	ui.highlight.target_id = str(step.get("highlight", ""))
 	var say := str(step.get("say", ""))
 	if say != "":
@@ -692,6 +918,12 @@ func finish_flight(success: bool) -> void:
 			if idx >= 0 and idx + 1 < GameState.lessons.size():
 				next_id = GameState.lessons[idx + 1].id
 		lines.append("[b]%s[/b]" % data.title)
+	elif mode == "challenge":
+		var ok := success and not crashed
+		title = "CHALLENGE COMPLETE" if ok else "CHALLENGE FAILED"
+		if not ok:
+			score = 0
+		lines.append("[b]%s[/b]   Goal: %s  %s" % [data.title, data.goal_text, "[color=#7dff9a]ACHIEVED[/color]" if ok else "[color=#ff6b5b]NOT MET[/color]"])
 	else:
 		var at_dest := landed and dest_ap.is_on_runway_local(dest_ap.to_local(fm.pos).x, dest_ap.to_local(fm.pos).z) or at_gate
 		if crashed:
@@ -714,23 +946,84 @@ func finish_flight(success: bool) -> void:
 	var xp := 0
 	if score > 0:
 		xp = score if mode == "lesson" else int(score * (1.5 + passengers / 100.0))
+		if mode == "challenge":
+			xp = score * 2 if data.get("daily", false) else score
+		if assist_level == 2:
+			xp = int(xp * 1.25)
 	if not monitor.landing.is_empty():
 		var l := monitor.landing
 		lines.append("Touchdown: [b]%d fpm[/b] (%s)  ·  %.0f m from the centre line  ·  %.0f m past the threshold  ·  %d kt" % [int(l.fpm), l.rating, l.centerline_m, l.distance_m, int(l.ias_kt)])
-	lines.append("Max G %.2f  ·  Passenger comfort %d%%  ·  Flight time %s  ·  Fuel used %d kg" % [monitor.max_g, int(monitor.comfort), _fmt_time(monitor.flight_time), int(fuel_start - fm.fuel_kg)])
+	lines.append("Max G %.2f  ·  Passenger comfort %d%%  ·  Flight time %s  ·  Fuel used %d kg  ·  Assist: %s" % [monitor.max_g, int(monitor.comfort), _fmt_time(monitor.flight_time), int(fuel_start - fm.fuel_kg), GameState.ASSIST_NAMES[assist_level]])
 	if monitor.penalties.is_empty():
 		lines.append("[color=#7dff9a]No procedural errors - textbook flying![/color]")
 	else:
 		lines.append("[b]Examiner's notes:[/b]")
 		for p in monitor.penalties:
 			lines.append("  • %s  [color=#ffb347](-%d)[/color]" % [p.text, p.points])
-	if mode != "free":
-		GameState.record_result(mode, data.id, stars, xp, monitor.flight_time, landed and not crashed, float(monitor.landing.get("fpm", 0.0)))
+	var tips: Array = monitor.tips()
+	if not tips.is_empty():
+		lines.append("[b]Instructor tips:[/b]")
+		for t in tips:
+			lines.append("  [color=#8fd3ff]» %s[/color]" % t)
+	if mode != "free" and not crashed:
+		GameState.record_result(mode, data.id, stars, xp, monitor.flight_time, landed, float(monitor.landing.get("fpm", 0.0)))
+		if mode == "challenge" and data.get("daily", false) and score > 0:
+			GameState.progress.daily_done = Time.get_date_string_from_system()
+			GameState.save_progress()
+	if not crashed:
+		_award_badges(score > 0)
+	for b in new_badges:
+		lines.append("[color=#ffd35a][b]NEW BADGE:[/b] %s[/color] - %s" % [GameState.BADGES[b].title, GameState.BADGES[b].desc])
 	lines.append("")
 	lines.append("Pilot rank: [b]%s[/b]  ·  %d XP" % [GameState.rank_name(), GameState.progress.xp])
-	ui.show_debrief({"title": title, "failed": crashed or (score == 0), "score": score, "stars": stars, "xp": xp, "body": "\n".join(lines), "next_id": next_id})
+	ui.show_debrief({"title": title, "failed": crashed or (score == 0), "score": score, "stars": stars, "xp": xp,
+		"body": "\n".join(lines), "next_id": next_id, "replay": landed and recorder.poses.size() > 60,
+		"rewind": recorder.can_rewind() and (crashed or score == 0)})
 	audio.say("Flight complete." if not crashed else "")
 	get_tree().paused = true
+
+
+func _award_badges(ok: bool) -> void:
+	new_badges.clear()
+	var want := []
+	var fpm: float = float(monitor.landing.get("fpm", -9999.0))
+	if landed:
+		want.append("first_solo")
+		if fpm > -100.0:
+			want.append("butter")
+		if world.night_factor() > 0.6:
+			want.append("night_owl")
+	if mode == "mission" and landed and ok:
+		want.append("first_pax")
+		if monitor.penalties.is_empty():
+			want.append("perfect")
+		if recorder.rewinds_used == 0:
+			want.append("no_rewind")
+	var failed_engine: bool = sys.engines[0].state == AircraftSystems.Eng.FAILED or sys.engines[1].state == AircraftSystems.Eng.FAILED
+	if failed_engine and ok and (landed or mode == "challenge"):
+		want.append("engine_out")
+	if mode == "challenge" and ok:
+		if data.has("badge"):
+			want.append(str(data.badge))
+		if data.get("daily", false):
+			want.append("daily")
+	if GameState.progress.landings >= 10:
+		want.append("landings_10")
+	var all_done := true
+	var all_three := true
+	for l in GameState.lessons:
+		var st := int(GameState.progress.lessons.get(l.id, 0))
+		all_done = all_done and st > 0
+		all_three = all_three and st >= 3
+	if all_done:
+		want.append("graduate")
+	if all_three:
+		want.append("honours")
+	if GameState.progress.xp >= 4500:
+		want.append("captain")
+	for b in want:
+		if GameState.award_badge(b):
+			new_badges.append(b)
 
 
 func _fmt_time(t: float) -> String:
@@ -758,6 +1051,38 @@ var v2: float:
 
 var vapp: float:
 	get: return fm.v_speeds().vapp
+
+var assist_level: int:
+	get: return clampi(int(GameState.settings.get("assist", 0)), 0, 2)
+
+var guidance_on: bool:
+	get: return GameState.settings.get("flight_guidance", true) and assist_level != 2
+
+var at_stand: bool:
+	get:
+		var g: Vector3 = origin.gate
+		return not monitor.took_off and Vector2(g.x - fm.pos.x, g.z - fm.pos.z).length() < 12.0
+
+var elapsed: float:
+	get: return monitor.flight_time
+
+var penalty_points: int:
+	get: return monitor.total_penalty()
+
+var touchdown_fpm: float:
+	get: return float(monitor.landing.get("fpm", -9999.0))
+
+var touchdown_cl: float:
+	get: return float(monitor.landing.get("centerline_m", 999.0))
+
+var touchdown_on_runway: bool:
+	get: return bool(monitor.landing.get("on_runway", false))
+
+var stop_distance_m: float:
+	get:
+		if monitor.landing.is_empty():
+			return 99999.0
+		return float(runway_position().along_m) - float(monitor.landing.distance_m)
 
 var has_passengers: bool:
 	get: return passengers > 0

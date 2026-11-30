@@ -91,7 +91,9 @@ func _draw() -> void:
 		var col := MAGENTA if not fm.on_ground else GREEN
 		for i in pts.size():
 			var p: Vector2 = to_screen.call(pts[i])
-			draw_line(prev, p, col, 2.5)
+			var seg := _clip_segment(prev, p, r.grow(-2))
+			if not seg.is_empty():
+				draw_line(seg[0], seg[1], col, 2.5)
 			if not fm.on_ground and r.has_point(p):
 				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -6 * s), p + Vector2(6 * s, 0), p + Vector2(0, 6 * s), p + Vector2(-6 * s, 0)]), WHITE if i == 0 else col)
 			prev = p
@@ -132,7 +134,35 @@ func _draw() -> void:
 		_txt(Vector2(size.x - 150 * s, size.y - 10 * s), "ILS %s 109.9" % w.ils_name, MAGENTA, int(13 * s), HORIZONTAL_ALIGNMENT_RIGHT, 140 * s)
 
 
-func _dashed(a: Vector2, b: Vector2, col: Color, s: float) -> void:
+## Liang-Barsky clip of segment a-b to a rectangle. Returns [] when fully outside.
+static func _clip_segment(a: Vector2, b: Vector2, rect: Rect2) -> Array:
+	var t0 := 0.0
+	var t1 := 1.0
+	var d := b - a
+	var checks := [[-d.x, a.x - rect.position.x], [d.x, rect.end.x - a.x], [-d.y, a.y - rect.position.y], [d.y, rect.end.y - a.y]]
+	for c in checks:
+		var p: float = c[0]
+		var q: float = c[1]
+		if absf(p) < 0.000001:
+			if q < 0.0:
+				return []
+		else:
+			var t := q / p
+			if p < 0.0:
+				t0 = maxf(t0, t)
+			else:
+				t1 = minf(t1, t)
+	if t0 > t1:
+		return []
+	return [a + d * t0, a + d * t1]
+
+
+func _dashed(a0: Vector2, b0: Vector2, col: Color, s: float) -> void:
+	var seg := _clip_segment(a0, b0, Rect2(Vector2.ZERO, size).grow(-2))
+	if seg.is_empty():
+		return
+	var a: Vector2 = seg[0]
+	var b: Vector2 = seg[1]
 	var len := a.distance_to(b)
 	if len < 1.0:
 		return

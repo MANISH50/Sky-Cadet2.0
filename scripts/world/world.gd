@@ -124,7 +124,7 @@ func _build_environment(night: float) -> void:
 	env.fog_density = clampf(2.6 / maxf(visibility_m, 500.0), 0.00002, 0.004)
 	env.fog_sky_affect = 0.35 if visibility_m > 10000.0 else 0.9
 	env.fog_aerial_perspective = 0.6
-	env.glow_enabled = true
+	env.glow_enabled = Quality.level() >= 1
 	env.glow_intensity = lerpf(0.3, 1.2, night)
 	we.environment = env
 	add_child(we)
@@ -135,7 +135,7 @@ func _build_environment(night: float) -> void:
 	sun.rotation_degrees = Vector3(-maxf(elev, 3.0), 160.0 - (time_h - 12.0) * 12.0, 0)
 	sun.light_energy = clampf(elev / 25.0, 0.0, 1.2) if elev > 0.0 else 0.0
 	sun.light_color = Color(1, 0.96, 0.9).lerp(Color(1.0, 0.6, 0.35), dusk)
-	sun.shadow_enabled = true
+	sun.shadow_enabled = Quality.shadows()
 	sun.directional_shadow_max_distance = 400.0
 	add_child(sun)
 	if night > 0.6:
@@ -199,11 +199,28 @@ func _build_sea() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(400000, 400000)
 	mi.mesh = pm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.08, 0.28, 0.45)
-	m.metallic = 0.3
-	m.roughness = 0.15
-	mi.material_override = m
+	if Quality.level() == 0:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.08, 0.28, 0.45)
+		m.metallic = 0.3
+		m.roughness = 0.15
+		mi.material_override = m
+	else:
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/water.gdshader")
+		for k in ["normal_a", "normal_b"]:
+			var nt := NoiseTexture2D.new()
+			nt.width = 256
+			nt.height = 256
+			nt.seamless = true
+			nt.as_normal_map = true
+			nt.bump_strength = 6.0
+			var fn := FastNoiseLite.new()
+			fn.frequency = 0.02 if k == "normal_a" else 0.035
+			fn.seed = 5 if k == "normal_a" else 9
+			nt.noise = fn
+			sm.set_shader_parameter(k, nt)
+		mi.material_override = sm
 	mi.position = Vector3(45000, -1.5, 0)
 	mi.name = "Sea"
 	add_child(mi)
@@ -220,7 +237,8 @@ func _build_scenery(night: float) -> void:
 	tree_mesh.radial_segments = 5
 	tree_mesh.rings = 1
 	var trees := []
-	while trees.size() < 3500:
+	var tree_target: int = Quality.pick(1200, 3500, 6000)
+	while trees.size() < tree_target:
 		var x := rng.randf_range(-12000, 105000)
 		var z := rng.randf_range(-14000, 12000)
 		var h := ground_height(x, z)
@@ -245,7 +263,7 @@ func _build_scenery(night: float) -> void:
 	for code in AIRPORTS:
 		var o: Vector3 = AIRPORTS[code].origin
 		var center := o + Vector3(2500, 0, 5200)
-		for k in 420:
+		for k in int(Quality.pick(200, 420, 700)):
 			var x := center.x + rng.randf_range(-2600, 2600)
 			var z := center.z + rng.randf_range(-1400, 1400)
 			var h := ground_height(x, z)
