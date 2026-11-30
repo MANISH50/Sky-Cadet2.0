@@ -1,0 +1,117 @@
+# SkyCadet Flight Academy
+
+A cockpit-first airliner flight simulator for Android, built with **Godot 4.3** (GDScript).
+You learn and fly the **real-world procedures** of a twin-jet airliner (the fictional SC-320):
+cockpit flows, checklists, ATC clearances, engine start, taxi, V-speeds, rotation, flap and gear
+schedules, autopilot, ILS approaches and landings.
+
+Everything (aircraft, airports, terrain, instruments, sounds) is procedurally generated, so there
+are no third-party assets.
+
+## What's in the game
+
+### Flight School (guided training)
+An on-screen flight instructor explains every step, highlights the exact switch or lever to touch
+with a pulsing arrow, waits for you to do it correctly, and speaks the callouts.
+
+| # | Lesson | What you learn |
+|---|--------|----------------|
+| 1 | Cockpit Familiarisation | PFD, ND, engine display, yoke, rudder/tiller, thrust levers, flaps, gear, brakes, panels, cameras |
+| 2 | Cold & Dark: Power-Up and Engine Start | Battery, nav lights, APU start, APU bleed, fuel pumps, ATC start clearance, beacon, engine start (N2 > 20% before fuel, light-off, EGT), after-start flow |
+| 3 | Taxi | Taxi clearance, taxi light, flaps, parking brake, idle-thrust taxi, tiller steering, holding point, before-takeoff checks |
+| 4 | Takeoff | Takeoff clearance, line-up, TOGA, 100 kt / V1 / Rotate callouts, rotation to 15°, positive rate - gear up, thrust reduction, flap retraction |
+| 5 | Climb, Cruise & Autopilot | FCU speed/heading/altitude, A/THR, AP, level-off, seat-belt sign, hand-flying level for 30 s |
+| 6 | ILS Approach | Deceleration, flap/gear schedule, APPR arming, localizer & glideslope capture, landing checklist, stabilised approach |
+| 7 | Landing | Hand-flown final, PAPI, flare at 30 ft, touchdown, reverse thrust, braking |
+
+### Passenger Flights (career)
+Six full flights between **Cadet International (SKC)** and **Harbor Field (HBF)**, 50 nm apart:
+calm morning, crosswind, sunset with gusts, night in low visibility, an **engine failure after
+takeoff**, and a captain's check ride. No instructor here: an examiner scores you instead.
+
+* Passengers and fuel change the aircraft weight and V-speeds.
+* Passenger comfort reacts to G-forces, bank angle, steep descents and hard landings; a PA
+  announcement and smooth flying keep them happy.
+* Penalties for real mistakes: taxiing or taking off without clearance, taxi over 30 kt, flap/gear
+  overspeed, stall, GPWS warnings, seat-belt sign off near the ground, transponder in standby, tail
+  strike, hard landing, long/short landing, leaving the runway...
+* Score, stars, XP and pilot ranks (Cadet → Training Captain), plus a pilot logbook.
+
+### Free Flight
+Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
+final.
+
+## Realism features
+* Force-based flight model: lift from angle of attack with flap/gear/spoiler effects, ground
+  effect, stall and stall warning, drag rise, thrust lapse with altitude and speed, turbofan
+  spool-up lag, fuel burn and weight, wind, gusts and turbulence.
+* Body-frame rotation: banking produces a real coordinated turn, the nose weathervanes into the
+  wind, and an engine failure yaws the aircraft (use rudder).
+* Ground handling: nosewheel steering, rolling friction, wheel brakes, parking brake, autobrake,
+  ground spoilers and reverse thrust. Tail strikes are detected above 11.5° nose up.
+* Systems: battery, APU, bleed air, fuel pumps, engine start sequence with hot-start detection,
+  exterior lights (beacon, strobes, nav, landing, taxi), transponder, gear hydraulics and
+  weight-on-wheels gear lock.
+* Instruments drawn live: PFD (attitude, flight path vector, speed tape with V-speeds and limits,
+  altitude, vertical speed, ILS deviation, radio altitude, flight mode annunciator), ND (route,
+  runways, wind, ranges), engine and warning display with checklists and messages.
+* Warnings: master warning/caution, STALL, OVERSPEED, CONFIG, GEAR NOT DOWN, SINK RATE, TERRAIN,
+  BANK ANGLE, ENG FAIL; radio-altitude callouts (2500, 1000, 500, minimums, 50...10).
+* Autopilot: HDG, NAV (route), ALT/V-S, LOC/G-S approach, autothrust; instinctive disconnect
+  when you move the yoke.
+* Scripted ATC (delivery, ground, tower, departure, approach) with text-to-speech.
+* Airports with runway markings, edge/centre-line/approach lights, PAPI, taxiways, stop bars,
+  holding-point signs, terminal, tower, hangars, windsock. Time of day and visibility.
+
+## Controls (touch, multi-touch)
+* **Yoke pad** (bottom left): drag down = pull back (nose up), up = push, left/right = roll.
+  Springs back to centre. Invert in Settings if you prefer.
+* **Rudder / tiller** slider: nose-wheel steering on the ground, rudder in the air.
+* **Thrust lever** with IDLE / CL / FLX / TOGA detents, **REV** for reverse thrust.
+* **Flaps** 0-1-5-15-30, **speed brake**, **GEAR**, **BRAKES** (hold), **PARK BRK**, pitch **TRIM**.
+* Top bar: pause, **CAM** (Cockpit, Wide, 360° orbit, Top), **OVHD** overhead panel,
+  **PED** pedestal, **FCU** autopilot, **CHKL** checklists, **ATC** radio, hide panel,
+  **SIM** rate (x1/x2/x4/x8 above 1500 ft), master caution/warning.
+* Cockpit view: drag the windscreen to look around, double-tap to reset. 360° view: drag to
+  orbit, pinch to zoom.
+
+## Project layout
+```
+project.godot, export_presets.cfg   Godot project + Android export preset
+scenes/                             main_menu.tscn, flight.tscn
+scripts/core/                       flight_model, aircraft_systems, autopilot, atc,
+                                    flight_monitor (examiner), lesson_runner, audio, game_state
+scripts/world/                      world (terrain, sky, scenery), airport (runways, lights, PAPI)
+scripts/aircraft/                   aircraft_visual (model, lights, surfaces), camera_rig
+scripts/ui/                         cockpit_ui, pfd, nd, ewd, yoke_pad, lever, touch_button
+scripts/flight.gd                   flight scene: ties everything together
+data/lessons.json, missions.json    lesson steps (with conditions) and missions
+tests/                              headless test suite + screenshot renderer
+```
+
+Lessons are data: each step has instructor text, the control to highlight and a condition
+(a Godot `Expression` over `s` = systems, `f` = flight model, `w` = flight scene, `ap` = autopilot).
+
+## Running
+1. Install [Godot 4.3](https://godotengine.org/download) (standard build).
+2. Open `Games/SkyCadet/project.godot` and press Play. On desktop the mouse acts as one finger.
+
+## Building the Android APK
+**From the Godot editor:** Editor → Manage Export Templates → download 4.3 templates. Then set
+up the Android SDK, a JDK 17 and a debug keystore in Editor Settings → Export → Android
+([guide](https://docs.godotengine.org/en/4.3/tutorials/export/exporting_for_android.html)).
+Then Project → Export → **Android** → Export Project (`export/SkyCadet.apk`).
+
+**From GitHub Actions:** the workflow `.github/workflows/skycadet-android.yml` runs the tests
+and builds a debug APK, which you can download from the run's artifacts.
+
+## Tests
+```
+godot --headless --path . res://tests/run_tests.tscn
+```
+The suite checks the atmosphere, V-speeds, takeoff distance, stall, idle glide, turning, taxi
+handling, the engine start sequence, all lesson/checklist conditions and ILS geometry, then flies
+two integration runs: a full SKC → HBF flight (takeoff, NAV route, descent, ILS capture, flare,
+landing, rollout) and lesson 2 driven only by its own instructor steps.
+
+`tests/screenshots.tscn` renders screenshots of the menus and the different views (needs a display).

@@ -1,0 +1,145 @@
+class_name Autopilot
+extends RefCounted
+## Flight Control Unit (FCU) style autopilot and autothrust.
+## Lateral modes: HDG, LOC.  Vertical modes: ALT (with automatic level-off), VS, GS.
+
+var ap_on := false
+var athr_on := false
+var hdg_sel := 90.0      # degrees
+var alt_sel := 5000.0    # feet
+var spd_sel := 250.0     # knots
+var vs_sel := 0.0        # feet per minute (0 = level change / managed)
+var appr_armed := false
+var lateral_mode := "HDG"
+var vertical_mode := "ALT"
+var loc_captured := false
+var gs_captured := false
+var nav_bearing := -1.0   # bearing to the active route waypoint, set by the flight scene (-1 = none)
+
+var _spd_int := 0.0
+var _approach: Dictionary = {}   # runway data for LOC/GS, set by the flight scene
+
+
+func set_approach(data: Dictionary) -> void:
+	_approach = data
+
+
+func engage(fm: FlightModel) -> void:
+	ap_on = true
+	hdg_sel = roundf(fm.heading_deg)
+	if vertical_mode != "GS":
+		vertical_mode = "ALT"
+	_spd_int = 0.0
+
+
+func disengage() -> void:
+	ap_on = false
+	loc_captured = false
+	gs_captured = false
+	appr_armed = false
+	lateral_mode = "HDG"
+	if vertical_mode == "GS":
+		vertical_mode = "ALT"
+
+
+## Returns overrides for {elevator, aileron, rudder, throttle}; keys absent if not controlled.
+func update(dt: float, fm: FlightModel, sys: AircraftSystems) -> Dictionary:
+	var out := {}
+	if athr_on:
+		var err := spd_sel - fm.ias_kt
+		_spd_int = clampf(_spd_int + err * dt * 0.02, -0.4, 0.6)
+		var base := 0.42 + 0.25 * clampf(fm.pos.y / 9000.0, 0.0, 1.0)
+		var thr := clampf(base + err * 0.04 + _spd_int, 0.0, THR_LIMIT)
+		out["throttle"] = thr
+	if not ap_on:
+		return out
+	if fm.on_ground:
+		disengage()
+		return out
+
+	# ------------------------------------------------ lateral
+	var target_hdg := hdg_sel
+	if lateral_mode == "NAV":
+		if nav_bearing >= 0.0:
+			target_hdg = nav_bearing
+		hdg_sel = roundf(target_hdg)
+	if appr_armed and not _approach.is_empty():
+		var dev: Dictionary = ils_deviation(fm.pos)
+		if not loc_captured and absf(dev.loc_deg) < 2.5 and dev.dist_m < 40000.0 and dev.ahead:
+			loc_captured = true
+			lateral_mode = "LOC"
+		if loc_captured:
+			var course: float = _approach.heading
+			var cross_m: float = dev.cross_m
+			target_hdg = course - clampf(cross_m * 0.035, -25.0, 25.0)
+			# The glideslope is usable inside ~15 nm and is captured once on the localizer.
+			if not gs_captured and absf(dev.gs_deg) < 0.2 and dev.dist_m > 600.0 and dev.dist_m < 28000.0 and absf(dev.loc_deg) < 1.0:
+				gs_captured = true
+				vertical_mode = "GS"
+	var hdg_err := wrapf(target_hdg - fm.heading_deg, -180.0, 180.0)
+	var bank_t := clampf(hdg_err * 1.6, -25.0, 25.0)
+	var aileron := clampf((bank_t - fm.roll_deg) * 0.08 - rad_to_deg(fm.p) * 0.03, -1.0, 1.0)
+	out["aileron"] = aileron
+
+	# ------------------------------------------------ vertical
+	var alt_ft := fm.alt_ft
+	var vs_target_fpm := 0.0
+	match vertical_mode:
+		"ALT":
+			var e := alt_sel - alt_ft
+			if absf(e) > 250.0:
+				var climb_rate := 1800.0 if e > 0 else -1600.0
+				if vs_sel != 0.0:
+					climb_rate = vs_sel
+				vs_target_fpm = clampf(e * 1.5, -absf(climb_rate), absf(climb_rate))
+			else:
+				vs_target_fpm = clampf(e * 3.0, -900.0, 900.0)
+		"VS":
+			vs_target_fpm = vs_sel
+		"GS":
+			var dev: Dictionary = ils_deviation(fm.pos)
+			var gs_fpm := -fm.gs_kt * 101.27 * tan(deg_to_rad(3.0))   # ground speed (fpm) * slope
+			vs_target_fpm = gs_fpm + clampf(-dev.gs_deg * 1400.0, -700.0, 700.0)
+	if not athr_on:
+		# Without autothrust, protect the airspeed by limiting the climb rate.
+		var vs_t := fm.v_speeds()
+		if fm.ias_kt < vs_t.vs_clean * 1.15 + fm.flaps_deg and vs_target_fpm > 0.0:
+			vs_target_fpm = 0.0
+	var v := maxf(fm.tas, 30.0)
+	var gamma_t := asin(clampf(vs_target_fpm / 196.85 / v, -0.3, 0.3))
+	var gamma := asin(clampf(fm.vel.y / v, -0.9, 0.9))
+	var elev := clampf((gamma_t - gamma) * 9.0 - fm.q * 2.0 + (fm.alpha_trim - fm.alpha) * 0.0, -0.8, 0.8)
+	out["elevator"] = elev
+	return out
+
+
+const THR_LIMIT := 0.92
+
+
+## ILS geometry relative to the runway threshold.
+## Returns loc_deg (+ = aircraft right of course), gs_deg (+ = above glideslope), dist_m, cross_m.
+func ils_deviation(pos: Vector3) -> Dictionary:
+	if _approach.is_empty():
+		return {"loc_deg": 0.0, "gs_deg": 0.0, "dist_m": 0.0, "cross_m": 0.0, "ahead": false}
+	return ils_deviation_for(_approach, pos)
+
+
+static func ils_deviation_for(appr: Dictionary, pos: Vector3) -> Dictionary:
+	var thr: Vector3 = appr.threshold
+	var hdg := deg_to_rad(float(appr.heading))
+	var dir := FlightModel.heading_vector(hdg)
+	var right := Vector3(cos(hdg), 0.0, sin(hdg))
+	var rel := pos - thr
+	var along := rel.dot(dir)          # negative before the threshold
+	var cross := rel.dot(right)
+	var dist := -along + 300.0         # glideslope antenna ~300 m past the threshold
+	var loc_deg := rad_to_deg(atan2(cross, maxf(-along + float(appr.length), 1.0)))
+	var gs_angle := rad_to_deg(atan2(rel.y + 0.0, maxf(dist, 1.0)))
+	return {
+		"loc_deg": loc_deg,
+		"gs_deg": gs_angle - 3.0,
+		"dist_m": dist,
+		"cross_m": cross,
+		"along_m": along,
+		"ahead": along < 0.0,
+	}

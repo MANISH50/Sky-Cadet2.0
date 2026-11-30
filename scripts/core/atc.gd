@@ -1,0 +1,150 @@
+class_name ATC
+extends RefCounted
+## Scripted air traffic control: clearance delivery, ground, tower, departure, approach.
+## The pilot requests the next clearance with the ATC button; some calls come automatically.
+
+signal transmission(station: String, text: String, is_pilot: bool)
+signal violation(text: String, points: int)
+
+enum S { PARKED, CLEARANCE, STARTUP, TAXI, TAKEOFF, DEPARTURE, APPROACH, LANDING, LANDED, TAXI_IN, DONE }
+const STATE_NAMES := ["PARKED", "CLEARANCE", "STARTUP", "TAXI", "TAKEOFF", "DEPARTURE", "APPROACH", "LANDING", "LANDED", "TAXI_IN", "DONE"]
+
+var state: int = S.PARKED
+var callsign := "SkyCadet 214"
+var squawk := "4521"
+var cruise_fl := 100
+var w   # the Flight scene (world context)
+var _cooldown := 0.0
+var _warned := {}
+
+
+var state_name: String:
+	get: return STATE_NAMES[state]
+
+
+func set_state(s: int) -> void:
+	state = s
+
+
+func _wind_text() -> String:
+	var fm: FlightModel = w.fm
+	if fm.wind_kt < 2.0:
+		return "wind calm"
+	var t := "wind %03d degrees, %d knots" % [int(roundf(fm.wind_from_deg / 10.0) * 10) % 360, int(fm.wind_kt)]
+	if fm.gust_kt > 3.0:
+		t += " gusting %d" % int(fm.wind_kt + fm.gust_kt)
+	return t
+
+
+func _say(station: String, text: String) -> void:
+	transmission.emit(station, text, false)
+
+
+func _pilot(text: String) -> void:
+	transmission.emit("", text, true)
+
+
+## Text for the ATC request button, or "" when there is nothing to request right now.
+func request_label() -> String:
+	match state:
+		S.PARKED: return "Request IFR clearance"
+		S.CLEARANCE: return "Request start-up"
+		S.STARTUP: return "Request taxi"
+		S.TAXI: return "Ready for departure"
+		S.DEPARTURE: return "Request approach"
+		S.APPROACH: return "Request landing"
+		S.LANDED: return "Request taxi to gate"
+	return ""
+
+
+func request() -> void:
+	var o: Dictionary = w.origin
+	var d: Dictionary = w.dest
+	match state:
+		S.PARKED:
+			_pilot("%s Delivery, %s at stand %s, information Alpha, request IFR clearance to %s." % [o.name, callsign, o.stand, d.name])
+			_say(o.name + " Delivery", "%s, cleared to %s, runway %s departure, climb 5000 feet, expect flight level %d, squawk %s." % [callsign, d.name, o.runway_name, cruise_fl, squawk])
+			state = S.CLEARANCE
+		S.CLEARANCE:
+			_pilot("%s, request start-up." % callsign)
+			_say(o.name + " Ground", "%s, start-up approved, QNH 1013." % callsign)
+			state = S.STARTUP
+		S.STARTUP:
+			if not w.sys.both_engines_running:
+				_say(o.name + " Ground", "%s, call me when you are ready to taxi with both engines running." % callsign)
+				return
+			_pilot("%s, request taxi." % callsign)
+			_say(o.name + " Ground", "%s, taxi to holding point %s runway %s via Alpha. %s." % [callsign, o.hold_name, o.runway_name, _wind_text().capitalize()])
+			state = S.TAXI
+		S.TAXI:
+			if not w.at_hold_point:
+				_say(o.name + " Tower", "%s, report ready at holding point %s." % [callsign, o.hold_name])
+				return
+			_pilot("%s Tower, %s, ready for departure runway %s." % [o.name, callsign, o.runway_name])
+			_say(o.name + " Tower", "%s, %s, runway %s, cleared for takeoff." % [callsign, _wind_text(), o.runway_name])
+			state = S.TAKEOFF
+		S.DEPARTURE:
+			_pilot("%s, request approach." % callsign)
+			_give_approach()
+		S.APPROACH:
+			_pilot("%s Tower, %s, established ILS runway %s." % [d.name, callsign, d.runway_name])
+			_say(d.name + " Tower", "%s, %s, runway %s, cleared to land." % [callsign, _wind_text(), d.runway_name])
+			state = S.LANDING
+		S.LANDED:
+			_pilot("%s, runway vacated, request taxi to the gate." % callsign)
+			_say(d.name + " Ground", "%s, taxi to stand %s via Alpha. Welcome to %s." % [callsign, d.stand, d.name])
+			state = S.TAXI_IN
+
+
+func _give_approach() -> void:
+	var d: Dictionary = w.dest
+	_say(d.name + " Approach", "%s, descend 3000 feet, QNH 1013, cleared ILS approach runway %s." % [callsign, d.runway_name])
+	state = S.APPROACH
+
+
+func update(dt: float) -> void:
+	_cooldown -= dt
+	var fm: FlightModel = w.fm
+	var o: Dictionary = w.origin
+	var d: Dictionary = w.dest
+	# ------------------------------------------------ automatic calls
+	match state:
+		S.TAKEOFF:
+			if not fm.on_ground and fm.agl_ft > 1500.0:
+				_say(o.name + " Tower", "%s, contact Departure on 124.35. Good day." % callsign)
+				_pilot("124.35, %s, good day." % callsign)
+				_say("Departure", "%s, radar contact. Climb flight level %d, follow the route." % [callsign, cruise_fl])
+				state = S.DEPARTURE
+		S.DEPARTURE:
+			# Top of descent: about 3 nm per 1000 ft to lose, plus 10 nm to slow down.
+			var tod_m: float = (maxf(fm.alt_ft - 3000.0, 0.0) / 1000.0 * 3.0 + 10.0) * 1852.0
+			if w.dist_to_dest_m < tod_m and w.route_progress >= w.route_len - 3 and w.fm.alt_ft > 1500.0:
+				_give_approach()
+		S.APPROACH:
+			if w.dist_to_dest_m < 14000.0 and absf(w.loc_dev) < 3.0:
+				_say(d.name + " Approach", "%s, contact Tower 118.7." % callsign)
+				_say(d.name + " Tower", "%s, %s, runway %s, cleared to land." % [callsign, _wind_text(), d.runway_name])
+				state = S.LANDING
+		S.LANDING:
+			if fm.on_ground and fm.gs_kt < 40.0 and w.landed:
+				_say(d.name + " Tower", "%s, vacate when able, contact Ground on 121.9." % callsign)
+				state = S.LANDED
+		S.TAXI_IN:
+			if w.at_gate and fm.gs_kt < 0.5:
+				_say(d.name + " Ground", "%s, parking approved. Thanks for flying with us." % callsign)
+				state = S.DONE
+
+	# ------------------------------------------------ violations
+	if fm.gs_kt > 4.0 and fm.on_ground and state in [S.PARKED, S.CLEARANCE, S.STARTUP] and not _warned.has("taxi"):
+		_warned["taxi"] = true
+		_say(o.name + " Ground", "%s, stop immediately! You are not cleared to taxi." % callsign)
+		violation.emit("Taxied without clearance", 15)
+	if fm.ias_kt > 50.0 and fm.on_ground and w.on_runway and state < S.TAKEOFF and not _warned.has("to"):
+		_warned["to"] = true
+		_say(o.name + " Tower", "%s, you were NOT cleared for takeoff! Possible pilot deviation, call the tower after landing." % callsign)
+		violation.emit("Took off without clearance", 25)
+	if fm.touchdown_event and state in [S.DEPARTURE, S.APPROACH] and not _warned.has("ldg"):
+		_warned["ldg"] = true
+		_say(d.name + " Tower", "%s, you landed without a landing clearance." % callsign)
+		violation.emit("Landed without clearance", 20)
+		state = S.LANDING

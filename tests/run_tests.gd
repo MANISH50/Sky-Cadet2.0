@@ -1,0 +1,445 @@
+extends Node
+## Headless test suite. Run:
+##   godot --headless --path . res://tests/run_tests.tscn
+## Exits with code 0 when everything passes.
+
+var failures := 0
+var passes := 0
+
+
+func check(cond: bool, name: String, detail := "") -> void:
+	if cond:
+		passes += 1
+		print("  PASS  ", name, ("  (" + detail + ")") if detail != "" else "")
+	else:
+		failures += 1
+		print("  FAIL  ", name, ("  (" + detail + ")") if detail != "" else "")
+
+
+func _ready() -> void:
+	print("== SkyCadet tests ==")
+	GameState.persist = false
+	test_atmosphere()
+	test_vspeeds()
+	test_takeoff_roll()
+	test_stall()
+	test_idle_glide()
+	test_level_flight_hands_off()
+	test_turn()
+	test_taxi_handling()
+	test_engine_start()
+	test_apu_needed_for_start()
+	test_lesson_conditions_parse()
+	test_checklist_conditions_parse()
+	test_ils_geometry()
+	await test_full_flight_scene()
+	await test_lesson_scene()
+	print("== %d passed, %d failed ==" % [passes, failures])
+	get_tree().quit(1 if failures > 0 else 0)
+
+
+func new_fm(pax := 120) -> FlightModel:
+	var fm := FlightModel.new()
+	fm.payload_kg = pax * 100.0
+	fm.fuel_kg = 7000.0
+	return fm
+
+
+func test_atmosphere() -> void:
+	print("atmosphere")
+	check(is_equal_approx(FlightModel.density(0.0), 1.225), "sea level density")
+	check(absf(FlightModel.density(3048.0) - 0.905) < 0.01, "density at 10 000 ft", str(FlightModel.density(3048.0)))
+
+
+func test_vspeeds() -> void:
+	print("v-speeds")
+	var fm := new_fm()
+	var v := fm.v_speeds()
+	check(v.vr > 125 and v.vr < 155, "VR plausible for a 61 t airliner", str(v))
+	check(v.vapp > 120 and v.vapp < 150, "Vapp plausible", str(v.vapp))
+	check(v.v1 < v.vr and v.vr < v.v2, "V1 < VR < V2")
+
+
+func test_takeoff_roll() -> void:
+	print("takeoff roll")
+	var fm := new_fm()
+	var sys := AircraftSystems.new()
+	sys.set_engines_running()
+	sys.parking_brake = false
+	sys.flaps_lever = 2
+	fm.flaps_deg = 5.0
+	fm.place_on_ground(Vector3.ZERO, 90.0)
+	sys.throttle = 1.0
+	var v := fm.v_speeds()
+	var t := 0.0
+	var dist_vr := -1.0
+	var lift_off_dist := -1.0
+	while t < 90.0:
+		if fm.ias_kt >= v.vr:
+			if dist_vr < 0.0:
+				dist_vr = fm.pos.x
+			fm.elevator = 0.65 if fm.pitch_deg < 14.0 else 0.0
+		sys.update(1.0 / 60.0, fm)
+		fm.step(1.0 / 60.0)
+		t += 1.0 / 60.0
+		if not fm.on_ground and lift_off_dist < 0.0:
+			lift_off_dist = fm.pos.x
+		if fm.agl_ft > 400:
+			break
+	check(dist_vr > 900.0 and dist_vr < 2200.0, "ground roll to VR 900-2200 m", "%.0f m" % dist_vr)
+	check(lift_off_dist > 0.0 and lift_off_dist < 2700.0, "lifts off before the end of a 3 km runway", "%.0f m" % lift_off_dist)
+	check(fm.agl_ft > 400.0, "climbs to 400 ft", "%.0f ft after %.0f s, VS %.0f" % [fm.agl_ft, t, fm.vs_fpm])
+	check(not fm.tail_strike, "no tail strike with a normal rotation")
+
+
+func test_stall() -> void:
+	print("stall")
+	var fm := new_fm()
+	fm.place_in_air(Vector3(0, 3000, 0), 90.0, 130.0, 0.0)
+	var t := 0.0
+	var warned := false
+	var stalled := false
+	while t < 30.0:
+		fm.elevator = 1.0
+		fm.step(1.0 / 60.0)
+		warned = warned or fm.stall_warning
+		stalled = stalled or fm.stalled
+		t += 1.0 / 60.0
+	check(warned, "stall warning when pulling at low speed")
+	check(stalled, "aircraft stalls when the pull is held")
+
+
+func test_idle_glide() -> void:
+	print("idle glide")
+	var fm := new_fm()
+	fm.place_in_air(Vector3(0, 3000, 0), 90.0, 220.0, 0.0)
+	for i in 60 * 60:
+		fm.step(1.0 / 60.0)
+	check(fm.pos.y < 3000.0 - 300.0, "aircraft descends with idle thrust", "%.0f m" % fm.pos.y)
+	check(fm.ias_kt > 150.0 and fm.ias_kt < 320.0, "airspeed stays sane hands-off", "%.0f kt" % fm.ias_kt)
+	check(absf(fm.roll_deg) < 5.0, "wings stay level", "%.1f deg" % fm.roll_deg)
+
+
+func test_level_flight_hands_off() -> void:
+	print("cruise thrust hands-off")
+	var fm := new_fm()
+	var sys := AircraftSystems.new()
+	sys.set_airborne(0, false)
+	sys.throttle = 0.62
+	fm.gear_pos = 0.0
+	fm.place_in_air(Vector3(0, 3000, 0), 90.0, 250.0, 0.0)
+	var alt0 := fm.pos.y
+	var max_dev := 0.0
+	for i in 60 * 90:
+		sys.update(1.0 / 60.0, fm)
+		fm.step(1.0 / 60.0)
+		max_dev = maxf(max_dev, absf(fm.pos.y - alt0))
+	check(max_dev < 900.0, "phugoid stays bounded over 90 s", "max dev %.0f m, now %.0f kt" % [max_dev, fm.ias_kt])
+
+
+func test_turn() -> void:
+	print("banked turn")
+	var fm := new_fm()
+	var sys := AircraftSystems.new()
+	sys.set_airborne(0, false)
+	sys.throttle = 0.7
+	fm.gear_pos = 0.0
+	fm.place_in_air(Vector3(0, 3000, 0), 90.0, 250.0, 0.0)
+	var h0 := fm.heading_deg
+	for i in 60 * 30:
+		fm.aileron = 0.5 if fm.roll_deg < 25.0 else 0.0
+		fm.elevator = 0.15
+		sys.update(1.0 / 60.0, fm)
+		fm.step(1.0 / 60.0)
+	var turned := wrapf(fm.heading_deg - h0, -180, 180)
+	check(turned > 30.0, "right bank turns the aircraft right", "%.0f deg in 30 s, bank %.0f" % [turned, fm.roll_deg])
+
+
+func test_taxi_handling() -> void:
+	print("taxi handling")
+	var fm := new_fm()
+	var sys := AircraftSystems.new()
+	sys.set_engines_running()
+	sys.parking_brake = false
+	fm.place_on_ground(Vector3.ZERO, 0.0)
+	sys.throttle = 0.25
+	_run(sys, fm, 12.0)
+	sys.throttle = 0.0
+	_run(sys, fm, 30.0)
+	check(fm.gs_kt > 4.0 and fm.gs_kt < 30.0, "breakaway thrust then idle gives a taxi speed", "%.1f kt" % fm.gs_kt)
+	var h0 := fm.heading_deg
+	fm.rudder = 0.5
+	_run(sys, fm, 2.0)
+	var rate := wrapf(fm.heading_deg - h0, -180, 180) / 2.0
+	check(rate > 1.0 and rate < 15.0, "half tiller turns gently", "%.1f deg/s at %.0f kt" % [rate, fm.gs_kt])
+	fm.rudder = 0.0
+	sys.parking_brake = false
+	fm.brake = 1.0
+	for i in 600:
+		sys.update(1.0 / 60.0, fm)
+		fm.brake = 1.0
+		fm.step(1.0 / 60.0)
+	check(fm.gs_kt < 0.5, "brakes stop the aircraft", "%.2f kt" % fm.gs_kt)
+
+
+func test_engine_start() -> void:
+	print("engine start sequence")
+	var fm := new_fm()
+	fm.place_on_ground(Vector3.ZERO, 0.0)
+	var sys := AircraftSystems.new()
+	sys.set_cold_and_dark()
+	sys.battery = true
+	sys.apu_master = true
+	sys.apu_start = true
+	_run(sys, fm, 40.0)
+	check(sys.apu_running, "APU reaches AVAIL", "%.0f%%" % sys.apu_n)
+	sys.apu_bleed = true
+	sys.fuel_pumps = true
+	sys.eng_mode_start = true
+	sys.engines[1].start = true
+	_run(sys, fm, 15.0)
+	check(sys.engines[1].n2 > 20.0, "engine 2 cranks above 20% N2", "%.1f" % sys.engines[1].n2)
+	sys.engines[1].fuel = true
+	_run(sys, fm, 30.0)
+	check(sys.engine_running(1), "engine 2 lights off and stabilises", sys.engine_state_name(1))
+	check(not sys.engines[1].hot_start, "no hot start when fuel added after 20% N2")
+	check(absf(sys.engines[1].n1 - 20.0) < 1.0, "idle N1 about 20%", "%.1f" % sys.engines[1].n1)
+
+
+func test_apu_needed_for_start() -> void:
+	print("no bleed air, no start")
+	var fm := new_fm()
+	fm.place_on_ground(Vector3.ZERO, 0.0)
+	var sys := AircraftSystems.new()
+	sys.set_cold_and_dark()
+	sys.battery = true
+	sys.eng_mode_start = true
+	sys.engines[0].start = true
+	_run(sys, fm, 10.0)
+	check(sys.engines[0].n2 < 1.0, "engine does not crank without APU bleed")
+
+
+func _run(sys: AircraftSystems, fm: FlightModel, seconds: float) -> void:
+	for i in int(seconds * 60.0):
+		sys.update(1.0 / 60.0, fm)
+		fm.step(1.0 / 60.0)
+
+
+func test_lesson_conditions_parse() -> void:
+	print("lesson data")
+	var bad := 0
+	var count := 0
+	for l in GameState.lessons:
+		for st in l.steps:
+			var c: String = st.get("cond", "")
+			if c == "":
+				continue
+			count += 1
+			var e := Expression.new()
+			if e.parse(c, ["s", "f", "w", "ap"]) != OK:
+				bad += 1
+				print("    bad condition in ", l.id, ": ", c, " -> ", e.get_error_text())
+	check(GameState.lessons.size() == 7, "7 lessons loaded")
+	check(GameState.missions.size() >= 5, "missions loaded", str(GameState.missions.size()))
+	check(bad == 0, "all %d lesson conditions parse" % count)
+
+
+func test_checklist_conditions_parse() -> void:
+	var bad := 0
+	for cl in CockpitUI.CHECKLISTS:
+		for item in cl.items:
+			var e := Expression.new()
+			if e.parse(item[2], ["s", "f", "w", "ap"]) != OK:
+				bad += 1
+				print("    bad checklist condition: ", item[2])
+	check(bad == 0, "all checklist conditions parse")
+
+
+func test_ils_geometry() -> void:
+	print("ILS geometry")
+	var appr := {"threshold": Vector3(-1500, 0, 0), "heading": 90.0, "length": 3000.0}
+	var on := Autopilot.ils_deviation_for(appr, Vector3(-1500 - 5000, tan(deg_to_rad(3.0)) * 5300.0, 0))
+	check(absf(on.gs_deg) < 0.05 and absf(on.loc_deg) < 0.05, "on the beam at 5 km", str(on))
+	var right := Autopilot.ils_deviation_for(appr, Vector3(-6500, 280, 300))
+	check(right.loc_deg > 0.0, "south of runway 09 course is right of course")
+
+
+# ---------------------------------------------------------------- integration
+func _spawn(session: Dictionary) -> Node:
+	GameState.session = session
+	var scene: PackedScene = load("res://scenes/flight.tscn")
+	var f := scene.instantiate()
+	add_child(f)
+	await get_tree().process_frame
+	return f
+
+
+func test_full_flight_scene() -> void:
+	print("integration: scripted takeoff, autopilot route, ILS and landing (SKC -> HBF)")
+	var f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	f.set_physics_process(false)
+	f.audio.voice_enabled = false
+	f.audio.enabled = false
+	# Fast-forward through the ground phase by configuring as if the pilot did the flows.
+	f._apply_start("runway")
+	f.atc.set_state(ATC.S.TAKEOFF)
+	f.sys.parking_brake = false
+	f.sys.seatbelt_sign = true
+	f.sys.throttle = 1.0
+	var vs: Dictionary = f.fm.v_speeds()
+	var t := 0.0
+	var max_t := 60.0 * 30.0
+	var phase := "takeoff"
+	var dt := 1.0 / 60.0
+	var touchdown := {}
+	var loc_cap := false
+	var gs_cap := false
+	while t < max_t and not f.finished:
+		var fm: FlightModel = f.fm
+		var sys: AircraftSystems = f.sys
+		match phase:
+			"takeoff":
+				if fm.ias_kt > vs.vr:
+					f.ui.yoke.value = Vector2(0, 0.6 if fm.pitch_deg < 13.0 else 0.0)
+				if fm.agl_ft > 50:
+					sys.gear_down = false
+				if fm.agl_ft > 1200:
+					f.ui.yoke.value = Vector2.ZERO
+					sys.flaps_lever = 0
+					f.ap.alt_sel = 10000
+					f.ap.spd_sel = 250
+					f.ap.athr_on = true
+					f.ap.engage(fm)
+					f.ap.lateral_mode = "NAV"
+					phase = "enroute"
+			"enroute":
+				if f.atc.state == ATC.S.APPROACH:
+					f.ap.alt_sel = 3000
+					f.ap.spd_sel = 210
+					f.ap.appr_armed = true
+					phase = "approach"
+			"approach":
+				loc_cap = loc_cap or f.ap.loc_captured
+				gs_cap = gs_cap or f.ap.gs_captured
+				# Standard deceleration and configuration schedule.
+				if sys.flaps_lever < 1 and fm.ias_kt < 225:
+					sys.flaps_lever = 1
+				if f.ap.loc_captured:
+					f.ap.spd_sel = minf(f.ap.spd_sel, 180)
+					if sys.flaps_lever < 2 and fm.ias_kt < 205:
+						sys.flaps_lever = 2
+				if f.ap.gs_captured:
+					sys.gear_down = true
+					if sys.flaps_lever < 3 and fm.ias_kt < 195:
+						sys.flaps_lever = 3
+					if sys.flaps_lever < 4 and fm.ias_kt < 180 and fm.gear_pos > 0.9:
+						sys.flaps_lever = 4
+						f.ap.spd_sel = vs.vapp
+						sys.spoilers_armed = true
+						sys.autobrake = 2
+				if fm.agl_ft < 200:
+					f.ap.disengage()
+					phase = "flare"
+			"flare":
+				# Hold the glide path, then flare at 30 ft.
+				var dev: Dictionary = f.ils
+				var e := 0.0
+				if fm.agl_ft > 35:
+					e = clampf(-dev.gs_deg * 0.6 - fm.vs_fpm / 3000.0 - 0.25, -0.5, 0.5)
+					e = clampf((-750.0 - fm.vs_fpm) / 1500.0 + (fm.alpha_trim - fm.alpha) * 0.0, -0.5, 0.5)
+				else:
+					f.ap.athr_on = false
+					sys.throttle = 0.0
+					e = clampf((-150.0 - fm.vs_fpm) / 600.0, -0.3, 0.8)
+				var ail := clampf(-fm.roll_deg * 0.05 - dev.cross_m * 0.004, -0.4, 0.4)
+				f.ui.yoke.value = Vector2(ail, e)
+				if fm.on_ground:
+					touchdown = f.monitor.landing.duplicate()
+					f.ui.yoke.value = Vector2.ZERO
+					sys.reverse = true
+					sys.throttle = 0.8
+					phase = "rollout"
+			"rollout":
+				var hdg_err := wrapf(fm.heading_deg - 90.0, -180, 180)
+				f.ui.rudder_lever.value = clampf(-f.runway_position().cross_m * 0.03 - hdg_err * 0.15, -0.6, 0.6)
+				if fm.gs_kt < 60:
+					sys.reverse = false
+					sys.throttle = 0.0
+				if fm.gs_kt < 20:
+					f.ui.toe_brake = 1.0
+				if fm.gs_kt < 1:
+					break
+		f._sim_step(dt)
+		f.ui.refresh(dt)
+		t += dt
+		if OS.has_environment("SKY_DEBUG") and int(t * 60) % 1200 == 0:
+			print("    t=%4.0f %-8s alt=%5.0f ias=%3.0f vs=%5.0f hdg=%3.0f wp=%d dist=%5.0f gs=%.2f loc=%.2f lat=%s vert=%s atc=%s" % [t, phase, fm.alt_ft, fm.ias_kt, fm.vs_fpm, fm.heading_deg, f.route_index, f.dist_to_dest_m, f.ils.gs_deg, f.ils.loc_deg, f.ap.lateral_mode, f.ap.vertical_mode, f.atc.state_name])
+	var fm2: FlightModel = f.fm
+	check(f.monitor.took_off, "aircraft took off")
+	check(f.route_index >= 1, "route sequenced by NAV", "wp %d" % f.route_index)
+	check(loc_cap, "localizer captured")
+	check(gs_cap, "glideslope captured")
+	check(not touchdown.is_empty(), "touched down", str(touchdown))
+	if not touchdown.is_empty():
+		check(touchdown.on_runway, "touchdown on the runway")
+		check(absf(touchdown.fpm) < 600.0, "landing rate below 600 fpm", "%d fpm" % int(touchdown.fpm))
+		check(touchdown.centerline_m < 15.0, "within 15 m of the centre line", "%.1f m" % touchdown.centerline_m)
+	check(f.monitor.crash_reason == "", "no crash", f.monitor.crash_reason)
+	check(fm2.gs_kt < 5.0 and f.on_runway, "stopped on the runway", "%.0f kt, %.0f s" % [fm2.gs_kt, t])
+	check(f.monitor.total_penalty() <= 10, "examiner penalties small", str(f.monitor.penalties))
+	print("    penalties: ", f.monitor.penalties)
+	print("    ATC: ", f.atc.state_name, "  fuel used: %d kg" % int(f.fuel_start - fm2.fuel_kg))
+	f.queue_free()
+	await get_tree().process_frame
+
+
+func test_lesson_scene() -> void:
+	print("integration: lesson 2 (cold & dark start) driven by its own conditions")
+	var f = await _spawn({"mode": "lesson", "id": "L2_start"})
+	f.set_physics_process(false)
+	f.audio.voice_enabled = false
+	f.audio.enabled = false
+	var dt := 1.0 / 60.0
+	var t := 0.0
+	var sys: AircraftSystems = f.sys
+	# A scripted trainee who does whatever the highlighted control asks.
+	while t < 400.0 and not f.lesson.done:
+		var step: Dictionary = f.lesson.current()
+		var h: String = step.get("highlight", "")
+		if f.lesson.needs_next_button() and f.lesson.step_time > 0.5:
+			f.lesson_next()
+		elif f.lesson.step_time > 1.5 and Engine.get_physics_frames() % 30 == 0 or (f.lesson.step_time > 1.5 and int(t * 60) % 30 == 0):
+			_trainee_action(f, h, str(step.get("cond", "")))
+		f._sim_step(dt)
+		t += dt
+	check(f.lesson.done, "lesson completed by following the instructor", "step %d/%d after %.0f s" % [f.lesson.index, f.lesson.steps.size(), t])
+	check(sys.both_engines_running, "both engines running at the end")
+	f.queue_free()
+	await get_tree().process_frame
+
+
+func _trainee_action(f, h: String, cond: String) -> void:
+	var sys: AircraftSystems = f.sys
+	if f.eval_condition(cond):
+		return
+	match h:
+		"btn.overhead": f.ui.open_panel("overhead")
+		"btn.pedestal": f.ui.open_panel("pedestal")
+		"ovh.battery": sys.battery = not sys.battery
+		"ovh.nav": sys.nav_lights = true
+		"ovh.apu_master": sys.apu_master = not sys.apu_master
+		"ovh.apu_start": sys.apu_start = true
+		"ovh.apu_bleed":
+			if cond.begins_with("not"):
+				sys.apu_bleed = false; sys.apu_master = false
+			else:
+				sys.apu_bleed = true
+		"ovh.fuel_pumps": sys.fuel_pumps = true
+		"ovh.seatbelt": sys.seatbelt_sign = true
+		"ovh.beacon": sys.beacon = true
+		"btn.atc": f.atc.request()
+		"ped.eng_mode": sys.eng_mode_start = not sys.eng_mode_start
+		"ped.eng1_start": f.press_engine_start(0)
+		"ped.eng2_start": f.press_engine_start(1)
+		"ped.eng1_fuel": sys.engines[0].fuel = true
+		"ped.eng2_fuel": sys.engines[1].fuel = true

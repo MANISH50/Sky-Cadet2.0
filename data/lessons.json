@@ -1,0 +1,156 @@
+[
+  {
+    "id": "L1_cockpit",
+    "title": "1. Cockpit Familiarisation",
+    "summary": "Meet the flight deck: displays, flight controls, thrust levers, panels and camera views.",
+    "start": "gate_engines_running",
+    "steps": [
+      {"text": "Welcome aboard, Cadet! You are in the LEFT seat - the Captain's seat - of the SC-320 twin-jet airliner. This tour shows you where everything is before we fly.", "say": "Welcome aboard, Cadet. Let's take a tour of the flight deck."},
+      {"text": "PRIMARY FLIGHT DISPLAY (PFD). The centre is the artificial horizon: blue sky, brown ground, the yellow aircraft symbol and the pitch ladder. LEFT tape = airspeed in knots. RIGHT tape = altitude in feet. Far right = vertical speed. Bottom = heading.", "highlight": "pfd", "say": "This is the primary flight display, your most important instrument."},
+      {"text": "NAVIGATION DISPLAY (ND). A compass rose with your aircraft at the bottom. The magenta line is your route, runways are drawn in white, and wind is shown top-left.", "highlight": "nd"},
+      {"text": "ENGINE & WARNING DISPLAY. N1 = fan speed (that's your thrust). EGT = exhaust gas temperature - never let it reach the red line. N2 = core speed, FF = fuel flow. Below: fuel on board, flaps, gear and warning messages.", "highlight": "ewd"},
+      {"text": "FLIGHT CONTROLS - the yoke pad. Drag DOWN to pull back (nose up), drag UP to push forward (nose down), LEFT/RIGHT to roll. Let go and it springs back to centre, just like a real stick.", "highlight": "yoke"},
+      {"text": "Try it now: pull back on the yoke pad (drag down) and watch the elevators move.", "highlight": "yoke", "cond": "f.elevator > 0.5"},
+      {"text": "RUDDER PEDALS / TILLER. On the ground this slider steers the nose wheel. In the air it controls the rudder - you'll mainly need it for crosswinds and engine failures.", "highlight": "rudder"},
+      {"text": "THRUST LEVERS. Detents: IDLE, CL (climb), FLX (reduced takeoff thrust) and TOGA (TakeOff/Go-Around, full power). REV selects reverse thrust after landing.", "highlight": "throttle"},
+      {"text": "FLAPS LEVER: 0, 1, 5, 15, 30. Flaps make the wing produce more lift at low speed - used for takeoff and landing. Each setting has a maximum speed (placard).", "highlight": "flaps"},
+      {"text": "LANDING GEAR lever with three green 'down and locked' lights. Gear up after takeoff, gear down before landing - forgetting it is the classic mistake!", "highlight": "gear"},
+      {"text": "BRAKES: hold to brake. PARK BRK is the parking brake - it must be SET whenever you're parked.", "highlight": "brakes"},
+      {"text": "The OVERHEAD panel holds the electrical, APU, air, fuel and light switches. Open it.", "highlight": "btn.overhead", "cond": "w.panel == 'overhead'"},
+      {"text": "Real overhead pushbuttons: a lit label means ON. Close the panel again with the same button or the X.", "highlight": "btn.overhead", "cond": "w.panel == ''"},
+      {"text": "The PEDESTAL (between the pilots) holds the engine master/fuel levers, start selector, transponder, autobrake and spoilers. The FCU is the autopilot control panel on the glareshield.", "highlight": "btn.pedestal"},
+      {"text": "CAMERA VIEWS: tap the camera button to cycle Cockpit, Wide (chase), 360 (orbit) and Top views. Try a different view.", "highlight": "btn.camera", "cond": "w.cam != 'COCKPIT'"},
+      {"text": "In 360 view drag to orbit and pinch (or mouse wheel) to zoom. In cockpit view drag the windscreen to look around. Now return to the COCKPIT view.", "highlight": "btn.camera", "cond": "w.cam == 'COCKPIT'"},
+      {"text": "ATC talks to you through the ATC button; CHECKLIST shows the official checklists for every phase of flight. Great job - familiarisation complete!", "highlight": "btn.atc"}
+    ]
+  },
+  {
+    "id": "L2_start",
+    "title": "2. Cold & Dark: Power-Up and Engine Start",
+    "summary": "From a completely powered-down aircraft: battery, APU, bleed air, fuel pumps, beacon, then start both engines.",
+    "start": "gate_cold",
+    "steps": [
+      {"text": "The aircraft is COLD AND DARK - no power at all. Every real flight starts with the flows on the OVERHEAD panel. Open the overhead panel.", "highlight": "btn.overhead", "cond": "w.panel == 'overhead'", "say": "The aircraft is cold and dark. Let's bring it to life."},
+      {"text": "BATTERY ON. Batteries power the essential systems so the displays come alive.", "highlight": "ovh.battery", "cond": "s.battery"},
+      {"text": "NAV & LOGO lights ON - they must be on whenever the aircraft has power.", "highlight": "ovh.nav", "cond": "s.nav_lights"},
+      {"text": "Now the APU (Auxiliary Power Unit) - a small jet engine in the tail that provides electricity and compressed air. APU MASTER switch ON.", "highlight": "ovh.apu_master", "cond": "s.apu_master"},
+      {"text": "APU START.", "highlight": "ovh.apu_start", "cond": "s.apu_n > 1"},
+      {"text": "The APU is spooling up - watch APU N on the engine display. Wait for APU AVAIL (about 25 seconds). Tip: use the sim-rate button to speed up time.", "highlight": "ewd", "cond": "s.apu_running"},
+      {"text": "APU BLEED ON. Bleed air from the APU will spin the engines' starters.", "highlight": "ovh.apu_bleed", "cond": "s.apu_bleed"},
+      {"text": "FUEL PUMPS ON - they pressurise fuel from the wing tanks to the engines.", "highlight": "ovh.fuel_pumps", "cond": "s.fuel_pumps"},
+      {"text": "SEAT BELTS sign ON - passengers will be boarding.", "highlight": "ovh.seatbelt", "cond": "s.seatbelt_sign"},
+      {"text": "Before starting engines you need ATC clearance. Tap ATC and REQUEST IFR CLEARANCE, then REQUEST START-UP.", "highlight": "btn.atc", "cond": "w.atc_state == 'STARTUP'"},
+      {"text": "BEACON ON - the red flashing light warns ground crew that engines are about to start.", "highlight": "ovh.beacon", "cond": "s.beacon"},
+      {"text": "Close the overhead panel and open the PEDESTAL.", "highlight": "btn.pedestal", "cond": "w.panel == 'pedestal'"},
+      {"text": "ENGINE MODE selector to IGN/START. This arms the igniters and the start valves.", "highlight": "ped.eng_mode", "cond": "s.eng_mode_start"},
+      {"text": "We start ENGINE 2 (right) first. Press ENG 2 START. Bleed air spins the core - watch N2 rise.", "highlight": "ped.eng2_start", "cond": "s.eng2_n2 > 2"},
+      {"text": "Wait until N2 reaches 20%. Adding fuel too early causes a HOT START!", "highlight": "ewd", "cond": "s.eng2_n2 >= 20"},
+      {"text": "N2 above 20% - ENGINE 2 FUEL lever to RUN.", "highlight": "ped.eng2_fuel", "cond": "s.eng2_fuel"},
+      {"text": "LIGHT-OFF! Watch EGT rise and peak, then N1 and N2 stabilise at idle (N2 about 60%). Wait for ENG 2 AVAIL.", "highlight": "ewd", "cond": "s.eng2_running", "say": "Light off."},
+      {"text": "Now ENGINE 1: press ENG 1 START.", "highlight": "ped.eng1_start", "cond": "s.eng1_n2 > 2"},
+      {"text": "Wait for N2 above 20%...", "highlight": "ewd", "cond": "s.eng1_n2 >= 20"},
+      {"text": "ENGINE 1 FUEL lever to RUN.", "highlight": "ped.eng1_fuel", "cond": "s.eng1_fuel"},
+      {"text": "Wait for ENG 1 AVAIL.", "highlight": "ewd", "cond": "s.eng1_running"},
+      {"text": "Both engines are running. ENGINE MODE selector back to NORM.", "highlight": "ped.eng_mode", "cond": "not s.eng_mode_start"},
+      {"text": "The engines now supply air and electricity. Open the overhead panel: APU BLEED OFF, then APU MASTER OFF.", "highlight": "ovh.apu_bleed", "cond": "not s.apu_bleed and not s.apu_master"},
+      {"text": "After-start flow complete. You've just started a jet airliner exactly the way airline crews do every morning!", "say": "Both engines stable. After start checklist complete."}
+    ]
+  },
+  {
+    "id": "L3_taxi",
+    "title": "3. Taxi to the Runway",
+    "summary": "Get taxi clearance, release the brakes, steer with the tiller and run the before-takeoff checks.",
+    "start": "gate_engines_running",
+    "steps": [
+      {"text": "Engines are running at stand. First get permission to move: tap ATC and REQUEST TAXI.", "highlight": "btn.atc", "cond": "w.atc_state == 'TAXI'"},
+      {"text": "Ground cleared you to holding point A1, runway 09, via taxiway Alpha. Open the overhead panel and switch the TAXI light ON.", "highlight": "ovh.taxi", "cond": "s.taxi_lights"},
+      {"text": "Set FLAPS 5 for takeoff - drag the flaps lever to 5.", "highlight": "flaps", "cond": "s.flaps_lever == 2"},
+      {"text": "Release the PARKING BRAKE.", "highlight": "pbrake", "cond": "not s.parking_brake"},
+      {"text": "Jets taxi on almost idle thrust. Nudge the thrust lever up slightly until you start rolling, then bring it back to IDLE.", "highlight": "throttle", "cond": "f.gs_kt > 3"},
+      {"text": "Follow the green guidance chevrons along the yellow taxi line. Steer with the TILLER slider. Keep speed below 20 knots (10 in turns) - use BRAKES to slow down.", "highlight": "rudder", "cond": "w.dist_hold_m < 250"},
+      {"text": "Approaching the holding point - never cross the red stop bar without takeoff clearance. Stop at the holding point.", "highlight": "brakes", "cond": "w.at_hold_point and f.gs_kt < 1"},
+      {"text": "SET the PARKING BRAKE while waiting.", "highlight": "pbrake", "cond": "s.parking_brake"},
+      {"text": "BEFORE TAKEOFF checklist. Pedestal: TRANSPONDER to TA/RA.", "highlight": "ped.xpdr", "cond": "s.transponder"},
+      {"text": "Pedestal: AUTOBRAKE to MAX (rejected-takeoff protection) and ARM the ground SPOILERS.", "highlight": "ped.autobrake", "cond": "s.autobrake == 3 and s.spoilers_armed"},
+      {"text": "Overhead: STROBE and LANDING lights ON - 'lights, camera, action' before entering the runway.", "highlight": "ovh.strobe", "cond": "s.strobe and s.landing_lights"},
+      {"text": "Before-takeoff checklist complete. You're ready for departure - superb taxiing, Cadet!", "say": "Before takeoff checklist complete."}
+    ]
+  },
+  {
+    "id": "L4_takeoff",
+    "title": "4. Takeoff",
+    "summary": "Line up, set takeoff thrust, call V1, rotate at VR, gear up and clean up the flaps.",
+    "start": "runway_hold",
+    "steps": [
+      {"text": "You are at holding point A1, configured for takeoff (flaps 5, autobrake MAX, spoilers armed). Tell the tower you're READY FOR DEPARTURE.", "highlight": "btn.atc", "cond": "w.atc_state == 'TAKEOFF'"},
+      {"text": "Cleared for takeoff! Release the PARKING BRAKE, taxi onto runway 09 and line up on the white centre line, facing east (heading 090).", "highlight": "pbrake", "cond": "w.lined_up and f.gs_kt < 20", "min_time": 2},
+      {"text": "Today's speeds (on the PFD speed tape): V1 {v1} kt = decision speed, after which you MUST continue the takeoff. VR {vr} kt = rotate. V2 {v2} kt = safe climb speed with one engine.", "highlight": "pfd"},
+      {"text": "Push the thrust levers to TOGA. Keep the yoke centred and keep straight with small tiller inputs.", "highlight": "throttle", "cond": "s.throttle > 0.97", "say": "Set takeoff thrust."},
+      {"text": "Thrust set. Keep the aeroplane on the centre line... ", "highlight": "rudder", "cond": "f.ias_kt > 100", "min_time": 0.5, "say": "Thrust set."},
+      {"text": "One hundred knots - checked. Approaching V1, hands stay on the thrust levers until V1.", "highlight": "pfd", "cond": "f.ias_kt >= w.v1", "min_time": 0.3, "say": "One hundred knots."},
+      {"text": "V1 - we're committed. At VR ({vr} kt) ROTATE: pull back smoothly (drag down) to about 15 degrees nose up. Not too fast - tail strike risk above 11 degrees on the ground!", "highlight": "yoke", "cond": "f.ias_kt >= w.vr", "min_time": 0.2, "say": "V one."},
+      {"text": "ROTATE! Smoothly to 15 degrees nose up and follow the pitch ladder.", "highlight": "yoke", "cond": "not f.on_ground and f.agl_ft > 35", "min_time": 0.2, "say": "Rotate."},
+      {"text": "Positive rate of climb - GEAR UP!", "highlight": "gear", "cond": "not s.gear_down", "say": "Positive rate."},
+      {"text": "Climb at V2 + 10 or more (about 15-18 degrees nose up). At 1500 ft above the ground pull the thrust levers back to CL (climb) detent.", "highlight": "throttle", "cond": "f.agl_ft > 1200 and s.throttle < 0.86 and s.throttle > 0.78", "say": "Gear up."},
+      {"text": "Lower the nose slightly to accelerate. Above {f_speed} knots retract FLAPS to 1.", "highlight": "flaps", "cond": "s.flaps_lever <= 1 and f.ias_kt > 150"},
+      {"text": "Above {s_speed} knots: FLAPS UP (0). Clean aircraft!", "highlight": "flaps", "cond": "s.flaps_lever == 0"},
+      {"text": "Climb to 5000 ft and keep the speed around 220-250 knots. Watch the vertical-speed indicator.", "highlight": "pfd", "cond": "f.alt_ft > 4500"},
+      {"text": "Excellent takeoff, Cadet! Real crews fly exactly this sequence on every departure.", "say": "Excellent takeoff."}
+    ]
+  },
+  {
+    "id": "L5_cruise",
+    "title": "5. Climb, Cruise & Autopilot",
+    "summary": "Use the FCU: speed, heading and altitude selectors, autothrust and autopilot. Then hand-fly level.",
+    "start": "airborne_climb",
+    "steps": [
+      {"text": "We're climbing through 3000 ft, clean, at climb thrust. Airline pilots let the autopilot do most of the cruise work. Open the FCU (autopilot panel).", "highlight": "btn.fcu", "cond": "w.panel == 'fcu'"},
+      {"text": "Set the ALTITUDE selector to 8000 ft (use + / -).", "highlight": "fcu.alt", "cond": "ap.alt_sel == 8000"},
+      {"text": "Set the SPEED selector to 250 knots (the speed limit below 10 000 ft).", "highlight": "fcu.spd", "cond": "ap.spd_sel == 250"},
+      {"text": "Engage A/THR (autothrust). It now moves thrust to hold 250 knots.", "highlight": "fcu.athr", "cond": "ap.athr_on"},
+      {"text": "Engage AP (autopilot). It climbs to the selected altitude and levels off automatically.", "highlight": "fcu.ap", "cond": "ap.ap_on"},
+      {"text": "Watch the aircraft climb and capture 8000 ft. Tip: increase the sim-rate to save time.", "highlight": "pfd", "cond": "abs(f.alt_ft - 8000) < 150 and abs(f.vs_fpm) < 300"},
+      {"text": "Level at 8000 ft. Now set HEADING 120 - the autopilot will turn using a gentle 25-degree bank.", "highlight": "fcu.hdg", "cond": "ap.hdg_sel == 120 and abs(f.heading_deg - 120) < 4", "min_time": 2},
+      {"text": "The air is smooth. Open the overhead panel and switch the SEAT BELT sign OFF so passengers can move about.", "highlight": "ovh.seatbelt", "cond": "not s.seatbelt_sign"},
+      {"text": "Time to hand-fly. Disconnect the autopilot (AP button). Autothrust can stay on.", "highlight": "fcu.ap", "cond": "not ap.ap_on"},
+      {"text": "Hold 8000 ft (+/- 200 ft) for 30 seconds using small yoke inputs. Watch the vertical speed - keep it near zero.", "highlight": "yoke", "cond": "w.hold_time(8000.0, 200.0) > 30"},
+      {"text": "Rock steady! You've mastered cruise flight and the autopilot.", "say": "Nice flying."}
+    ]
+  },
+  {
+    "id": "L6_approach",
+    "title": "6. ILS Approach",
+    "summary": "Slow down, configure flaps and gear on schedule, capture the localizer and glideslope.",
+    "start": "approach",
+    "steps": [
+      {"text": "We're 12 nm west of Cadet International at 3000 ft, autopilot on, heading 060 to intercept the runway 09 ILS. Approach brief: ILS 09, Vapp {vapp} kt, flaps 30, autobrake MED.", "highlight": "nd", "say": "Approach briefing complete."},
+      {"text": "Overhead: SEAT BELTS ON and LANDING lights ON.", "highlight": "ovh.seatbelt", "cond": "s.seatbelt_sign and s.landing_lights"},
+      {"text": "FCU: reduce SPEED to 200 knots and select FLAPS 1.", "highlight": "flaps", "cond": "s.flaps_lever >= 1 and ap.spd_sel <= 200"},
+      {"text": "Press APPR on the FCU to arm the ILS - the autopilot will capture the localizer (lateral) and glideslope (vertical).", "highlight": "fcu.appr", "cond": "ap.appr_armed"},
+      {"text": "Watch the ND and PFD: the localizer diamond centres as the aircraft turns onto the extended centre line.", "highlight": "pfd", "cond": "ap.loc_captured"},
+      {"text": "LOC captured. FLAPS 5 and SPEED 180.", "highlight": "flaps", "cond": "s.flaps_lever >= 2 and ap.spd_sel <= 180"},
+      {"text": "Glideslope alive... wait for G/S capture - the aircraft starts its 3-degree descent.", "highlight": "pfd", "cond": "ap.gs_captured"},
+      {"text": "GEAR DOWN - wait for three greens.", "highlight": "gear", "cond": "f.gear_pos > 0.99", "say": "Gear down."},
+      {"text": "FLAPS 15, then FLAPS 30 (full) once below 185 knots. Set SPEED to Vapp {vapp}.", "highlight": "flaps", "cond": "s.flaps_lever == 4 and ap.spd_sel <= w.vapp + 2"},
+      {"text": "Pedestal: ARM the ground SPOILERS and set AUTOBRAKE MED.", "highlight": "ped.spoilers", "cond": "s.spoilers_armed and s.autobrake == 2"},
+      {"text": "Landing checklist complete. Fully stabilised by 1000 ft: on speed, on slope, gear down, landing flaps. The PAPI lights beside the runway show 2 white + 2 red when on the glide path.", "cond": "f.agl_ft < 1000"},
+      {"text": "Stabilised approach! In the next lesson you'll take it all the way to touchdown by hand.", "say": "Stabilized."}
+    ]
+  },
+  {
+    "id": "L7_landing",
+    "title": "7. Landing",
+    "summary": "Hand-fly the final approach, flare at 30 ft, touch down in the zone, reverse and brake.",
+    "start": "final",
+    "steps": [
+      {"text": "You're on a 4 nm final for runway 09, cleared to land, fully configured. Autopilot is OFF - you're flying! Keep the glideslope and localizer diamonds centred; aim the nose at the runway touchdown markers.", "highlight": "pfd", "say": "You have control."},
+      {"text": "Keep speed around Vapp {vapp} kt - autothrust is helping. Small, gentle inputs. 2 white + 2 red PAPI lights = perfect slope.", "highlight": "yoke", "cond": "f.agl_ft < 500"},
+      {"text": "Five hundred - stabilised. Continue. Look outside and keep on the centre line.", "cond": "f.agl_ft < 100", "min_time": 0.3},
+      {"text": "At 30 ft: thrust levers to IDLE ('Retard!') and FLARE - gently raise the nose 2-3 degrees to cushion the touchdown.", "highlight": "throttle", "cond": "f.on_ground", "min_time": 0.2},
+      {"text": "Touchdown! Lower the nose wheel gently, then select REVERSE thrust (REV) and keep straight with the rudder.", "highlight": "rev", "cond": "s.reverse", "min_time": 0.3},
+      {"text": "Autobrake and reversers are slowing you down. At 70 knots bring reverse to idle and stow it (REV off).", "highlight": "rev", "cond": "f.gs_kt < 70 and not s.reverse"},
+      {"text": "Slow to taxi speed with the BRAKES.", "highlight": "brakes", "cond": "f.gs_kt < 25"},
+      {"text": "Welcome to Cadet International! You landed a jet airliner. Check your landing score in the debrief.", "say": "Welcome to Cadet International."}
+    ]
+  }
+]
