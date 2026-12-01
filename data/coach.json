@@ -1,0 +1,826 @@
+[
+ {
+  "id": "r_taxi_fast",
+  "kind": "recover",
+  "when": "f.on_ground and not w.on_runway and f.gs_kt > 25 and s.throttle > 0.05 and not s.reverse",
+  "text": "Too fast! Slide THRUST all the way DOWN to IDLE.",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "down"
+  },
+  "do": "slow_down",
+  "why": "On the ground, keep the speed under 20 knots. A jet keeps rolling even at idle thrust."
+ },
+ {
+  "id": "r_taxi_brake",
+  "kind": "recover",
+  "when": "f.on_ground and not w.on_runway and f.gs_kt > 25",
+  "text": "Still too fast. Press and HOLD BRAKES until the speed (GS, middle screen) is under 15.",
+  "highlight": "brakes",
+  "gesture": {
+   "type": "hold"
+  },
+  "do": "brake"
+ },
+ {
+  "id": "r_stall",
+  "kind": "recover",
+  "when": "not f.on_ground and f.stall_warning",
+  "text": "STALL! Drag the stick UP a little to lower the nose, and push THRUST up.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "up"
+  },
+  "do": "recover",
+  "why": "The wing stops lifting when the nose is too high and the plane is too slow. Lowering the nose and adding power gets the air flowing over the wing again."
+ },
+ {
+  "id": "r_bank_right",
+  "kind": "recover",
+  "when": "not f.on_ground and f.roll_deg > 40",
+  "text": "Tilting too far RIGHT! Drag the stick LEFT gently until the wings are level.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "left"
+  },
+  "do": "recover"
+ },
+ {
+  "id": "r_bank_left",
+  "kind": "recover",
+  "when": "not f.on_ground and f.roll_deg < -40",
+  "text": "Tilting too far LEFT! Drag the stick RIGHT gently until the wings are level.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "right"
+  },
+  "do": "recover"
+ },
+ {
+  "id": "r_nose_high",
+  "kind": "recover",
+  "when": "not f.on_ground and f.pitch_deg > 22",
+  "text": "Nose too high! Drag the stick UP gently to lower it.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "up"
+  },
+  "do": "recover"
+ },
+ {
+  "id": "r_dive",
+  "kind": "recover",
+  "when": "not f.on_ground and (f.pitch_deg < -12 or f.vs_fpm < -3500)",
+  "text": "Diving! Drag the stick DOWN gently to raise the nose.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "down"
+  },
+  "do": "recover"
+ },
+ {
+  "id": "r_sink",
+  "kind": "recover",
+  "when": "not f.on_ground and f.agl_ft < 1000 and f.agl_ft > 50 and f.vs_fpm < -1500",
+  "text": "Coming down too fast near the ground! Drag the stick DOWN a little.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "down"
+  },
+  "do": "recover"
+ },
+ {
+  "id": "r_overspeed",
+  "kind": "recover",
+  "when": "not f.on_ground and f.ias_kt > 330",
+  "text": "Too fast! Slide THRUST DOWN.",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "down"
+  },
+  "do": "throttle_idle"
+ },
+ {
+  "id": "r_gear_land",
+  "kind": "recover",
+  "when": "not f.on_ground and w.landing_phase and f.agl_ft < 1200 and not s.gear_down and f.ias_kt < 245",
+  "text": "Wheels are still up! Tap GEAR to put them down.",
+  "highlight": "gear",
+  "do": "gear_down"
+ },
+ {
+  "id": "s_bat",
+  "kind": "step",
+  "when": "not s.battery",
+  "text": "Turn on the power: tap BAT.",
+  "highlight": "ovh.battery",
+  "why": "Nothing works without electricity - not even the screens. BAT is the battery switch."
+ },
+ {
+  "id": "s_nav",
+  "kind": "step",
+  "when": "not s.nav_lights",
+  "text": "Tap NAV to switch on the navigation lights.",
+  "highlight": "ovh.nav",
+  "why": "Red and green wing lights show other planes and cars which way you are facing."
+ },
+ {
+  "id": "s_apu_master",
+  "kind": "step",
+  "when": "not s.both_engines_running and not s.apu_master and not w.took_off",
+  "text": "Wake up the small helper engine (APU): tap MASTER.",
+  "highlight": "ovh.apu_master",
+  "why": "The APU is a small engine in the tail. It gives air and power to start the big engines."
+ },
+ {
+  "id": "s_apu_start",
+  "kind": "step",
+  "when": "not s.both_engines_running and s.apu_master and s.apu_n < 1 and not w.took_off",
+  "text": "Now tap START next to it.",
+  "highlight": "ovh.apu_start"
+ },
+ {
+  "id": "s_apu_wait",
+  "kind": "wait",
+  "when": "not s.both_engines_running and not s.apu_running and s.apu_n >= 1 and not w.took_off",
+  "text": "The helper engine is starting. Wait about 25 seconds. (Tap SIM to make time go faster.)",
+  "highlight": "btn.simrate",
+  "do": "simrate"
+ },
+ {
+  "id": "s_bleed",
+  "kind": "step",
+  "when": "not s.both_engines_running and s.apu_running and not s.apu_bleed",
+  "text": "Tap APU BLEED. It sends air to spin the big engines.",
+  "highlight": "ovh.apu_bleed"
+ },
+ {
+  "id": "s_pumps",
+  "kind": "step",
+  "when": "not s.fuel_pumps",
+  "text": "Turn on the fuel: tap PUMPS.",
+  "highlight": "ovh.fuel_pumps"
+ },
+ {
+  "id": "s_belts",
+  "kind": "step",
+  "when": "not s.seatbelt_sign and w.has_passengers and (not w.took_off or w.landing_phase)",
+  "text": "Tell passengers to sit down: tap SEAT BELTS.",
+  "highlight": "ovh.seatbelt"
+ },
+ {
+  "id": "s_atc_clr",
+  "kind": "step",
+  "when": "w.atc_state == 'PARKED'",
+  "text": "Ask for permission to fly: tap ATC, then tap the blue button.",
+  "highlight": "btn.atc",
+  "do": "atc"
+ },
+ {
+  "id": "s_beacon",
+  "kind": "step",
+  "when": "not s.beacon and not s.both_engines_running",
+  "text": "Tap BEACON (red flashing light). It warns people that engines will start.",
+  "highlight": "ovh.beacon"
+ },
+ {
+  "id": "s_atc_push",
+  "kind": "step",
+  "when": "w.atc_state == 'CLEARANCE'",
+  "text": "Ask to push back and start: tap ATC, then the blue button.",
+  "highlight": "btn.atc",
+  "do": "atc"
+ },
+ {
+  "id": "s_push_wait",
+  "kind": "wait",
+  "when": "w.pushback_state == 'approaching'",
+  "text": "A tug truck is coming to push you backwards. Wait a moment..."
+ },
+ {
+  "id": "s_push_brake",
+  "kind": "step",
+  "when": "w.pushback_state == 'connected' and s.parking_brake",
+  "text": "Let the tug push you: tap PARK BRK to release the brake.",
+  "highlight": "pbrake"
+ },
+ {
+  "id": "s_eng_mode",
+  "kind": "step",
+  "when": "not s.both_engines_running and not s.eng_mode_start and s.bleed_pressure",
+  "text": "Get ready to start engines: tap ENG MODE.",
+  "highlight": "ped.eng_mode"
+ },
+ {
+  "id": "s_eng2_start",
+  "kind": "step",
+  "when": "s.eng_mode_start and not s.eng2_running and not s.eng2_start",
+  "text": "Start the right engine: tap ENG 2.",
+  "highlight": "ped.eng2_start"
+ },
+ {
+  "id": "s_eng2_spin",
+  "kind": "wait",
+  "when": "s.eng_mode_start and not s.eng2_running and s.eng2_n2 < 20 and not s.eng2_fuel",
+  "text": "Engine 2 is spinning up. Wait until N2 (right screen) reaches 20.",
+  "highlight": "ewd"
+ },
+ {
+  "id": "s_eng2_fuel",
+  "kind": "step",
+  "when": "not s.eng2_running and s.eng2_n2 >= 20 and not s.eng2_fuel",
+  "text": "Now give it fuel: tap ENG 2 FUEL.",
+  "highlight": "ped.eng2_fuel"
+ },
+ {
+  "id": "s_eng2_wait",
+  "kind": "wait",
+  "when": "not s.eng2_running and s.eng2_fuel",
+  "text": "Engine 2 is lighting up. Wait a few seconds...",
+  "highlight": "ewd"
+ },
+ {
+  "id": "s_eng1_start",
+  "kind": "step",
+  "when": "s.eng_mode_start and s.eng2_running and not s.eng1_running and not s.eng1_start",
+  "text": "Now the left engine: tap ENG 1.",
+  "highlight": "ped.eng1_start"
+ },
+ {
+  "id": "s_eng1_spin",
+  "kind": "wait",
+  "when": "s.eng_mode_start and not s.eng1_running and s.eng1_n2 < 20 and s.eng1_start and not s.eng1_fuel",
+  "text": "Engine 1 is spinning up. Wait until N2 reaches 20.",
+  "highlight": "ewd"
+ },
+ {
+  "id": "s_eng1_fuel",
+  "kind": "step",
+  "when": "not s.eng1_running and s.eng1_n2 >= 20 and not s.eng1_fuel",
+  "text": "Give it fuel: tap ENG 1 FUEL.",
+  "highlight": "ped.eng1_fuel"
+ },
+ {
+  "id": "s_eng1_wait",
+  "kind": "wait",
+  "when": "not s.eng1_running and s.eng1_fuel",
+  "text": "Engine 1 is lighting up. Wait a few seconds...",
+  "highlight": "ewd"
+ },
+ {
+  "id": "s_eng_norm",
+  "kind": "step",
+  "when": "s.both_engines_running and s.eng_mode_start",
+  "text": "Both engines are running! Tap ENG MODE to switch it back.",
+  "highlight": "ped.eng_mode"
+ },
+ {
+  "id": "s_push_set",
+  "kind": "step",
+  "when": "(w.pushback_state == 'disconnect' or w.pushback_state == 'done') and not s.parking_brake and f.on_ground and not w.took_off and f.gs_kt < 1 and w.atc_state != 'TAXI' and w.atc_state != 'TAKEOFF'",
+  "text": "Pushback done. Tap PARK BRK to hold the plane still.",
+  "highlight": "pbrake"
+ },
+ {
+  "id": "s_bleed_off",
+  "kind": "step",
+  "when": "s.both_engines_running and s.apu_bleed",
+  "text": "The engines make their own air now. Tap APU BLEED to turn it off.",
+  "highlight": "ovh.apu_bleed"
+ },
+ {
+  "id": "s_apu_off",
+  "kind": "step",
+  "when": "s.both_engines_running and s.apu_master",
+  "text": "Turn off the helper engine: tap MASTER (APU).",
+  "highlight": "ovh.apu_master"
+ },
+ {
+  "id": "s_push_moving",
+  "kind": "wait",
+  "when": "w.pushback_state == 'pushing'",
+  "text": "You are being pushed back. Just wait."
+ },
+ {
+  "id": "s_flaps5",
+  "kind": "step",
+  "when": "f.on_ground and not w.took_off and s.both_engines_running and s.flaps_lever != 2",
+  "text": "Set FLAPS to 5: drag the FLAPS lever up to the 5 mark.",
+  "highlight": "flaps",
+  "gesture": {
+   "type": "drag",
+   "dir": "up"
+  },
+  "do": "flaps5",
+  "why": "Flaps make the wing bigger so the plane can lift off at a lower speed."
+ },
+ {
+  "id": "s_atc_taxi",
+  "kind": "step",
+  "when": "w.atc_state == 'STARTUP' and s.both_engines_running",
+  "text": "Ask to drive to the runway: tap ATC, then the blue button.",
+  "highlight": "btn.atc",
+  "do": "atc"
+ },
+ {
+  "id": "s_taxi_light",
+  "kind": "step",
+  "when": "f.on_ground and not w.took_off and w.atc_state == 'TAXI' and not s.taxi_lights",
+  "text": "Tap TAXI to turn on the front light.",
+  "highlight": "ovh.taxi"
+ },
+ {
+  "id": "s_taxi_brake",
+  "kind": "step",
+  "when": "w.atc_state == 'TAXI' and s.parking_brake and not w.at_hold_point",
+  "text": "Release the brake: tap PARK BRK.",
+  "highlight": "pbrake"
+ },
+ {
+  "id": "s_taxi_go",
+  "kind": "step",
+  "when": "not w.helping and (w.taxiing and f.gs_kt < 3 and s.throttle < 0.2 and not w.at_target)",
+  "text": "Slide THRUST up a little until you start moving.",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "up",
+   "amount": 0.3
+  },
+  "do": "taxi"
+ },
+ {
+  "id": "s_taxi_idle",
+  "kind": "step",
+  "when": "not w.helping and (w.taxiing and f.gs_kt >= 6 and s.throttle > 0.12)",
+  "text": "You are moving. Now slide THRUST back DOWN to IDLE - the plane keeps rolling.",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "down"
+  },
+  "do": "throttle_idle"
+ },
+ {
+  "id": "s_taxi_steer",
+  "kind": "step",
+  "when": "not w.helping and (w.taxiing and w.steer_hint != 0 and f.gs_kt > 1)",
+  "text": "Turn {steer}: drag the STEER slider to the {steer} and hold it until you follow the green arrows.",
+  "highlight": "rudder",
+  "gesture": {
+   "type": "drag",
+   "dir": "steer"
+  },
+  "do": "taxi"
+ },
+ {
+  "id": "s_taxi_slow",
+  "kind": "step",
+  "when": "w.taxiing and f.gs_kt > 20",
+  "text": "A bit fast. Hold BRAKES for a moment.",
+  "highlight": "brakes",
+  "gesture": {
+   "type": "hold"
+  },
+  "do": "brake"
+ },
+ {
+  "id": "s_hold_stop",
+  "kind": "step",
+  "when": "w.atc_state == 'TAXI' and w.at_hold_point and f.gs_kt > 1",
+  "text": "Stop here before the red lights: hold BRAKES.",
+  "highlight": "brakes",
+  "gesture": {
+   "type": "hold"
+  },
+  "do": "brake"
+ },
+ {
+  "id": "s_taxi_follow",
+  "kind": "hint",
+  "when": "w.taxiing",
+  "text": "Follow the green arrows on the ground. Keep the speed (GS) under 20.",
+  "do": "taxi"
+ },
+ {
+  "id": "s_xpdr",
+  "kind": "step",
+  "when": "f.on_ground and not w.took_off and not s.transponder and (w.at_hold_point or w.atc_state == 'TAKEOFF')",
+  "text": "Make the plane visible on radar: tap XPDR.",
+  "highlight": "ped.xpdr"
+ },
+ {
+  "id": "s_abrk",
+  "kind": "step",
+  "when": "f.on_ground and not w.took_off and s.autobrake != 3 and (w.at_hold_point or w.atc_state == 'TAKEOFF') and f.gs_kt < 5",
+  "text": "Tap AUTOBRAKE until it says MAX.",
+  "highlight": "ped.autobrake"
+ },
+ {
+  "id": "s_splr",
+  "kind": "step",
+  "when": "f.on_ground and not w.took_off and not s.spoilers_armed and (w.at_hold_point or w.atc_state == 'TAKEOFF') and f.gs_kt < 5",
+  "text": "Tap GND SPLR to arm the spoilers.",
+  "highlight": "ped.spoilers"
+ },
+ {
+  "id": "s_strobe",
+  "kind": "step",
+  "when": "f.on_ground and not w.took_off and not s.strobe and (w.at_hold_point or w.atc_state == 'TAKEOFF')",
+  "text": "Tap STROBE to turn on the bright flashing lights.",
+  "highlight": "ovh.strobe"
+ },
+ {
+  "id": "s_land_lt",
+  "kind": "step",
+  "when": "not s.landing_lights and ((f.on_ground and not w.took_off and (w.at_hold_point or w.atc_state == 'TAKEOFF')) or (w.landing_phase and not f.on_ground))",
+  "text": "Tap LAND to turn on the landing lights.",
+  "highlight": "ovh.landing"
+ },
+ {
+  "id": "s_hold_park",
+  "kind": "step",
+  "when": "w.atc_state == 'TAXI' and w.at_hold_point and f.gs_kt < 2 and not s.parking_brake",
+  "text": "Tap PARK BRK so the plane stays still while you wait.",
+  "highlight": "pbrake"
+ },
+ {
+  "id": "s_hold_wait",
+  "kind": "wait",
+  "when": "w.atc_state == 'TAXI' and w.at_hold_point and w.atc_wait > 0",
+  "text": "The tower says: wait - another plane is landing. Watch it land, then ask again."
+ },
+ {
+  "id": "s_atc_ready",
+  "kind": "step",
+  "when": "w.atc_state == 'TAXI' and w.at_hold_point and f.gs_kt < 2",
+  "text": "Tell the tower you are ready: tap ATC, then the blue button.",
+  "highlight": "btn.atc",
+  "do": "atc"
+ },
+ {
+  "id": "s_to_brake",
+  "kind": "step",
+  "when": "w.atc_state == 'TAKEOFF' and f.on_ground and s.parking_brake and not w.took_off",
+  "text": "You may take off! Tap PARK BRK to release the brake.",
+  "highlight": "pbrake"
+ },
+ {
+  "id": "s_lineup",
+  "kind": "step",
+  "when": "not w.helping and (w.atc_state == 'TAKEOFF' and f.on_ground and not w.lined_up and not w.took_off and f.ias_kt < 40)",
+  "text": "Drive onto the runway and turn to face along the white centre line. Use a little THRUST and the STEER slider.",
+  "highlight": "rudder",
+  "gesture": {
+   "type": "drag",
+   "dir": "steer"
+  },
+  "do": "lineup"
+ },
+ {
+  "id": "s_lineup_wait",
+  "kind": "wait",
+  "when": "w.helping and w.atc_state == 'TAKEOFF' and f.on_ground and not w.took_off",
+  "text": "Driving onto the runway for you... watch how it turns onto the white line."
+ },
+ {
+  "id": "s_toga",
+  "kind": "step",
+  "when": "w.atc_state == 'TAKEOFF' and w.lined_up and f.on_ground and s.throttle < 0.95 and not w.took_off",
+  "text": "Push THRUST all the way UP to the top (TOGA).",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "up",
+   "amount": 1.0
+  },
+  "do": "toga"
+ },
+ {
+  "id": "s_keep_straight",
+  "kind": "step",
+  "when": "f.on_ground and w.on_runway and f.gs_kt > 15 and (s.throttle > 0.7 or w.landed) and abs(w.runway_cross) > 3",
+  "text": "Drifting off the white centre line! Drag STEER a little to the {steer}.",
+  "highlight": "rudder",
+  "gesture": {
+   "type": "drag",
+   "dir": "steer"
+  },
+  "do": "keep_straight"
+ },
+ {
+  "id": "s_rotate",
+  "kind": "step",
+  "when": "f.on_ground and not w.took_off and w.on_runway and f.ias_kt >= w.vr - 2",
+  "text": "NOW! Drag the stick DOWN slowly and hold it - the nose lifts and you fly.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "down"
+  },
+  "do": "rotate",
+  "why": "At this speed (VR) the wings make enough lift. Pulling back raises the nose so the wing meets the air at a steeper angle."
+ },
+ {
+  "id": "s_roll",
+  "kind": "hint",
+  "when": "f.on_ground and not w.took_off and w.on_runway and s.throttle > 0.9",
+  "text": "Speeding up! Keep on the white line. At {vr} knots (left tape) you will lift the nose.",
+  "highlight": "pfd"
+ },
+ {
+  "id": "s_gear_up",
+  "kind": "step",
+  "when": "not f.on_ground and w.took_off and s.gear_down and f.agl_ft > 50 and f.vs_fpm > 0 and not w.landing_phase",
+  "text": "You're flying! Tap GEAR to pull the wheels up.",
+  "highlight": "gear",
+  "do": "gear_up"
+ },
+ {
+  "id": "s_climb_thr",
+  "kind": "step",
+  "when": "not f.on_ground and f.agl_ft > 1200 and s.throttle > 0.9 and not ap.athr_on and not w.landing_phase",
+  "text": "Slide THRUST down to CL (climb).",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "down",
+   "amount": 0.18
+  },
+  "do": "climb_thrust"
+ },
+ {
+  "id": "s_flaps_up",
+  "kind": "step",
+  "when": "not f.on_ground and s.flaps_lever > 0 and f.ias_kt > 175 and not w.landing_phase",
+  "text": "Fold the flaps away: drag FLAPS down to 0.",
+  "highlight": "flaps",
+  "gesture": {
+   "type": "drag",
+   "dir": "down"
+  },
+  "do": "flaps0"
+ },
+ {
+  "id": "s_ap_on",
+  "kind": "step",
+  "when": "not f.on_ground and not ap.ap_on and f.agl_ft > 2000 and not w.landing_phase",
+  "text": "Let the autopilot fly for you: tap FCU, then AP 1.",
+  "highlight": "fcu.ap",
+  "do": "ap_on",
+  "why": "Real pilots use the autopilot most of the flight. You can take over again any time by moving the stick."
+ },
+ {
+  "id": "s_athr_on",
+  "kind": "step",
+  "when": "not f.on_ground and ap.ap_on and not ap.athr_on",
+  "text": "Let it control speed too: tap A/THR (in FCU).",
+  "highlight": "fcu.athr",
+  "do": "athr_on"
+ },
+ {
+  "id": "s_nav_mode",
+  "kind": "step",
+  "when": "not f.on_ground and ap.ap_on and ap.lateral_mode == 'HDG' and not w.landing_phase",
+  "text": "Let it follow the pink route: tap NAV (in FCU).",
+  "highlight": "fcu.nav",
+  "do": "nav_on"
+ },
+ {
+  "id": "s_desc",
+  "kind": "step",
+  "when": "not f.on_ground and ap.ap_on and w.landing_phase and ap.alt_sel > 3000",
+  "text": "Time to go down: in FCU tap -1000 on ALT until it shows 3000.",
+  "highlight": "fcu.alt",
+  "do": "alt3000"
+ },
+ {
+  "id": "s_appr",
+  "kind": "step",
+  "when": "not f.on_ground and ap.ap_on and w.landing_phase and not ap.appr_armed",
+  "text": "Let the autopilot find the runway: tap APPR (in FCU).",
+  "highlight": "fcu.appr",
+  "do": "appr"
+ },
+ {
+  "id": "s_slow",
+  "kind": "step",
+  "when": "not f.on_ground and ap.athr_on and w.landing_phase and ap.spd_sel > 185 and w.dist_to_dest_m < 32000",
+  "text": "Slow down for landing: in FCU tap -10 on SPD until it shows 180.",
+  "highlight": "fcu.spd",
+  "do": "spd180"
+ },
+ {
+  "id": "s_spdbrk_in",
+  "kind": "step",
+  "when": "not f.on_ground and s.speedbrake > 0.1 and (f.ias_kt < w.target_speed + 5 or f.agl_ft < 1000 or not w.landing_phase)",
+  "text": "Speed is good. Drag the SPD BRK lever back DOWN to RET.",
+  "highlight": "speedbrake",
+  "gesture": {
+   "type": "drag",
+   "dir": "down"
+  },
+  "do": "spdbrk_in"
+ },
+ {
+  "id": "s_spdbrk_out",
+  "kind": "step",
+  "when": "not f.on_ground and w.landing_phase and f.agl_ft > 1000 and s.speedbrake < 0.1 and w.dist_to_dest_m < 32000 and f.ias_kt > w.target_speed + 20",
+  "text": "Too fast to slow down. Drag the SPD BRK lever UP to 1/2 - it works like air brakes.",
+  "highlight": "speedbrake",
+  "gesture": {
+   "type": "drag",
+   "dir": "up",
+   "amount": 0.5
+  },
+  "do": "spdbrk_out",
+  "why": "A jet is very slippery: going down with the engines at idle it does not slow by itself. The speed brakes are panels on top of the wings that add drag."
+ },
+ {
+  "id": "s_flaps1",
+  "kind": "step",
+  "when": "not f.on_ground and w.landing_phase and s.flaps_lever < 1 and f.ias_kt < 225 and w.dist_to_dest_m < 32000",
+  "text": "Drag FLAPS up one step (to 1).",
+  "highlight": "flaps",
+  "gesture": {
+   "type": "drag",
+   "dir": "up",
+   "amount": 0.25
+  },
+  "do": "flaps_next"
+ },
+ {
+  "id": "s_flaps5_app",
+  "kind": "step",
+  "when": "not f.on_ground and w.landing_phase and s.flaps_lever == 1 and f.ias_kt < 205 and w.dist_to_dest_m < 26000",
+  "text": "Drag FLAPS up one more step (to 5).",
+  "highlight": "flaps",
+  "gesture": {
+   "type": "drag",
+   "dir": "up",
+   "amount": 0.25
+  },
+  "do": "flaps_next"
+ },
+ {
+  "id": "s_gear_dn",
+  "kind": "step",
+  "when": "not f.on_ground and w.landing_phase and not s.gear_down and w.dist_to_dest_m < 16000 and f.ias_kt < 245",
+  "text": "Put the wheels down: tap GEAR.",
+  "highlight": "gear",
+  "do": "gear_down"
+ },
+ {
+  "id": "s_flaps15",
+  "kind": "step",
+  "when": "not f.on_ground and w.landing_phase and s.gear_down and s.flaps_lever == 2 and f.ias_kt < 195 and w.dist_to_dest_m < 16000",
+  "text": "Drag FLAPS up to 15.",
+  "highlight": "flaps",
+  "gesture": {
+   "type": "drag",
+   "dir": "up",
+   "amount": 0.25
+  },
+  "do": "flaps_next"
+ },
+ {
+  "id": "s_flaps30",
+  "kind": "step",
+  "when": "not f.on_ground and w.landing_phase and s.gear_down and s.flaps_lever == 3 and f.ias_kt < 182",
+  "text": "Drag FLAPS all the way up to 30 (full).",
+  "highlight": "flaps",
+  "gesture": {
+   "type": "drag",
+   "dir": "up",
+   "amount": 0.25
+  },
+  "do": "flaps_next"
+ },
+ {
+  "id": "s_vapp",
+  "kind": "step",
+  "when": "not f.on_ground and ap.athr_on and w.landing_phase and s.flaps_lever == 4 and ap.spd_sel > w.vapp + 3",
+  "text": "Set landing speed: in FCU tap -10 / -1 on SPD until it shows {vapp}.",
+  "highlight": "fcu.spd",
+  "do": "spd_vapp"
+ },
+ {
+  "id": "s_arm_splr",
+  "kind": "step",
+  "when": "not f.on_ground and w.landing_phase and s.gear_down and not s.spoilers_armed",
+  "text": "Tap GND SPLR (in PED) so the spoilers pop up when you land.",
+  "highlight": "ped.spoilers"
+ },
+ {
+  "id": "s_abrk_ldg",
+  "kind": "step",
+  "when": "not f.on_ground and w.landing_phase and s.gear_down and s.autobrake == 0",
+  "text": "Tap AUTOBRAKE (in PED) once to set LO.",
+  "highlight": "ped.autobrake"
+ },
+ {
+  "id": "s_ap_off",
+  "kind": "step",
+  "when": "not f.on_ground and ap.ap_on and w.landing_phase and f.agl_ft < 350",
+  "text": "You land it! Turn the autopilot off: tap AP 1 (in FCU).",
+  "highlight": "fcu.ap",
+  "do": "ap_off"
+ },
+ {
+  "id": "s_flare",
+  "kind": "step",
+  "when": "not f.on_ground and w.landing_phase and f.agl_ft < 40",
+  "text": "Almost down! Slide THRUST to IDLE and drag the stick DOWN a little to soften the landing.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "down"
+  },
+  "do": "flare"
+ },
+ {
+  "id": "s_final",
+  "kind": "hint",
+  "when": "not f.on_ground and w.landing_phase and not ap.ap_on",
+  "text": "Fly through the green rings to the runway. Keep the green cross on the yellow plane in the left screen.",
+  "highlight": "pfd",
+  "do": "fly"
+ },
+ {
+  "id": "s_rev",
+  "kind": "step",
+  "when": "f.on_ground and w.landed and f.gs_kt > 70 and not s.reverse",
+  "text": "You landed! Tap REV to slow down.",
+  "highlight": "rev",
+  "do": "rev_on"
+ },
+ {
+  "id": "s_rev_off",
+  "kind": "step",
+  "when": "f.on_ground and w.landed and f.gs_kt <= 60 and s.reverse",
+  "text": "Tap REV again to switch it off.",
+  "highlight": "rev",
+  "do": "rev_off"
+ },
+ {
+  "id": "s_roll_brake",
+  "kind": "step",
+  "when": "f.on_ground and w.landed and f.gs_kt > 25 and w.on_runway",
+  "text": "Hold BRAKES to slow down to walking speed.",
+  "highlight": "brakes",
+  "gesture": {
+   "type": "hold"
+  },
+  "do": "brake"
+ },
+ {
+  "id": "s_atc_in",
+  "kind": "step",
+  "when": "w.atc_state == 'LANDED'",
+  "text": "Ask to drive to the gate: tap ATC, then the blue button.",
+  "highlight": "btn.atc",
+  "do": "atc"
+ },
+ {
+  "id": "s_gate_stop",
+  "kind": "step",
+  "when": "w.landed and w.at_gate and f.gs_kt > 0.5",
+  "text": "You're at the gate. Hold BRAKES to stop.",
+  "highlight": "brakes",
+  "gesture": {
+   "type": "hold"
+  },
+  "do": "brake"
+ },
+ {
+  "id": "s_gate_brake",
+  "kind": "step",
+  "when": "w.landed and w.at_gate and f.gs_kt <= 0.5 and not s.parking_brake",
+  "text": "Tap PARK BRK to park.",
+  "highlight": "pbrake"
+ },
+ {
+  "id": "s_cruise_ap",
+  "kind": "hint",
+  "when": "not f.on_ground and ap.ap_on",
+  "text": "The autopilot is flying. Watch the pink line on the map (middle screen). Tap SIM to make time go faster.",
+  "highlight": "btn.simrate",
+  "do": "simrate"
+ },
+ {
+  "id": "s_fly",
+  "kind": "hint",
+  "when": "not f.on_ground",
+  "text": "Fly through the green rings. Keep the green cross on the yellow plane in the left screen.",
+  "highlight": "pfd",
+  "do": "fly"
+ }
+]

@@ -18,6 +18,10 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v3":
+		await _coach_shots()
+		get_tree().quit()
+		return
 	# ---- v2 features
 	await _menu2()
 	await _scenario("fd_cockpit", {"mode": "lesson", "id": "L6_approach"}, "COCKPIT", func(f):
@@ -77,6 +81,63 @@ func _fly(f, seconds: float) -> void:
 			var a := clampf((g.fd_roll - f.fm.roll_deg) * 0.05, -0.6, 0.6)
 			f.ui.yoke.value = Vector2(a, e)
 		f._sim_step(1.0 / 60.0)
+
+
+func _hand(f, id: String, t := 1.6) -> void:
+	var step: Dictionary = f._help_step
+	var g: Dictionary = f.hand_gesture_for(step)
+	var tgt: Control = f.ui.highlight_target(id)
+	if tgt != f.ui.controls.get(id) and tgt is TouchButton:
+		g = {"type": "tap"}
+	f.ui.hand.play(tgt, g)
+	f.ui.hand._t = t
+
+
+func _coach_shots() -> void:
+	# 1. Cold & dark: the coach says "tap BAT"; the hand taps OVHD (BAT is inside).
+	await _scenario("coach_bat", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		f.lesson_next()
+		for i in 5: f._update_help(0.1)
+		_hand(f, "ovh.battery", 0.6), 0.05)
+	# 2. Same step with the panel open: hand on the BAT switch, DO IT FOR ME offered.
+	await _scenario("coach_bat_open", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		f.lesson_next()
+		f.ui.open_panel("overhead")
+		for i in 5: f._update_help(0.1)
+		f._help_demos = 2
+		f.ui.set_doit(true)
+		_hand(f, "ovh.battery", 0.6), 0.05)
+	# 3. The user's screenshot: taxiing at 50+ kt -> "Too fast! Slide THRUST down", hand drags the lever.
+	await _scenario("coach_taxi_fast", {"mode": "lesson", "id": "L3_taxi"}, "COCKPIT", func(f):
+		f.atc.set_state(ATC.S.TAXI)
+		f.sys.parking_brake = false
+		f.sys.throttle = 0.75
+		f.lesson.jump_to(5)
+		for i in 60 * 30:
+			f._sim_step(1.0 / 60.0)
+			if f.fm.gs_kt > 45.0:
+				break
+		for i in 12: f._update_help(0.1)
+		_hand(f, "throttle", 1.9), 0.05)
+	# 4. Out of control in the air: tilting right -> stick pad glows red, hand drags LEFT.
+	await _scenario("coach_bank", {"mode": "free", "id": "free", "start": "approach"}, "COCKPIT", func(f):
+		f.lesson_next()
+		f.ap.disengage()
+		f.fm.basis = Basis.from_euler(Vector3(f.fm.pitch, -f.fm.heading, -deg_to_rad(55.0)), EULER_ORDER_YXZ)
+		f._sim_step(1.0 / 60.0)
+		for i in 12: f._update_help(0.1)
+		_hand(f, "yoke", 1.8), 0.05)
+	# 5. Takeoff: "NOW! drag the stick DOWN", hand on the yoke pad.
+	await _scenario("coach_rotate", {"mode": "free", "id": "free", "start": "runway"}, "COCKPIT", func(f):
+		f.lesson_next()
+		f.sys.parking_brake = false
+		f.sys.throttle = 1.0
+		for i in 60 * 60:
+			f._sim_step(1.0 / 60.0)
+			if f.fm.ias_kt > f.vr:
+				break
+		for i in 12: f._update_help(0.1)
+		_hand(f, "yoke", 1.7), 0.05)
 
 
 func _menu2() -> void:

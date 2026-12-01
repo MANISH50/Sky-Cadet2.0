@@ -41,6 +41,30 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Coach - step-by-step help (v3)
+The game is hard for a first-timer, so a **Coach** now guides you in every mode (passenger
+flights, free flight, challenges; in lessons it adds safety warnings on top of the instructor):
+* One short, plain-English instruction at a time ("Turn on the power: tap BAT.", "Too fast!
+  Slide THRUST all the way DOWN to IDLE."), with the control highlighted. The rules are in
+  `data/coach.json` (86 rules: recovery first, then the real procedure, then flying hints).
+* **Recovery warnings** win immediately: taxiing too fast, stall, tilting more than 40 degrees,
+  nose too high, diving, sinking near the ground, overspeed, wheels up on final. The stick pad
+  glows red and the phone vibrates.
+* **Hand gestures**: if you hesitate (5 / 8 / 12 s, Settings) an animated hand shows exactly what
+  to do on the real control for about 3.5 s: tap a button, hold BRAKES, drag the stick, slide the
+  THRUST / FLAPS / SPEED BRAKE levers, or steer left/right. Inside a closed panel it first taps
+  OVHD / PED / FCU.
+* **DO IT FOR ME** appears after two demonstrations: the game presses the button for you or
+  briefly flies/drives the move (slows down and brakes, lines up on the runway, rotates, follows
+  the guidance, flares, taxis along the green arrows).
+* Panels close automatically while taxiing so they don't hide the windscreen.
+* The stick pad says NOSE UP / NOSE DOWN / TURN LEFT / TURN RIGHT and shows what your current
+  input does; the slider is labelled STEER on the ground.
+* All lesson texts were rewritten in short, everyday English; the detailed reasons moved to WHY?.
+* Settings: "Coach: tell me every step" and "Show me with a hand" (both on by default).
+* Tested by an "obedient beginner" who only presses DO IT FOR ME: it completes the whole
+  SKC -> HBF passenger flight from cold & dark to parked at the gate.
+
 ## Learn faster (v2)
 * **Flight director + sky path:** green FD bars on the PFD and 3D hoops in the sky show exactly
   where to fly on takeoff, along the route and down the ILS (green = on path, amber = off), plus a

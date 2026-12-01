@@ -28,8 +28,10 @@ func update() -> void:
 		return
 	var dev: Dictionary = w.ils
 	var st: String = w.atc_state
-	var approach: bool = not dev.is_empty() and dev.ahead and dev.dist_m < 30000.0 and absf(dev.cross_m) < 6000.0 \
-		and (st == "APPROACH" or st == "LANDING" or dev.dist_m < 16000.0)
+	# Keep steering to the centre line over the runway itself during the flare.
+	var over_runway: bool = not dev.is_empty() and fm.agl_ft < 300.0 and float(dev.get("along_m", -1.0)) < float(w.dest.length) and absf(dev.cross_m) < 300.0
+	var approach: bool = not dev.is_empty() and (dev.ahead or over_runway) and dev.dist_m < 30000.0 and absf(dev.cross_m) < 6000.0 \
+		and (st == "APPROACH" or st == "LANDING" or dev.dist_m < 16000.0 or over_runway)
 	if approach:
 		_approach(fm, dev)
 	else:
@@ -59,7 +61,7 @@ func _approach(fm: FlightModel, dev: Dictionary) -> void:
 	valid = true
 	var thr: Vector3 = w.dest.threshold
 	var dir := FlightModel.heading_vector(deg_to_rad(float(w.dest.heading)))
-	var gs_alt: float = thr.y + GS_TAN * float(dev.dist_m) + fm.gear_height
+	var gs_alt: float = thr.y + GS_TAN * maxf(float(dev.dist_m), 0.0) + fm.gear_height
 	var target_alt := gs_alt
 	if gs_alt > fm.pos.y + 40.0:
 		target_alt = fm.pos.y          # below the glide path: hold level until it comes down to us

@@ -307,8 +307,9 @@ func show_logbook() -> void:
 func show_settings() -> void:
 	_clear("Settings")
 	_option_row("Assist level", GameState.ASSIST_NAMES, "assist", "Beginner: auto-rudder, stall and bank protection, flare cue, gentler scoring.  Pro: no aids, no guidance, stricter scoring, +25% XP.")
+	_delay_row()
 	_option_row("Graphics quality", GameState.QUALITY_NAMES, "quality", "Low for older phones (fewer clouds, trees and effects, no shadows). High adds shadows, MSAA and full effects.")
-	for opt in [["flight_guidance", "Flight director & sky-path hoops"], ["haptics", "Vibration (touchdown, stall, warnings)"]]:
+	for opt in [["coach", "Coach: tell me every step (plain English)"], ["hand_hints", "Show me with a hand when I'm stuck"], ["flight_guidance", "Flight director & sky-path hoops"], ["haptics", "Vibration (touchdown, stall, warnings)"]]:
 		var cb2 := CheckButton.new()
 		cb2.text = opt[1]
 		cb2.button_pressed = GameState.settings.get(opt[0], true)
@@ -378,3 +379,25 @@ func _option_row(title: String, names: Array, key: String, help: String) -> void
 	h.add_theme_font_size_override("font_size", 19)
 	h.add_theme_color_override("font_color", Color(0.7, 0.72, 0.76))
 	_content.add_child(h)
+
+
+func _delay_row() -> void:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	var l := Label.new()
+	l.text = "Hand appears after"
+	l.custom_minimum_size = Vector2(300, 0)
+	hb.add_child(l)
+	for d in [5.0, 8.0, 12.0]:
+		var b := Button.new()
+		b.text = "%d sec" % int(d)
+		b.toggle_mode = true
+		b.button_pressed = is_equal_approx(float(GameState.settings.get("hint_delay", 8.0)), d)
+		b.custom_minimum_size = Vector2(170, 64)
+		var dd: float = d
+		b.pressed.connect(func():
+			GameState.settings.hint_delay = dd
+			GameState.save_progress()
+			show_settings())
+		hb.add_child(b)
+	_content.add_child(hb)

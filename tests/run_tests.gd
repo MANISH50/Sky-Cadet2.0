@@ -47,6 +47,10 @@ func _ready() -> void:
 	await test_pushback()
 	await test_traffic_runway_safety()
 	await test_challenges_load()
+	await test_coach_rules()
+	await test_coach_recovery()
+	await test_hand_hint()
+	await test_obedient_beginner()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -618,6 +622,159 @@ func test_challenges_load() -> void:
 	_sim(g, 30.0)
 	check(g.sys.engines[0].state == AircraftSystems.Eng.FAILED, "V1 cut fails engine 1 on the roll")
 	g.queue_free()
+	await get_tree().process_frame
+
+
+func test_coach_rules() -> void:
+	print("coach rules")
+	var f = await _spawn({"mode": "free", "id": "free", "start": "gate_cold"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	var bad := []
+	var raw = JSON.parse_string(FileAccess.open("res://data/coach.json", FileAccess.READ).get_as_text())
+	check(f.coach.rules.size() == raw.size(), "all %d coach rules parse" % raw.size())
+	for r in f.coach.rules:
+		f.coach._true(r)
+		if r._expr.has_execute_failed():
+			bad.append(r.id)
+		var h: String = r.get("highlight", "")
+		if h != "" and not f.ui.controls.has(h):
+			bad.append(r.id + ":" + h)
+	for l in GameState.lessons:
+		for st in l.steps:
+			var h: String = st.get("highlight", "")
+			if h != "" and not f.ui.controls.has(h):
+				bad.append(l.id + ":" + h)
+	check(bad.is_empty(), "every rule evaluates and every highlight exists", str(bad))
+	f.lesson_next()   # dismiss the brief
+	for i in 30:
+		f._update_help(0.1)
+	check(str(f.coach.current.get("id", "")) == "s_bat", "cold & dark: first step is the battery", str(f.coach.current.get("id", "")))
+	check(f.ui.instructor.visible and "BAT" in f.ui.instr_text.text, "coach text shown", f.ui.instr_text.text)
+	f.queue_free()
+	await get_tree().process_frame
+
+
+func test_coach_recovery() -> void:
+	print("coach recovery rules")
+	var cases := [
+		["bank 60 right", func(fm): fm.basis = Basis.from_euler(Vector3(fm.pitch, -fm.heading, -deg_to_rad(60.0)), EULER_ORDER_YXZ), "r_bank_right"],
+		["dive", func(fm): fm.basis = Basis.from_euler(Vector3(-deg_to_rad(20.0), -fm.heading, 0), EULER_ORDER_YXZ), "r_dive"],
+		["nose high", func(fm): fm.basis = Basis.from_euler(Vector3(deg_to_rad(28.0), -fm.heading, 0), EULER_ORDER_YXZ), "r_nose_high|r_stall"],
+	]
+	for c in cases:
+		var f = await _spawn({"mode": "free", "id": "free", "start": "approach"})
+		f.set_physics_process(false)
+		f.audio.enabled = false
+		f.lesson_next()
+		f.ap.disengage()
+		c[1].call(f.fm)
+		f._sim_step(1.0 / 60.0)
+		for i in 10:
+			f._update_help(0.1)
+		check(str(f.coach.current.get("id", "")) in str(c[2]).split("|"), "recovery for %s within 1 s" % c[0], str(f.coach.current.get("id", "")))
+		check(f.ui.yoke.alarm == (str(f.coach.current.get("highlight", "")) == "yoke"), "stick pad glows for %s" % c[0])
+		f.queue_free()
+		await get_tree().process_frame
+	# The user's screenshot: taxiing at 52 kt with the thrust lever left up.
+	var g = await _spawn({"mode": "lesson", "id": "L3_taxi"})
+	g.set_physics_process(false)
+	g.audio.enabled = false
+	g.atc.set_state(ATC.S.TAXI)
+	g.sys.parking_brake = false
+	g.sys.throttle = 0.75
+	g.ui.open_panel("overhead")
+	var hit := false
+	var closed := false
+	for i in 60 * 40:
+		g._sim_step(1.0 / 60.0)
+		if i % 6 == 0:
+			g._update_help(0.1)
+		if str(g.coach.current.get("id", "")) == "r_taxi_fast":
+			hit = true
+		if g.ui.panel == "":
+			closed = true
+		if hit and closed:
+			break
+	check(hit, "taxiing too fast: coach says slide THRUST down", "%.0f kt" % g.fm.gs_kt)
+	check(closed, "the panel covering the windscreen closes while taxiing")
+	g.coach_do_current()
+	_sim(g, 12.0)
+	check(g.fm.gs_kt < 25.0, "DO IT FOR ME slows the aircraft down", "%.0f kt" % g.fm.gs_kt)
+	g.queue_free()
+	await get_tree().process_frame
+
+
+func test_hand_hint() -> void:
+	print("hand hints")
+	var f = await _spawn({"mode": "free", "id": "free", "start": "gate_cold"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.lesson_next()
+	GameState.settings.hint_delay = 5.0
+	for i in 40:
+		f._update_help(0.1)
+	check(not f.ui.hand.playing, "no hand before the delay")
+	for i in 30:
+		f._update_help(0.1)
+	check(f.ui.hand.playing and f.ui.hand.target == f.ui.controls["btn.overhead"], "hand taps OVHD first (BAT is inside it)")
+	for i in 160:
+		f._update_help(0.1)
+		f.ui.hand._process(0.1)
+	check(f.ui.instr_doit.visible, "DO IT FOR ME offered after two demonstrations")
+	f.coach_do_current()
+	check(f.sys.battery, "DO IT FOR ME turns the battery on")
+	GameState.settings.coach = false
+	f.ui.hand.stop()
+	for i in 200:
+		f._update_help(0.1)
+	check(not f.ui.hand.playing, "no hand when the Coach is switched off")
+	GameState.settings.coach = true
+	GameState.settings.hint_delay = 8.0
+	f.queue_free()
+	await get_tree().process_frame
+
+
+func test_obedient_beginner() -> void:
+	print("integration: obedient beginner - only does what the Coach shows (DO IT FOR ME), cold & dark SKC -> gate at HBF")
+	var f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	f.lesson_next()
+	var dt := 1.0 / 60.0
+	var t := 0.0
+	var last_id := ""
+	var ids := []
+	var act_t := 0.0
+	while t < 3600.0 and not f.finished:
+		f._sim_step(dt)
+		f._update_help(dt)
+		t += dt
+		act_t += dt
+		var id: String = str(f.coach.current.get("id", ""))
+		if id != last_id:
+			last_id = id
+			ids.append(id)
+			if OS.has_environment("SKY_DEBUG"):
+				print("    t=%5.0f %-14s alt=%5.0f gs=%3.0f ias=%3.0f atc=%s" % [t, id, f.fm.alt_ft, f.fm.gs_kt, f.fm.ias_kt, f.atc.state_name])
+		# A slow beginner: acts about every 1.5 s, and only via DO IT FOR ME.
+		if act_t > 1.5 and not f._help_step.is_empty() and f.can_do_step(f._help_step):
+			act_t = 0.0
+			f.coach_do_current()
+		if f.sim_rate > 1 and not f.fm.on_ground and f.fm.agl_ft > 3000:
+			for k in f.sim_rate - 1:
+				f._sim_step(dt)
+				t += dt
+	check(f.monitor.took_off, "the beginner took off")
+	check(f.landed, "the beginner landed", "%.0f s, last step %s" % [t, last_id])
+	check(f.monitor.crash_reason == "", "no crash", f.monitor.crash_reason)
+	check(f.finished and f.atc.state == ATC.S.DONE, "parked at the gate at Harbor Field - mission complete", "atc %s, %d steps shown" % [f.atc.state_name, ids.size()])
+	if not f.monitor.landing.is_empty():
+		check(f.monitor.landing.on_runway, "touched down on the runway", "%d fpm" % int(f.monitor.landing.fpm))
+	print("    coach steps shown: ", ids.size(), "  penalties: ", f.monitor.penalties)
+	f.queue_free()
+	get_tree().paused = false
 	await get_tree().process_frame
 
 

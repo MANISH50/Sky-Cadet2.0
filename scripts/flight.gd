@@ -54,6 +54,18 @@ var _taxi_phase := ""
 var _approach_set_for := ""
 var _event_done := false
 
+# v3 coach
+var coach: Coach
+var _brief_open := false
+var _help := {}              # active "do it for me" helpers -> seconds left
+var _help_key := ""          # id of the step currently on screen
+var _help_idle := 0.0
+var _help_since_demo := 99.0
+var _help_demos := 0
+var _help_step := {}
+var _shown_recovery := false
+var _lineup_i := 0
+
 # v2 systems
 var guidance: Guidance
 var sky_path: SkyPath
@@ -194,6 +206,10 @@ func _ready() -> void:
 	visual.update_from(fm, sys, 0.0)
 	camera.update_camera(0.0)
 
+	coach = Coach.new()
+	coach.setup(self)
+	coach.recover_only = mode == "lesson"
+	_brief_open = mode != "lesson"
 	if mode == "lesson":
 		lesson = LessonRunner.new()
 		lesson.setup(data, [sys, fm, self, ap])
@@ -202,7 +218,7 @@ func _ready() -> void:
 		lesson.start()
 	elif mode == "mission":
 		_post_message("MISSION: " + str(data.title).to_upper(), 0)
-		ui.show_instruction(data.title, "[b]%s → %s[/b]  ·  %d passengers  ·  fuel %d kg\n%s\n\n[color=#8fd3ff]Use the CHECKLIST and ATC buttons. Your examiner is watching![/color]" % [origin.name, dest.name, passengers, int(fuel), data.brief], 1, 1, true)
+		ui.show_instruction(data.title, "[b]%s → %s[/b]  ·  %d passengers  ·  fuel %d kg\n%s\n\n[color=#8fd3ff]The COACH will tell you every step. Tap GOT IT to start.[/color]" % [origin.name, dest.name, passengers, int(fuel), data.brief], 1, 1, true)
 	elif mode == "challenge":
 		ui.show_instruction(str(data.title), "%s\n\n[color=#ffd35a][b]GOAL:[/b] %s[/color]" % [data.brief, data.goal_text], 1, 1, true)
 	else:
@@ -363,6 +379,7 @@ func _physics_process(delta: float) -> void:
 	sky_path.refresh(guidance_on, dest, fm.gear_height)
 	for code in world.airports:
 		world.airports[code].update_papi(camera.global_position)
+	_update_help(delta)
 	ui.refresh(delta)
 
 
@@ -385,6 +402,7 @@ func _sim_step(dt: float) -> void:
 	fm.auto_trim = GameState.settings.auto_trim and assist_level != 2
 	sys.pitch_trim = trim_input
 	_apply_assists()
+	_coach_assist(dt)
 	# ---------------------------------------------------------------- simulate
 	sys.update(dt, fm)
 	if not _update_pushback(dt):
@@ -611,6 +629,386 @@ func _apply_assists() -> void:
 		fm.rudder = clampf(-float(rp.cross_m) * 0.03 - hdg_err * 0.12, -0.6, 0.6)
 
 
+# ===================================================================== coach & hand hints
+var coach_on: bool:
+	get: return GameState.settings.get("coach", true)
+
+
+## Per-frame: choose what to show (recovery > lesson step > coach step), drive hand hints.
+func _update_help(delta: float) -> void:
+	if finished or replay.playing:
+		ui.hand.stop()
+		return
+	if not coach_on:
+		ui.yoke.alarm = false
+		ui.set_doit(false)
+		if mode != "lesson" and not _brief_open and ui.instructor.visible and _help_key.begins_with("c:"):
+			ui.hide_instruction()
+			ui.highlight.target_id = ""
+			_help_key = ""
+		return
+	if not _brief_open:
+		coach.update(delta)
+	var cur: Dictionary = coach.current
+	var step := {}
+	var key := ""
+	if coach.is_recovery():
+		step = cur
+		key = "c:" + str(cur.id)
+	elif lesson:
+		step = lesson.current()
+		key = "l:%d" % lesson.index
+	elif not _brief_open and not cur.is_empty():
+		step = cur
+		key = "c:" + str(cur.id)
+	if key != _help_key:
+		_show_help_step(key, step)
+	ui.yoke.alarm = coach.is_recovery() and str(step.get("highlight", "")) == "yoke"
+	_auto_close_panels(step)
+	# Hand demonstration when the player hesitates.
+	_help_idle += delta
+	_help_since_demo += delta
+	if step.is_empty() or not GameState.settings.get("hand_hints", true):
+		return
+	var gest := hand_gesture_for(step)
+	var urgent: bool = step.get("kind", "") == "recover"
+	var delay: float = 0.6 if urgent else float(GameState.settings.get("hint_delay", 8.0))
+	var gap: float = 6.0 if urgent else 10.0
+	if not gest.is_empty() and _help_idle >= delay and _help_since_demo >= gap and not ui.hand.playing:
+		var tgt: Control = ui.highlight_target(str(step.get("highlight", "")))
+		if tgt:
+			# Inside a closed panel, first show the tap that opens it.
+			if tgt != ui.controls.get(str(step.get("highlight", ""))) and tgt is TouchButton:
+				gest = {"type": "tap"}
+			ui.hand.play(tgt, gest)
+			_help_since_demo = 0.0
+			_help_demos += 1
+	ui.set_doit(_help_demos >= 2 and can_do_step(step))
+
+
+func _show_help_step(key: String, step: Dictionary) -> void:
+	var was_recovery := _shown_recovery
+	_help_key = key
+	_help_step = step
+	_help_idle = 0.0
+	_help_since_demo = 99.0
+	_help_demos = 0
+	ui.hand.stop()
+	ui.set_doit(false)
+	_shown_recovery = key.begins_with("c:") and step.get("kind", "") == "recover"
+	if key.begins_with("l:"):
+		if was_recovery:
+			_on_lesson_step(lesson.index, step)   # put the lesson step back after a recovery
+		return
+	if step.is_empty():
+		if mode != "lesson":
+			ui.hide_instruction()
+			ui.highlight.target_id = ""
+		return
+	var tokens := lesson_tokens()
+	tokens["steer"] = "RIGHT" if steer_hint > 0 else "LEFT"
+	var text := LessonRunner.format_text(str(step.text), tokens)
+	if step.kind == "recover":
+		text = "[color=#ff8a7a][b]%s[/b][/color]" % text
+		_vibrate(120)
+		audio.chime("caution")
+	var header := "COACH" if mode != "lesson" or step.kind == "recover" else "FLIGHT INSTRUCTOR"
+	ui.show_instruction("", text, 0, 0, false, str(step.get("why", "")), header)
+	ui.highlight.target_id = str(step.get("highlight", ""))
+
+
+## The hand gesture for a step: explicit "gesture", otherwise derived from the control type.
+func hand_gesture_for(step: Dictionary) -> Dictionary:
+	var h: String = step.get("highlight", "")
+	if h == "" or h in ["pfd", "nd", "ewd"]:
+		return {}
+	var g: Dictionary = step.get("gesture", {}).duplicate()
+	if g.is_empty():
+		var c: Control = ui.controls.get(h)
+		if c is TouchButton:
+			g = {"type": "hold" if (c as TouchButton).style == "hold" else "tap"}
+		elif c is YokePad:
+			g = {"type": "drag", "dir": "down"}
+		elif c is Lever:
+			g = {"type": "drag", "dir": ("right" if (c as Lever).horizontal else "up")}
+		else:
+			g = {"type": "tap"}
+	if g.get("dir", "") == "steer":
+		g["dir"] = "right" if steer_hint > 0 else "left"
+	return g
+
+
+func can_do_step(step: Dictionary) -> bool:
+	if step.has("do"):
+		return true
+	var c: Control = ui.controls.get(str(step.get("highlight", "")))
+	return c is TouchButton
+
+
+## "Do it for me": performs the step on screen (presses the button / flies the move).
+func coach_do_current() -> void:
+	var step := _help_step
+	if step.is_empty():
+		return
+	ui.hand.stop()
+	ui.set_doit(false)
+	_help_demos = 0
+	_help_idle = 0.0
+	if step.has("do"):
+		coach_do(str(step.do))
+	else:
+		var c: Control = ui.controls.get(str(step.get("highlight", "")))
+		if c is TouchButton:
+			var b: TouchButton = c
+			if b.style == "hold":
+				coach_do("brake")
+			else:
+				b.pressed.emit()
+	audio.chime("click")
+
+
+func coach_do(action: String) -> void:
+	var arg := action.get_slice(":", 1)
+	match action.get_slice(":", 0):
+		"throttle_idle":
+			ap.athr_on = false
+			sys.reverse = false
+			sys.throttle = 0.0
+		"toga":
+			ap.athr_on = false
+			sys.throttle = 1.0
+			_help.erase("taxi")
+			_help.erase("lineup")
+		"climb_thrust":
+			sys.throttle = 0.82
+		"brake":
+			_help["brake"] = 3.0
+		"keep_straight":
+			_help["straight"] = 5.0
+		"spdbrk_out":
+			sys.speedbrake = 0.5
+		"spdbrk_in":
+			sys.speedbrake = 0.0
+		"slow_down":
+			ap.athr_on = false
+			sys.reverse = false
+			sys.throttle = 0.0
+			_help["brake"] = 5.0
+		"taxi":
+			_help["taxi"] = 6.0
+		"lineup":
+			sys.parking_brake = false
+			if not _help.has("lineup"):
+				_lineup_i = 0
+			_help["lineup"] = 30.0
+		"recover":
+			_help["recover"] = 4.0
+		"rotate":
+			_help["rotate"] = 6.0
+		"flare":
+			ap.disengage()
+			ap.athr_on = false
+			sys.throttle = 0.0
+			_help["flare"] = 8.0
+		"fly":
+			_help["fly"] = 6.0
+		"pull":
+			_help["pull"] = 2.0
+		"atc":
+			atc.request()
+		"simrate":
+			if fm.on_ground or fm.agl_ft > 1500.0:
+				sim_rate = 4
+		"gear_up":
+			if not fm.on_ground:
+				sys.gear_down = false
+		"gear_down":
+			sys.gear_down = true
+		"flaps5":
+			sys.flaps_lever = 2
+		"flaps0":
+			sys.flaps_lever = 0
+			if ap.athr_on:
+				ap.spd_sel = 250
+		"flaps_next":
+			sys.flaps_lever = mini(4, sys.flaps_lever + 1)
+		"flaps_next_down":
+			sys.flaps_lever = maxi(0, sys.flaps_lever - 1)
+		"flaps1_spd200":
+			sys.flaps_lever = maxi(sys.flaps_lever, 1)
+			ap.spd_sel = minf(ap.spd_sel, 200)
+		"flaps5_spd180":
+			sys.flaps_lever = maxi(sys.flaps_lever, 2)
+			ap.spd_sel = minf(ap.spd_sel, 180)
+		"flaps_full_vapp":
+			sys.flaps_lever = 4
+			ap.spd_sel = roundf(vapp)
+		"ap_on":
+			ap.alt_sel = maxf(roundf(fm.alt_ft / 1000.0) * 1000.0, atc.cruise_fl * 100.0) if not landing_phase else 3000.0
+			ap.spd_sel = 250.0 if sys.flaps_lever == 0 else 200.0
+			ap.athr_on = true
+			ap.lateral_mode = "NAV"
+			ap.engage(fm)
+			ap.lateral_mode = "NAV"
+		"athr_on":
+			ap.athr_on = true
+			if ap.spd_sel < 120:
+				ap.spd_sel = roundf(fm.ias_kt)
+		"nav_on":
+			ap.lateral_mode = "NAV"
+		"ap_off":
+			ap.disengage()
+			audio.chime("ap_off")
+		"alt3000":
+			ap.alt_sel = 3000
+		"appr":
+			ap.appr_armed = true
+		"spd180":
+			ap.spd_sel = 180
+		"spd_vapp":
+			ap.spd_sel = roundf(vapp)
+		"set_alt":
+			ap.alt_sel = float(arg)
+		"set_spd":
+			ap.spd_sel = float(arg)
+		"set_hdg":
+			ap.hdg_sel = float(arg)
+		"rev_on":
+			if fm.on_ground:
+				sys.reverse = true
+				sys.throttle = 0.85
+				ap.athr_on = false
+		"rev_off":
+			sys.reverse = false
+			sys.throttle = 0.0
+		"tap":
+			var c: Control = ui.controls.get(arg)
+			if c is TouchButton:
+				(c as TouchButton).pressed.emit()
+
+
+## Runs the active "do it for me" helpers: they briefly fly or drive the aircraft.
+func _coach_assist(dt: float) -> void:
+	if _help.is_empty():
+		return
+	for k in _help.keys():
+		_help[k] -= dt
+		if _help[k] <= 0.0:
+			_help.erase(k)
+	# The player taking the stick cancels flying help.
+	if absf(ui.elevator) > 0.35 or absf(ui.aileron) > 0.35:
+		for k in ["recover", "rotate", "fly", "flare"]:
+			_help.erase(k)
+	var level := clampf(-fm.roll_deg * 0.05 - rad_to_deg(fm.p) * 0.02, -0.6, 0.6)
+	if _help.has("brake"):
+		fm.brake = 1.0
+	if _help.has("straight") and fm.on_ground:
+		var hdg_err := wrapf(fm.heading_deg - 90.0, -180.0, 180.0)
+		fm.rudder = clampf(-runway_cross * 0.03 - hdg_err * 0.12, -0.6, 0.6)
+	if _help.has("taxi") or _help.has("lineup"):
+		_auto_taxi(_help.has("lineup"))
+	if _help.has("recover"):
+		var tgt := 3.0
+		if fm.stall_warning:
+			tgt = -3.0
+			sys.throttle = 1.0
+		elif fm.ias_kt > 320.0:
+			sys.throttle = 0.0
+		fm.aileron = level
+		fm.elevator = clampf((tgt - fm.pitch_deg) * 0.1 - rad_to_deg(fm.q) * 0.05, -0.6, 0.6)
+	if _help.has("rotate"):
+		fm.elevator = clampf((12.0 - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.05, -0.2, 0.7)
+	if _help.has("fly") and guidance.valid and not fm.on_ground:
+		fm.elevator = clampf((guidance.fd_pitch - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.05, -0.6, 0.6)
+		fm.aileron = clampf((guidance.fd_roll - fm.roll_deg) * 0.05, -0.6, 0.6)
+	if _help.has("flare"):
+		if fm.on_ground:
+			_help.erase("flare")
+		else:
+			fm.aileron = clampf((guidance.fd_roll - fm.roll_deg) * 0.05, -0.4, 0.4) if guidance.valid else level
+			fm.elevator = clampf((-150.0 - fm.vs_fpm) / 600.0, -0.3, 0.8)
+	if _help.has("pull"):
+		fm.elevator = 0.7
+
+
+## Drives along the taxi route (or onto the runway centre line) at a gentle speed.
+func _auto_taxi(lineup: bool) -> void:
+	if not fm.on_ground:
+		_help.erase("taxi")
+		_help.erase("lineup")
+		return
+	var pts := _steer_path(lineup)
+	if pts.is_empty():
+		_help.erase("taxi")
+		_help.erase("lineup")
+		return
+	if sys.throttle > 0.7:
+		_help.erase("taxi")
+		_help.erase("lineup")
+		return
+	sys.parking_brake = false
+	sys.reverse = false
+	ap.athr_on = false
+	var p: Vector3 = pts[0]
+	var to := Vector2(p.x - fm.pos.x, p.z - fm.pos.z)
+	var desired := fposmod(rad_to_deg(atan2(to.x, -to.y)), 360.0)
+	var err := wrapf(desired - fm.heading_deg, -180.0, 180.0)
+	fm.rudder = clampf(err * 0.04, -1.0, 1.0)
+	var last := pts.size() == 1
+	var target_kt := 12.0
+	if absf(err) > 25.0 or (last and to.length() < 60.0):
+		target_kt = 6.0
+	if last and to.length() < 8.0 and not lineup:
+		target_kt = 0.0
+	if lineup and last:
+		target_kt = 5.0
+	if fm.gs_kt < target_kt - 2.0:
+		sys.throttle = 0.28
+	else:
+		sys.throttle = 0.0
+	if fm.gs_kt > target_kt + 3.0:
+		fm.brake = maxf(fm.brake, 0.6)
+	if target_kt == 0.0:
+		fm.brake = 1.0
+		if fm.gs_kt < 0.5:
+			_help.erase("taxi")
+			_help.erase("lineup")
+	if lineup and lined_up and absf(runway_position().cross_m) < 1.5 and absf(wrapf(fm.heading_deg - 90.0, -180, 180)) < 1.5 and last:
+		_help.erase("lineup")
+		fm.rudder = 0.0
+
+
+## Points still to drive: the taxi route, or the turn from the holding point onto the runway.
+func _steer_path(lineup: bool) -> Array:
+	if lineup or (atc.state == ATC.S.TAKEOFF and not lined_up and fm.ias_kt < 40.0):
+		var pts := []
+		var lx: float = origin_ap.to_local(fm.pos).x
+		for lp in [Vector3(-1450, 0, 28), Vector3(-1418, 0, 2), Vector3(maxf(lx + 160.0, -1300.0), 0, 0)]:
+			pts.append(origin_ap.to_global(lp))
+		# Remember which line-up points have been reached (never turn back).
+		while _lineup_i < pts.size() - 1 and Vector2(pts[_lineup_i].x - fm.pos.x, pts[_lineup_i].z - fm.pos.z).length() < 14.0:
+			_lineup_i += 1
+		# Already on the runway heading east: only the last point is left.
+		if on_runway and absf(wrapf(fm.heading_deg - 90.0, -180, 180)) < 45.0:
+			_lineup_i = pts.size() - 1
+		return pts.slice(_lineup_i)
+	if taxi_route.is_empty():
+		return []
+	return taxi_route.slice(taxi_index)
+
+
+## Close a panel that hides the windscreen while taxiing, unless the step needs it.
+func _auto_close_panels(step: Dictionary) -> void:
+	var p: String = ui.panel
+	if p == "" or not fm.on_ground or fm.gs_kt < 8.0:
+		return
+	var need := {"overhead": "ovh.", "pedestal": "ped.", "fcu": "fcu.", "atc": "btn.atc", "checklist": "---"}
+	if str(step.get("highlight", "")).begins_with(need.get(p, "---")):
+		return
+	ui.open_panel("")
+	ui.toast("Panel closed so you can see outside")
+
+
 # ===================================================================== pushback
 func begin_pushback() -> void:
 	if pushback_state != "" or not at_stand:
@@ -778,6 +1176,8 @@ func lesson_next() -> void:
 		lesson.next_pressed()
 	else:
 		ui.hide_instruction()
+		_brief_open = false
+		_help_key = ""
 
 
 func cycle_camera() -> void:
@@ -1083,6 +1483,66 @@ var stop_distance_m: float:
 		if monitor.landing.is_empty():
 			return 99999.0
 		return float(runway_position().along_m) - float(monitor.landing.distance_m)
+
+var atc_hold_until := -1.0
+
+var atc_wait: float:
+	get: return maxf(0.0, atc_hold_until - monitor.flight_time)
+
+## Speed the coach is aiming for on approach (autothrust speed, or 200 kt by hand).
+var target_speed: float:
+	get: return ap.spd_sel if ap.athr_on else 200.0
+
+var helping: bool:
+	get: return _help.has("taxi") or _help.has("lineup")
+
+var took_off: bool:
+	get: return monitor.took_off
+
+var landing_phase: bool:
+	get:
+		if not monitor.took_off:
+			return false
+		if atc.state == ATC.S.APPROACH or atc.state == ATC.S.LANDING:
+			return true
+		return dist_to_dest_m < 25000.0 and route_index >= route.size() - 2
+
+var taxiing: bool:
+	get:
+		if not fm.on_ground:
+			return false
+		if not monitor.took_off and atc.state == ATC.S.TAXI and not at_hold_point:
+			return true
+		return landed and atc.state == ATC.S.TAXI_IN and not at_gate
+
+var at_target: bool:
+	get: return at_hold_point or (landed and at_gate)
+
+var runway_cross: float:
+	get: return float(runway_position().cross_m)
+
+## -1 = steer left, +1 = steer right, 0 = fine (towards the next taxi / line-up point).
+var steer_hint: int:
+	get:
+		if fm.on_ground and on_runway and fm.gs_kt > 15.0 and (sys.throttle > 0.7 or landed):
+			var desired := 90.0 - clampf(runway_cross * 1.5, -15.0, 15.0)
+			var e := wrapf(desired - fm.heading_deg, -180.0, 180.0)
+			if absf(e) < 1.0:
+				return 0
+			return 1 if e > 0.0 else -1
+		if not fm.on_ground or fm.gs_kt < 0.5 and not taxiing:
+			return 0
+		var pts := _steer_path(false)
+		if pts.is_empty():
+			return 0
+		var p: Vector3 = pts[0]
+		var to := Vector2(p.x - fm.pos.x, p.z - fm.pos.z)
+		if to.length() < 10.0:
+			return 0
+		var err := wrapf(fposmod(rad_to_deg(atan2(to.x, -to.y)), 360.0) - fm.heading_deg, -180.0, 180.0)
+		if absf(err) < 15.0:
+			return 0
+		return 1 if err > 0.0 else -1
 
 var has_passengers: bool:
 	get: return passengers > 0

@@ -33,6 +33,8 @@ var instr_title: Label
 var instr_text: RichTextLabel
 var instr_next: Button
 var instr_why: Button
+var instr_doit: Button
+var hand: HandHint
 var _why_text := ""
 var _instr_base := ""
 var _why_open := false
@@ -135,6 +137,9 @@ func setup(flight) -> void:
 	toast_label.add_theme_constant_override("outline_size", 8)
 	toast_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hand = HandHint.new()
+	hand.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(hand)
 	toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	toast_label.position = Vector2(0, 160)
 	toast_label.size = Vector2(1920, 50)
@@ -291,7 +296,7 @@ func _build_main_panel() -> void:
 	yoke = YokePad.new()
 	controls["yoke"] = yoke
 	main_panel.add_child(yoke)
-	rudder_lever = Lever.new("RUDDER / TILLER")
+	rudder_lever = Lever.new("STEER (on the ground)")
 	rudder_lever.horizontal = true
 	rudder_lever.spring_center = true
 	controls["rudder"] = rudder_lever
@@ -462,8 +467,8 @@ func _build_instructor() -> void:
 	instr_text.bbcode_enabled = true
 	instr_text.fit_content = true
 	instr_text.scroll_active = false
-	instr_text.add_theme_font_size_override("normal_font_size", 25)
-	instr_text.add_theme_font_size_override("bold_font_size", 25)
+	instr_text.add_theme_font_size_override("normal_font_size", 28)
+	instr_text.add_theme_font_size_override("bold_font_size", 28)
 	instr_text.custom_minimum_size = Vector2(760, 0)
 	instr_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(instr_text)
@@ -482,21 +487,32 @@ func _build_instructor() -> void:
 	instr_why.pressed.connect(func():
 		_why_open = not _why_open
 		_refresh_instr_text())
+	instr_doit = Button.new()
+	instr_doit.text = "DO IT FOR ME"
+	instr_doit.custom_minimum_size = Vector2(230, 60)
+	instr_doit.visible = false
+	var dsb := StyleBoxFlat.new()
+	dsb.bg_color = Color(0.15, 0.55, 0.3)
+	dsb.set_corner_radius_all(8)
+	dsb.set_content_margin_all(10)
+	instr_doit.add_theme_stylebox_override("normal", dsb)
+	instr_doit.pressed.connect(func(): w.coach_do_current())
+	row.add_child(instr_doit)
 	row.add_child(instr_why)
 	row.add_child(instr_next)
 
 
-func show_instruction(title: String, text: String, step_no: int, total: int, needs_next: bool, why := "") -> void:
+func show_instruction(title: String, text: String, step_no: int, total: int, needs_next: bool, why := "", header := "FLIGHT INSTRUCTOR") -> void:
 	instructor.visible = true
-	instr_title.text = "FLIGHT INSTRUCTOR  ·  " + title
-	instr_progress.text = "%d / %d" % [step_no, total]
+	instr_title.text = header + ("  ·  " + title if title != "" else "")
+	instr_progress.text = "%d / %d" % [step_no, total] if total > 1 else ""
 	_instr_base = text
 	_why_text = why
 	_why_open = false
 	instr_why.visible = why != ""
 	_refresh_instr_text()
 	instr_next.visible = needs_next
-	instr_next.text = "NEXT  >" if step_no < total else "FINISH"
+	instr_next.text = "NEXT  >" if step_no < total else ("GOT IT" if total <= 1 else "FINISH")
 	instructor.reset_size()
 	call_deferred("_layout")
 
@@ -509,6 +525,13 @@ func _refresh_instr_text() -> void:
 	instr_why.text = "HIDE" if _why_open else "WHY?"
 	instructor.reset_size()
 	call_deferred("_layout")
+
+
+func set_doit(on: bool) -> void:
+	if instr_doit.visible != on:
+		instr_doit.visible = on
+		instructor.reset_size()
+		call_deferred("_layout")
 
 
 func toast(text: String) -> void:
@@ -782,7 +805,7 @@ func _build_pause_menu() -> void:
 		b.custom_minimum_size = Vector2(0, 70)
 		b.pressed.connect(d[1])
 		vb.add_child(b)
-	for opt in [["voice", "Voice callouts & ATC speech"], ["invert_pitch", "Invert pitch (drag up = nose up)"], ["auto_trim", "Auto-trim assist"], ["show_guidance", "Taxi guidance chevrons"]]:
+	for opt in [["coach", "Coach: tell me every step"], ["hand_hints", "Show me with a hand when I'm stuck"], ["voice", "Voice callouts & ATC speech"], ["invert_pitch", "Invert pitch (drag up = nose up)"], ["auto_trim", "Auto-trim assist"], ["show_guidance", "Taxi guidance chevrons"]]:
 		var cb := CheckButton.new()
 		cb.text = opt[1]
 		cb.button_pressed = GameState.settings.get(opt[0], false)
@@ -896,6 +919,11 @@ func refresh(dt: float) -> void:
 	elevator = yoke.value.y
 	aileron = yoke.value.x
 	rudder = rudder_lever.value
+	var steer_title := "STEER (on the ground)" if w.fm.on_ground else "RUDDER (rarely needed in the air)"
+	if rudder_lever.title != steer_title:
+		rudder_lever.title = steer_title
+		rudder_lever.handle_color = Color(0.85, 0.85, 0.88) if w.fm.on_ground else Color(0.55, 0.55, 0.58)
+		rudder_lever.queue_redraw()
 	if not throttle._touch >= 0:
 		throttle.set_value(sys.throttle)
 	if not flaps._touch >= 0:

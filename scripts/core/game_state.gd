@@ -35,6 +35,9 @@ var settings := {
 	"assist": 0,                # 0 Beginner, 1 Normal, 2 Pro
 	"quality": 1,               # 0 Low, 1 Medium, 2 High
 	"haptics": true,
+	"coach": true,              # step-by-step help in every mode
+	"hand_hints": true,         # animated hand shows what to press
+	"hint_delay": 8.0,          # seconds of hesitation before the hand appears
 }
 const ASSIST_NAMES := ["Beginner", "Normal", "Pro"]
 const QUALITY_NAMES := ["Low", "Medium", "High"]

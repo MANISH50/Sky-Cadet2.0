@@ -93,8 +93,10 @@ func request() -> void:
 				var nm: float = w.traffic.nearest_arrival_nm(o.code)
 				if nm < 50.0:
 					_say(o.name + " Tower", "%s, hold short runway %s, landing traffic on %d mile final. Call me again after it lands." % [callsign, o.runway_name, maxi(1, int(roundf(nm)))])
+					w.atc_hold_until = w.monitor.flight_time + clampf(nm * 30.0, 15.0, 90.0)
 				else:
 					_say(o.name + " Tower", "%s, hold short runway %s, traffic on the runway." % [callsign, o.runway_name])
+					w.atc_hold_until = w.monitor.flight_time + 20.0
 				return
 			_say(o.name + " Tower", "%s, %s, runway %s, cleared for takeoff." % [callsign, _wind_text(), o.runway_name])
 			state = S.TAKEOFF
