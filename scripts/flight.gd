@@ -65,6 +65,8 @@ var _help_demos := 0
 var _help_step := {}
 var _shown_recovery := false
 var _lineup_i := 0
+var first_airborne_t := -1.0
+var traffic_wait_t := 0.0
 
 # v2 systems
 var guidance: Guidance
@@ -437,6 +439,10 @@ func _sim_step(dt: float) -> void:
 	traffic.update(dt)
 	guidance.update()
 	recorder.record(dt, self)
+	if atc.takeoff_pending:
+		traffic_wait_t += dt
+	if fm.liftoff_event and first_airborne_t < 0.0:
+		first_airborne_t = monitor.flight_time
 	if fm.touchdown_event:
 		effects.on_touchdown(fm.touchdown_vs * FlightModel.M_TO_FT * 60.0)
 		_vibrate(int(clampf(absf(fm.touchdown_vs) * 90.0, 40.0, 450.0)))
@@ -498,7 +504,7 @@ func _update_taxi() -> void:
 		return
 	while taxi_index < taxi_route.size() - 1:
 		var p: Vector3 = taxi_route[taxi_index]
-		if Vector2(p.x - fm.pos.x, p.z - fm.pos.z).length() < 35.0:
+		if Vector2(p.x - fm.pos.x, p.z - fm.pos.z).length() < 14.0:
 			taxi_index += 1
 			_rebuild_guidance()
 		else:
@@ -645,7 +651,7 @@ func _update_help(delta: float) -> void:
 		ui.set_doit(false)
 		if mode != "lesson" and not _brief_open and ui.instructor.visible and _help_key.begins_with("c:"):
 			ui.hide_instruction()
-			ui.highlight.target_id = ""
+			ui.set_live_highlight("")
 			_help_key = ""
 		return
 	if not _brief_open:
@@ -669,12 +675,15 @@ func _update_help(delta: float) -> void:
 	# Hand demonstration when the player hesitates.
 	_help_idle += delta
 	_help_since_demo += delta
-	if step.is_empty() or not GameState.settings.get("hand_hints", true):
+	_update_timer(step)
+	ui.yoke.ghost = _recovery_ghost(step)
+	if step.is_empty() or not GameState.settings.get("hand_hints", true) or ui.browse_index >= 0:
 		return
 	var gest := hand_gesture_for(step)
 	var urgent: bool = step.get("kind", "") == "recover"
-	var delay: float = 0.6 if urgent else float(GameState.settings.get("hint_delay", 8.0))
-	var gap: float = 6.0 if urgent else 10.0
+	# Out of control: show the fix straight away and keep showing it until recovered.
+	var delay: float = 0.0 if urgent else float(GameState.settings.get("hint_delay", 8.0))
+	var gap: float = HandHint.DURATION + 0.2 if urgent else 10.0
 	if not gest.is_empty() and _help_idle >= delay and _help_since_demo >= gap and not ui.hand.playing:
 		var tgt: Control = ui.highlight_target(str(step.get("highlight", "")))
 		if tgt:
@@ -687,8 +696,76 @@ func _update_help(delta: float) -> void:
 	ui.set_doit(_help_demos >= 2 and can_do_step(step))
 
 
+var _eta_expr: Expression
+var _eta_src := ""
+var _eta_start := 0.0
+var _eta_last := -1.0
+
+
+## Wait timer: evaluates the step's "eta" (seconds to go) and shows a countdown bar.
+func _update_timer(step: Dictionary) -> void:
+	var src: String = str(step.get("eta", ""))
+	if src == "":
+		ui.set_timer(-1.0, 0.0)
+		return
+	if src != _eta_src:
+		_eta_src = src
+		_eta_expr = Expression.new()
+		if _eta_expr.parse(src, ["s", "f", "w", "ap"]) != OK:
+			_eta_expr = null
+		_eta_start = 0.0
+		_eta_last = -1.0
+	if _eta_expr == null:
+		return
+	var v = _eta_expr.execute([sys, fm, self, ap], null, false)
+	if _eta_expr.has_execute_failed() or typeof(v) not in [TYPE_FLOAT, TYPE_INT]:
+		ui.set_timer(-1.0, 0.0)
+		return
+	var eta := float(v)
+	if eta < 0.0:
+		ui.set_timer(-1.0, 0.0)
+		return
+	# A countdown should never jump back up: keep it moving down smoothly.
+	if _eta_last >= 0.0 and eta > _eta_last:
+		eta = _eta_last
+	_eta_last = maxf(eta - get_physics_process_delta_time() * 0.0, 0.0)
+	_eta_start = maxf(_eta_start, eta)
+	ui.set_timer(eta, 1.0 - eta / maxf(_eta_start, 0.1))
+
+
+## Where the stick should go to recover (shown as a target ring on the stick pad).
+func _recovery_ghost(step: Dictionary) -> Vector2:
+	if step.get("kind", "") != "recover" or str(step.get("highlight", "")) != "yoke":
+		return Vector2.INF
+	var g := Vector2.ZERO
+	g.x = clampf(-fm.roll_deg / 60.0, -0.8, 0.8) if absf(fm.roll_deg) > 10.0 else 0.0
+	var pitch_err := 3.0 - fm.pitch_deg
+	if fm.stall_warning:
+		pitch_err = -6.0
+	g.y = clampf(-pitch_err / 25.0, -0.7, 0.7)   # screen y: down = nose up
+	return g
+
+
+## How far to drag for a recovery: more when further from level.
+func _recovery_amount(step: Dictionary) -> float:
+	var d: String = str(step.get("gesture", {}).get("dir", ""))
+	if d == "left" or d == "right":
+		return clampf(absf(fm.roll_deg) / 60.0, 0.35, 1.0)
+	return clampf(absf(fm.pitch_deg - 3.0) / 25.0, 0.35, 1.0)
+
+
 func _show_help_step(key: String, step: Dictionary) -> void:
 	var was_recovery := _shown_recovery
+	# "Done" tick when the previous step was completed (not just replaced by something urgent).
+	if not _help_step.is_empty() and _help_step.get("kind", "step") in ["step", ""] and str(_help_step.get("cond", _help_step.get("when", ""))) != "":
+		var prev_done := false
+		if _help_key.begins_with("c:") and _help_step.has("_expr"):
+			prev_done = not coach._true(_help_step)
+		elif _help_key.begins_with("l:"):
+			prev_done = not key.begins_with("c:")
+		if prev_done:
+			ui.done_tick()
+			audio.chime("click")
 	_help_key = key
 	_help_step = step
 	_help_idle = 0.0
@@ -704,7 +781,7 @@ func _show_help_step(key: String, step: Dictionary) -> void:
 	if step.is_empty():
 		if mode != "lesson":
 			ui.hide_instruction()
-			ui.highlight.target_id = ""
+			ui.set_live_highlight("")
 		return
 	var tokens := lesson_tokens()
 	tokens["steer"] = "RIGHT" if steer_hint > 0 else "LEFT"
@@ -714,8 +791,10 @@ func _show_help_step(key: String, step: Dictionary) -> void:
 		_vibrate(120)
 		audio.chime("caution")
 	var header := "COACH" if mode != "lesson" or step.kind == "recover" else "FLIGHT INSTRUCTOR"
-	ui.show_instruction("", text, 0, 0, false, str(step.get("why", "")), header)
-	ui.highlight.target_id = str(step.get("highlight", ""))
+	var tokens2 := tokens
+	tokens2["traffic"] = traffic.blocking_name(origin.code) if traffic else "Another plane"
+	text = LessonRunner.format_text(text, tokens2)
+	ui.show_instruction("", text, 0, 0, false, str(step.get("why", "")), header, step.kind == "recover", str(step.get("highlight", "")))
 
 
 ## The hand gesture for a step: explicit "gesture", otherwise derived from the control type.
@@ -736,6 +815,8 @@ func hand_gesture_for(step: Dictionary) -> Dictionary:
 			g = {"type": "tap"}
 	if g.get("dir", "") == "steer":
 		g["dir"] = "right" if steer_hint > 0 else "left"
+	if step.get("kind", "") == "recover" and h == "yoke":
+		g["amount"] = _recovery_amount(step)
 	return g
 
 
@@ -956,19 +1037,24 @@ func _auto_taxi(lineup: bool) -> void:
 	var err := wrapf(desired - fm.heading_deg, -180.0, 180.0)
 	fm.rudder = clampf(err * 0.04, -1.0, 1.0)
 	var last := pts.size() == 1
-	var target_kt := 12.0
-	if absf(err) > 25.0 or (last and to.length() < 60.0):
-		target_kt = 6.0
+	var target_kt := 24.0
+	# Slow down well before each turn (and the end), then speed up on the straights.
+	if absf(err) > 25.0 or (last and to.length() < 70.0):
+		target_kt = 8.0
+	elif to.length() < 110.0:
+		target_kt = lerpf(9.0, 24.0, clampf((to.length() - 30.0) / 80.0, 0.0, 1.0))
 	if last and to.length() < 8.0 and not lineup:
 		target_kt = 0.0
 	if lineup and last:
-		target_kt = 5.0
+		target_kt = 15.0
+	if not lineup and at_hold_point and atc.state == ATC.S.TAXI:
+		target_kt = 0.0
 	if fm.gs_kt < target_kt - 2.0:
-		sys.throttle = 0.28
+		sys.throttle = 0.32
 	else:
 		sys.throttle = 0.0
-	if fm.gs_kt > target_kt + 3.0:
-		fm.brake = maxf(fm.brake, 0.6)
+	if fm.gs_kt > target_kt + 2.0:
+		fm.brake = maxf(fm.brake, clampf((fm.gs_kt - target_kt) * 0.15, 0.3, 1.0))
 	if target_kt == 0.0:
 		fm.brake = 1.0
 		if fm.gs_kt < 0.5:
@@ -1026,8 +1112,8 @@ func _update_pushback(dt: float) -> bool:
 	match pushback_state:
 		"approaching":
 			_push_t += dt
-			traffic.place_tug(fm, _push_t / 8.0)
-			if _push_t >= 8.0:
+			traffic.place_tug(fm, _push_t / 3.0)
+			if _push_t >= 3.0:
 				pushback_state = "connected"
 				ui.add_atc("Ground crew", "Tug connected, bridge is clear. Release the parking brake for pushback.", false)
 				audio.say_atc("Tug connected. Release parking brake.")
@@ -1040,7 +1126,7 @@ func _update_pushback(dt: float) -> bool:
 			traffic.place_tug(fm, 1.0)
 			if sys.parking_brake:
 				return true
-			var ds := 1.6 * dt
+			var ds := 3.2 * dt
 			_push_dist += ds
 			var h := fm.heading_deg
 			if _push_dist > 42.0:
@@ -1057,8 +1143,8 @@ func _update_pushback(dt: float) -> bool:
 			return true
 		"disconnect":
 			_push_t += dt
-			traffic.place_tug(fm, 1.0 - _push_t / 8.0)
-			if _push_t >= 8.0:
+			traffic.place_tug(fm, 1.0 - _push_t / 2.0)
+			if _push_t >= 2.0:
 				pushback_state = "done"
 				traffic.tug.visible = false
 	return false
@@ -1157,8 +1243,7 @@ func _on_crash(reason: String) -> void:
 
 func _on_lesson_step(index: int, step: Dictionary) -> void:
 	var text := LessonRunner.format_text(str(step.get("text", "")), lesson_tokens())
-	ui.show_instruction(str(data.title), text, index + 1, lesson.steps.size(), lesson.needs_next_button(), str(step.get("why", "")))
-	ui.highlight.target_id = str(step.get("highlight", ""))
+	ui.show_instruction(str(data.title), text, index + 1, lesson.steps.size(), lesson.needs_next_button(), str(step.get("why", "")), "FLIGHT INSTRUCTOR", false, str(step.get("highlight", "")))
 	var say := str(step.get("say", ""))
 	if say != "":
 		audio.say(say)
@@ -1485,10 +1570,70 @@ var stop_distance_m: float:
 			return 99999.0
 		return float(runway_position().along_m) - float(monitor.landing.distance_m)
 
-var atc_hold_until := -1.0
+var takeoff_pending: bool:
+	get: return atc.takeoff_pending
 
-var atc_wait: float:
-	get: return maxf(0.0, atc_hold_until - monitor.flight_time)
+var hold_eta: float:
+	get: return traffic.runway_free_eta(origin.code) if traffic else 0.0
+
+
+# ---- time-to-go estimates for the wait timers (seconds; 0 = done)
+func eta_apu() -> float:
+	return maxf(0.0, (95.0 - sys.apu_n) / 12.0)
+
+
+func eta_n2(i: int, target: float) -> float:
+	return maxf(0.0, (target - float(sys.engines[i].n2)) / 4.0)
+
+
+func eta_running(i: int) -> float:
+	var e: Dictionary = sys.engines[i]
+	if e.state == AircraftSystems.Eng.RUNNING:
+		return 0.0
+	return maxf((60.0 - float(e.n2)) / 6.0, (20.0 - float(e.n1)) / 3.0) + 0.5
+
+
+func eta_push() -> float:
+	match pushback_state:
+		"approaching": return 3.0 - _push_t + 2.0
+		"pushing": return maxf(1.0, (42.0 - _push_dist) / 3.2 + 6.0)
+		"disconnect": return 2.0 - _push_t
+	return 0.0
+
+
+func eta_speed(target_kt: float) -> float:
+	var rate := speed_trend_kt
+	var diff := target_kt - fm.ias_kt if fm.ias_kt < target_kt or rate > 0.0 else fm.gs_kt - target_kt
+	if target_kt < fm.gs_kt:
+		return maxf(0.0, (fm.gs_kt - target_kt) / maxf(-rate, 1.5))
+	return maxf(0.0, diff / maxf(rate, 1.0))
+
+
+func eta_alt(target_ft: float) -> float:
+	var vs := fm.vs_fpm
+	var d := target_ft - fm.alt_ft
+	if absf(d) < 100.0:
+		return 0.0
+	if signf(d) != signf(vs) or absf(vs) < 100.0:
+		return -1.0
+	return d / vs * 60.0
+
+
+func eta_agl(target_ft: float) -> float:
+	var vs := fm.vs_fpm
+	var d := target_ft - fm.agl_ft
+	if signf(d) != signf(vs) or absf(vs) < 100.0:
+		return -1.0
+	return d / vs * 60.0
+
+
+func eta_heading(target: float) -> float:
+	var err := absf(wrapf(target - fm.heading_deg, -180.0, 180.0))
+	return err / 2.5
+
+
+func hold_time_peek(target_ft: float, tol_ft: float) -> float:
+	return float(_hold_timers.get("%d_%d" % [int(target_ft), int(tol_ft)], 0.0))
 
 ## Speed the coach is aiming for on approach (autothrust speed, or 200 kt by hand).
 var target_speed: float:

@@ -17,6 +17,12 @@ func check(cond: bool, name: String, detail := "") -> void:
 
 
 func _ready() -> void:
+	if OS.has_environment("ONLY_OBEDIENT"):
+		GameState.persist = false
+		GameState.settings.assist = 1
+		await test_obedient_beginner()
+		get_tree().quit()
+		return
 	print("== SkyCadet tests ==")
 	GameState.persist = false
 	GameState.settings.assist = 1
@@ -52,6 +58,9 @@ func _ready() -> void:
 	await test_hand_hint()
 	await test_obedient_beginner()
 	await test_roads_and_traffic()
+	test_single_action_steps()
+	await test_auto_takeoff_clearance()
+	await test_history_and_timer()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -763,11 +772,16 @@ func test_obedient_beginner() -> void:
 		if act_t > 1.5 and not f._help_step.is_empty() and f.can_do_step(f._help_step):
 			act_t = 0.0
 			f.coach_do_current()
+		if OS.has_environment("SKY_DEBUG") and f.monitor._once.has("excursion") and not ids.has("EXC"):
+			ids.append("EXC")
+			print("    EXCURSION at t=%.0f pos=%s hdg=%.0f gs=%.0f step=%s help=%s landed=%s" % [t, f.fm.pos, f.fm.heading_deg, f.fm.gs_kt, id, f._help.keys(), f.landed])
 		if f.sim_rate > 1 and not f.fm.on_ground and f.fm.agl_ft > 3000:
 			for k in f.sim_rate - 1:
 				f._sim_step(dt)
 				t += dt
-	check(f.monitor.took_off, "the beginner took off")
+	var air_t: float = f.first_airborne_t - f.traffic_wait_t
+	check(f.monitor.took_off and f.first_airborne_t > 0.0 and air_t <= 240.0, "the beginner is in the air within 4 minutes of cold & dark (not counting traffic)", "%.0f s + %.0f s waiting for traffic" % [air_t, f.traffic_wait_t])
+	check(not f.monitor.penalties.any(func(p): return "paved" in str(p.text)), "taxi stays on the paved surface")
 	check(f.landed, "the beginner landed", "%.0f s, last step %s" % [t, last_id])
 	check(f.monitor.crash_reason == "", "no crash", f.monitor.crash_reason)
 	check(f.finished and f.atc.state == ATC.S.DONE, "parked at the gate at Harbor Field - mission complete", "atc %s, %d steps shown" % [f.atc.state_name, ids.size()])
@@ -824,6 +838,98 @@ func test_roads_and_traffic() -> void:
 		if tp.label.visible and tp.label.text != "":
 			shown += 1
 	check(shown >= 1, "traffic labels show name and distance", str(f.traffic.planes[0].label.text).replace("\n", " / "))
+	f.queue_free()
+	await get_tree().process_frame
+
+
+func test_single_action_steps() -> void:
+	print("guide steps ask for one thing at a time")
+	var keys := ["s.battery", "s.apu_bleed", "s.apu_master", "s.fuel_pumps", "s.seatbelt_sign", "s.beacon", "s.nav_lights",
+		"s.strobe", "s.landing_lights", "s.taxi_lights", "s.spoilers_armed", "s.autobrake", "s.transponder", "s.reverse",
+		"s.flaps_lever", "ap.spd_sel", "ap.hdg_sel", "ap.alt_sel", "s.parking_brake", "s.gear_down"]
+	var bad := []
+	var no_hint := []
+	for l in GameState.lessons:
+		for i in l.steps.size():
+			var st: Dictionary = l.steps[i]
+			var c: String = st.get("cond", "")
+			if c == "":
+				continue
+			var n := 0
+			for k in keys:
+				if k in c:
+					n += 1
+			if n > 1:
+				bad.append("%s#%d" % [l.id, i])
+			var h: String = st.get("highlight", "")
+			if (h == "" or h in ["pfd", "nd", "ewd"]) and not st.has("eta") and not st.has("watch"):
+				no_hint.append("%s#%d" % [l.id, i])
+	check(bad.is_empty(), "no lesson step asks for two switches at once", str(bad))
+	check(no_hint.is_empty(), "every lesson step has a hand gesture or a wait timer", str(no_hint))
+
+
+func test_auto_takeoff_clearance() -> void:
+	print("integration: waiting at the red lights for landing traffic")
+	var f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.lesson_next()
+	f._apply_start("runway_hold")
+	f.atc.set_state(ATC.S.TAXI)
+	var ap: Airport = f.world.airports["SKC"]
+	f.traffic._spawn_arrival(ap)
+	f.traffic.planes[0].along = -900.0       # close in: it must land first
+	_sim(f, 0.5)
+	check(ap.stop_bar_on("A1"), "red stop bar is on while waiting")
+	f.atc.request()                           # "ready for departure"
+	check(f.atc.takeoff_pending and f.atc.state == ATC.S.TAXI, "tower says wait (landing traffic)")
+	var eta0: float = f.hold_eta
+	check(eta0 > 5.0 and eta0 < 90.0, "a countdown is shown", "%.0f s" % eta0)
+	var t := 0.0
+	while t < 120.0 and f.atc.state != ATC.S.TAKEOFF:
+		_sim(f, 0.5)
+		f._update_help(0.5)
+		t += 0.5
+	check(f.atc.state == ATC.S.TAKEOFF, "cleared automatically - no second request needed", "after %.0f s (estimate was %.0f s)" % [t, eta0])
+	check(t < 60.0, "the wait is short", "%.0f s" % t)
+	check(not ap.stop_bar_on("A1"), "red stop bar switches off when cleared")
+	# A far-away arrival lets the player go first.
+	f.atc.set_state(ATC.S.TAXI)
+	f.atc.takeoff_pending = false
+	ap.set_stop_bar("A1", true)
+	f.traffic._spawn_arrival(ap)
+	f.atc.request()
+	check(f.atc.state == ATC.S.TAKEOFF, "a plane still far out waits, so you go first")
+	f.queue_free()
+	await get_tree().process_frame
+
+
+func test_history_and_timer() -> void:
+	print("guide history (BACK) and wait timer")
+	var f = await _spawn({"mode": "lesson", "id": "L2_start"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	for i in 3:
+		f.lesson_next() if f.lesson.needs_next_button() else null
+		_trainee_action(f, str(f.lesson.current().get("highlight", "")), str(f.lesson.current().get("cond", "")))
+		_sim(f, 2.0)
+		f._update_help(0.1)
+	var n: int = f.ui.history.size()
+	check(n >= 2, "earlier steps are remembered", "%d" % n)
+	var live: String = f.ui.instr_text.text
+	f.ui._browse(-1)
+	check(f.ui.browse_index >= 0 and f.ui.instr_text.text != live and "EARLIER" in f.ui.instr_title.text, "BACK shows the previous instruction")
+	f.ui._browse(99)
+	check(f.ui.browse_index == -1 and f.ui.instr_text.text == live, "NOW returns to the current step")
+	# APU wait shows a countdown.
+	f.sys.battery = true
+	f.sys.nav_lights = true
+	f.sys.apu_master = true
+	f.sys.apu_start = true
+	_sim(f, 2.0)
+	for i in 5:
+		f._update_help(0.1)
+	check(f.ui.timer_box.visible and "Wait" in f.ui.timer_label.text, "a timer counts down while the APU starts", f.ui.timer_label.text)
 	f.queue_free()
 	await get_tree().process_frame
 

@@ -2,7 +2,7 @@
  {
   "id": "r_taxi_fast",
   "kind": "recover",
-  "when": "f.on_ground and not w.on_runway and f.gs_kt > 25 and s.throttle > 0.05 and not s.reverse",
+  "when": "f.on_ground and not w.on_runway and f.gs_kt > 30 and s.throttle > 0.05 and not s.reverse",
   "text": "Too fast! Slide THRUST all the way DOWN to IDLE.",
   "highlight": "throttle",
   "gesture": {
@@ -10,13 +10,13 @@
    "dir": "down"
   },
   "do": "slow_down",
-  "why": "On the ground, keep the speed under 20 knots. A jet keeps rolling even at idle thrust."
+  "why": "On the ground, keep the speed under 25 knots (10 in turns). A jet keeps rolling even at idle thrust."
  },
  {
   "id": "r_taxi_brake",
   "kind": "recover",
-  "when": "f.on_ground and not w.on_runway and f.gs_kt > 25",
-  "text": "Still too fast. Press and HOLD BRAKES until the speed (GS, middle screen) is under 15.",
+  "when": "f.on_ground and not w.on_runway and f.gs_kt > 30",
+  "text": "Still too fast. Press and HOLD BRAKES until the speed (GS, middle screen) is under 20.",
   "highlight": "brakes",
   "gesture": {
    "type": "hold"
@@ -151,9 +151,10 @@
   "id": "s_apu_wait",
   "kind": "wait",
   "when": "not s.both_engines_running and not s.apu_running and s.apu_n >= 1 and not w.took_off",
-  "text": "The helper engine is starting. Wait about 25 seconds. (Tap SIM to make time go faster.)",
+  "text": "The helper engine is starting. Please wait...",
   "highlight": "btn.simrate",
-  "do": "simrate"
+  "do": "simrate",
+  "eta": "w.eta_apu()"
  },
  {
   "id": "s_bleed",
@@ -203,7 +204,8 @@
   "id": "s_push_wait",
   "kind": "wait",
   "when": "w.pushback_state == 'approaching'",
-  "text": "A tug truck is coming to push you backwards. Wait a moment..."
+  "text": "A tug truck is coming to push you backwards. Please wait...",
+  "eta": "w.eta_push()"
  },
  {
   "id": "s_push_brake",
@@ -231,7 +233,8 @@
   "kind": "wait",
   "when": "s.eng_mode_start and not s.eng2_running and s.eng2_n2 < 20 and not s.eng2_fuel",
   "text": "Engine 2 is spinning up. Wait until N2 (right screen) reaches 20.",
-  "highlight": "ewd"
+  "highlight": "ewd",
+  "eta": "w.eta_n2(1, 20.0)"
  },
  {
   "id": "s_eng2_fuel",
@@ -245,7 +248,8 @@
   "kind": "wait",
   "when": "not s.eng2_running and s.eng2_fuel",
   "text": "Engine 2 is lighting up. Wait a few seconds...",
-  "highlight": "ewd"
+  "highlight": "ewd",
+  "eta": "w.eta_running(1)"
  },
  {
   "id": "s_eng1_start",
@@ -259,7 +263,8 @@
   "kind": "wait",
   "when": "s.eng_mode_start and not s.eng1_running and s.eng1_n2 < 20 and s.eng1_start and not s.eng1_fuel",
   "text": "Engine 1 is spinning up. Wait until N2 reaches 20.",
-  "highlight": "ewd"
+  "highlight": "ewd",
+  "eta": "w.eta_n2(0, 20.0)"
  },
  {
   "id": "s_eng1_fuel",
@@ -273,7 +278,8 @@
   "kind": "wait",
   "when": "not s.eng1_running and s.eng1_fuel",
   "text": "Engine 1 is lighting up. Wait a few seconds...",
-  "highlight": "ewd"
+  "highlight": "ewd",
+  "eta": "w.eta_running(0)"
  },
  {
   "id": "s_eng_norm",
@@ -307,7 +313,8 @@
   "id": "s_push_moving",
   "kind": "wait",
   "when": "w.pushback_state == 'pushing'",
-  "text": "You are being pushed back. Just wait."
+  "text": "You are being pushed back. Just wait.",
+  "eta": "w.eta_push()"
  },
  {
   "id": "s_flaps5",
@@ -384,7 +391,7 @@
  {
   "id": "s_taxi_slow",
   "kind": "step",
-  "when": "w.taxiing and f.gs_kt > 20",
+  "when": "w.taxiing and f.gs_kt > 27",
   "text": "A bit fast. Hold BRAKES for a moment.",
   "highlight": "brakes",
   "gesture": {
@@ -407,7 +414,7 @@
   "id": "s_taxi_follow",
   "kind": "hint",
   "when": "w.taxiing",
-  "text": "Follow the green arrows on the ground. Keep the speed (GS) under 20.",
+  "text": "Follow the green arrows on the ground. Keep the speed (GS) under 25.",
   "do": "taxi"
  },
  {
@@ -455,13 +462,15 @@
  {
   "id": "s_hold_wait",
   "kind": "wait",
-  "when": "w.atc_state == 'TAXI' and w.at_hold_point and w.atc_wait > 0",
-  "text": "The tower says: wait - another plane is landing. Watch it land, then ask again."
+  "when": "w.atc_state == 'TAXI' and w.at_hold_point and w.takeoff_pending",
+  "text": "Wait here at the red lights. {traffic} is landing first. The tower will clear you by itself - then the red lights turn off.",
+  "eta": "w.hold_eta",
+  "highlight": "nd"
  },
  {
   "id": "s_atc_ready",
   "kind": "step",
-  "when": "w.atc_state == 'TAXI' and w.at_hold_point and f.gs_kt < 2",
+  "when": "w.atc_state == 'TAXI' and w.at_hold_point and f.gs_kt < 2 and not w.takeoff_pending",
   "text": "Tell the tower you are ready: tap ATC, then the blue button.",
   "highlight": "btn.atc",
   "do": "atc"
@@ -470,7 +479,7 @@
   "id": "s_to_brake",
   "kind": "step",
   "when": "w.atc_state == 'TAKEOFF' and f.on_ground and s.parking_brake and not w.took_off",
-  "text": "You may take off! Tap PARK BRK to release the brake.",
+  "text": "Cleared for takeoff - the red lights are off! Tap PARK BRK to release the brake.",
   "highlight": "pbrake"
  },
  {
@@ -534,7 +543,8 @@
   "kind": "hint",
   "when": "f.on_ground and not w.took_off and w.on_runway and s.throttle > 0.9",
   "text": "Speeding up! Keep on the white line. At {vr} knots (left tape) you will lift the nose.",
-  "highlight": "pfd"
+  "highlight": "pfd",
+  "eta": "w.eta_speed(w.vr)"
  },
  {
   "id": "s_gear_up",

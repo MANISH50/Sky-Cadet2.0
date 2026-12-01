@@ -69,7 +69,10 @@ func runway_occupied(code: String) -> bool:
 	for p in planes:
 		if p.airport.code != code:
 			continue
-		if p.phase in ["flare", "rollout", "lineup", "takeoff"]:
+		if p.phase in ["flare", "rollout", "lineup"]:
+			return true
+		# A departing plane frees the runway once it is airborne.
+		if p.phase == "takeoff" and p.height < 30.0:
 			return true
 	return false
 
@@ -83,11 +86,52 @@ func nearest_arrival_nm(code: String) -> float:
 
 
 # ================================================================== update
+## The player says "ready" at the holding point: a landing plane still far out goes around
+## so the player goes first (keeps the wait short).
+func player_ready(code: String) -> void:
+	for p in planes.duplicate():
+		if p.airport.code == code and p.kind == "arrival" and p.phase == "final" and p.along < -1000.0:
+			_radio(p.airport, "", p.airport.airport_name + " Tower: " + p.callsign + ", extend downwind, departure first.")
+			_remove(p)
+
+
+## Seconds until the runway is free for the player (0 when free).
+func runway_free_eta(code: String) -> float:
+	var eta := 0.0
+	for p in planes:
+		if p.airport.code != code:
+			continue
+		match p.phase:
+			"final":
+				if p.kind == "arrival" and p.along > -7000.0:
+					eta = maxf(eta, -p.along / maxf(p.speed, 1.0) + 1500.0 / 42.0 + 2.0)
+			"flare", "rollout":
+				var to_exit := maxf(p.airport.runway_length / 2.0 - p.along, 0.0)
+				eta = maxf(eta, to_exit / maxf((p.speed + 30.0) * 0.5, 30.0) + 2.0)
+			"lineup":
+				eta = maxf(eta, 30.0)
+			"takeoff":
+				if p.height < 30.0:
+					eta = maxf(eta, maxf(3.0, (75.0 - p.speed) / 2.4))
+	return eta
+
+
+## Name of the aircraft the player is waiting for.
+func blocking_name(code: String) -> String:
+	for p in planes:
+		if p.airport.code == code and p.phase in ["final", "flare", "rollout", "lineup", "takeoff"]:
+			return p.callsign
+	return "Another plane"
+
+
 func update(dt: float) -> void:
 	for code in w.world.airports:
 		var ap: Airport = w.world.airports[code]
 		if not _player_near(ap, 30000.0):
 			continue
+		# No new arrivals while the player waits at the holding point.
+		if w.at_hold_point and w.origin.code == code and w.fm.on_ground and not w.monitor.took_off:
+			_timers[code + "_arr"] = maxf(_timers[code + "_arr"], 30.0)
 		_timers[code + "_arr"] -= dt
 		_timers[code + "_dep"] -= dt
 		if _timers[code + "_arr"] <= 0.0:
@@ -247,7 +291,7 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 				p.phase = "flare"
 		"flare":
 			p.along += p.speed * dt
-			p.height = maxf(0.0, p.height - maxf(0.6, p.height * 0.25) * dt)
+			p.height = maxf(0.0, p.height - maxf(2.5, p.height * 0.6) * dt)
 			p.pitch = lerpf(p.pitch, 5.0, dt)
 			if p.height <= 0.01 and p.along > 250.0:
 				p.phase = "rollout"
@@ -256,15 +300,17 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 			p.pitch = maxf(0.0, p.pitch - 2.0 * dt)
 			p.fm.spoilers = 1.0
 			p.sys.reverse = p.speed > 35.0
-			p.speed = maxf(12.0, p.speed - 2.4 * dt)
+			p.speed = maxf(30.0, p.speed - 5.0 * dt)   # firm braking, then roll to the high-speed exit
 			p.along += p.speed * dt
-			if p.along >= ap.runway_length - 60.0 or (p.speed <= 12.5 and p.along > ap.runway_length - 120.0):
+			# Leave the runway at the first exit ahead once slow (midfield A3, else the end).
+			# First exit ahead: A2 (one third), A3 (midfield) or the end.
+			var exit_x := 0.0 if p.along < hl - 10.0 else hl - 50.0
+			if p.along >= exit_x + hl - 15.0 and p.speed <= 31.0 or p.along >= ap.runway_length - 60.0:
 				p.phase = "taxi"
 				p.fm.spoilers = 0.0
 				p.sys.reverse = false
 				p.fm.flaps_deg = 0.0
-				var x2 := hl - 50.0
-				p.path = [Vector3(x2, 0, 0), Vector3(x2, 0, ap.taxi_offset), Vector3(700.0, 0, ap.taxi_offset), Vector3(600.0, 0, 300.0)]
+				p.path = [Vector3(exit_x, 0, 20.0), Vector3(exit_x, 0, ap.taxi_offset), Vector3(700.0, 0, ap.taxi_offset), Vector3(600.0, 0, 300.0)]
 			elif p.speed <= 12.5:
 				pass
 		"goaround":
@@ -287,8 +333,8 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 			p.heading = 0.0
 			p.wait += dt
 			var clear := not _player_on_runway(ap) and not _player_on_final(ap) and not _ai_landing_soon(ap)
-			if w.atc.state == ATC.S.TAKEOFF and w.fm.on_ground and w.origin.code == ap.code and not w.monitor.took_off:
-				clear = false   # the player has been cleared for takeoff
+			if (w.atc.state == ATC.S.TAKEOFF or w.atc.takeoff_pending) and w.fm.on_ground and w.origin.code == ap.code and not w.monitor.took_off:
+				clear = false   # the player is cleared, or waiting: the player goes first
 			if clear and p.wait > 8.0:
 				p.phase = "lineup"
 				p.path = [Vector3(p.along - hl + 25.0, 0, 20.0), Vector3(p.along - hl + 60.0, 0, 0.0)]

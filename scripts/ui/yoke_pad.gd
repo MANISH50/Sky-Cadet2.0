@@ -6,6 +6,7 @@ extends Control
 var value := Vector2.ZERO
 var invert_pitch := false
 var alarm := false          # set by the flight scene when the aircraft is out of control
+var ghost := Vector2.INF    # where to hold the stick to recover (-1..1), INF = none
 var sensitivity := 1.0
 var _touch := -1
 var _origin := Vector2.ZERO
@@ -17,7 +18,7 @@ func _init() -> void:
 
 
 func _process(_dt: float) -> void:
-	if alarm:
+	if alarm or ghost != Vector2.INF:
 		queue_redraw()
 
 
@@ -85,6 +86,13 @@ func _draw() -> void:
 	draw_string(font, c + Vector2(-r + 4, 24), "LEFT", HORIZONTAL_ALIGNMENT_LEFT, 60, 16, lc)
 	draw_string(font, c + Vector2(r - 60, 6), "TURN", HORIZONTAL_ALIGNMENT_RIGHT, 56, 16, lc)
 	draw_string(font, c + Vector2(r - 60, 24), "RIGHT", HORIZONTAL_ALIGNMENT_RIGHT, 56, 16, lc)
+	# Recovery target: "hold the stick here".
+	if ghost != Vector2.INF:
+		var gp := c + ghost * r
+		var pulse := 0.5 + 0.5 * sin(t * 6.0)
+		draw_arc(gp, 26.0, 0, TAU, 32, Color(0.3, 1.0, 0.45, 0.5 + 0.5 * pulse), 5.0)
+		draw_line(c, gp, Color(0.3, 1.0, 0.45, 0.45), 4.0)
+		draw_string(font, gp + Vector2(-50, -32), "HOLD HERE", HORIZONTAL_ALIGNMENT_CENTER, 100, 16, Color(0.4, 1.0, 0.5))
 	# Yoke-shaped knob.
 	var k := c + _knob * r
 	var col := Color(0.85, 0.85, 0.88) if _touch >= 0 else Color(0.65, 0.66, 0.7)

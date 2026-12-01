@@ -41,6 +41,15 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Easier guide and shorter start (v4.1)
+
+- **One action per step.** Every step now asks for one thing only, for example "Tap APU BLEED to turn it off", then "Now tap MASTER". When you do it, a green **✓ Done!** shows and the next step appears straight away.
+- **Read earlier steps again.** Tap **< BACK** in the guide box to see what you were told before. Tap **NOW >** to return; it also goes back by itself after 10 seconds.
+- **A timer on every wait.** The APU start, engine start, pushback, climbs and holding for traffic all show "Wait 0:12" with a bar.
+- **No guessing at the red lights.** If a plane is landing when you say "ready for departure", the tower says roughly how many seconds you will wait. It then clears you by itself as soon as the runway is free, and the red stop lights at your holding point turn off. Planes far out on approach go around so you go first, so the wait is never more than about a minute.
+- **A hand gesture on every step**, including recovery: if the plane banks, dives or climbs too steeply, the hand appears at once and a green "HOLD HERE" ring shows where to hold the stick.
+- **Shorter journey.** Faster APU start, engine start, pushback and taxi, so a beginner is in the air in about 3–4 minutes from a cold and dark cockpit.
+
 ## Clear view outside (v4)
 * **Haze only in the distance:** depth fog starts a few km away, so nearby ground is crisp.
 * **Surfaces you can tell apart:** darkest asphalt = runway (white markings, rubber marks),

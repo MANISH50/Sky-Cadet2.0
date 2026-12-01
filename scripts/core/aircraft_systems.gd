@@ -195,7 +195,7 @@ func _update_apu(dt: float) -> void:
 		apu_start = false
 		return
 	if apu_start or apu_n > 0.0:
-		apu_n = move_toward(apu_n, 100.0, 4.0 * dt)   # ~25 s start
+		apu_n = move_toward(apu_n, 100.0, 12.0 * dt)   # ~8 s start (time-compressed for play)
 	if apu_running:
 		apu_start = false
 
@@ -220,8 +220,8 @@ func _update_engine(i: int, dt: float, fm: FlightModel) -> void:
 				e.state = Eng.OFF
 				message.emit("ENG %d START ABORTED - NO BLEED AIR" % (i + 1), 1)
 				return
-			e.n2 = move_toward(e.n2, 26.0, 1.8 * dt)
-			e.n1 = move_toward(e.n1, 5.0, 0.6 * dt)
+			e.n2 = move_toward(e.n2, 26.0, 4.0 * dt)
+			e.n1 = move_toward(e.n1, 5.0, 1.2 * dt)
 			if e.fuel:
 				if e.n2 < 16.0:
 					e.hot_start = true
@@ -232,10 +232,10 @@ func _update_engine(i: int, dt: float, fm: FlightModel) -> void:
 			if not e.fuel:
 				e.state = Eng.OFF
 				return
-			e.n2 = move_toward(e.n2, 60.0, 2.6 * dt)
-			e.n1 = move_toward(e.n1, 20.0, 1.0 * dt)
+			e.n2 = move_toward(e.n2, 60.0, 6.0 * dt)
+			e.n1 = move_toward(e.n1, 20.0, 3.0 * dt)
 			var peak := 720.0 if e.hot_start else 590.0
-			e.egt = move_toward(e.egt, peak if e.n2 < 45.0 else 420.0, 45.0 * dt)
+			e.egt = move_toward(e.egt, peak if e.n2 < 45.0 else 420.0, 110.0 * dt)
 			if e.n2 >= 59.5 and e.n1 >= 19.5:
 				e.state = Eng.RUNNING
 				e.start = false

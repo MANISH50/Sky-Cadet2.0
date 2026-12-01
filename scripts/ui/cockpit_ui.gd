@@ -140,9 +140,9 @@ func setup(flight) -> void:
 	hand = HandHint.new()
 	hand.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(hand)
-	toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	toast_label.position = Vector2(0, 160)
-	toast_label.size = Vector2(1920, 50)
+	toast_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	toast_label.offset_top = 160
+	toast_label.offset_bottom = 210
 	root.add_child(toast_label)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -463,6 +463,19 @@ func _build_instructor() -> void:
 	instr_progress.add_theme_font_size_override("font_size", 20)
 	instr_progress.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
 	hb.add_child(instr_progress)
+	# Look back at earlier instructions.
+	hist_back = Button.new()
+	hist_back.text = "<  BACK"
+	hist_back.custom_minimum_size = Vector2(130, 48)
+	hist_back.tooltip_text = "Read the earlier instruction again"
+	hist_back.pressed.connect(func(): _browse(-1))
+	hb.add_child(hist_back)
+	hist_fwd = Button.new()
+	hist_fwd.text = "NOW  >"
+	hist_fwd.custom_minimum_size = Vector2(130, 48)
+	hist_fwd.pressed.connect(func(): _browse(1))
+	hist_fwd.visible = false
+	hb.add_child(hist_fwd)
 	instr_text = RichTextLabel.new()
 	instr_text.bbcode_enabled = true
 	instr_text.fit_content = true
@@ -472,6 +485,32 @@ func _build_instructor() -> void:
 	instr_text.custom_minimum_size = Vector2(760, 0)
 	instr_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(instr_text)
+	# Wait timer: countdown text + bar.
+	timer_box = HBoxContainer.new()
+	timer_box.add_theme_constant_override("separation", 12)
+	timer_box.visible = false
+	vb.add_child(timer_box)
+	timer_label = Label.new()
+	timer_label.add_theme_font_size_override("font_size", 26)
+	timer_label.add_theme_color_override("font_color", Color(0.55, 0.9, 1.0))
+	timer_label.custom_minimum_size = Vector2(230, 0)
+	timer_box.add_child(timer_label)
+	timer_bar = ProgressBar.new()
+	timer_bar.min_value = 0.0
+	timer_bar.max_value = 1.0
+	timer_bar.show_percentage = false
+	timer_bar.custom_minimum_size = Vector2(0, 26)
+	timer_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	timer_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.2, 0.7, 1.0)
+	fill.set_corner_radius_all(6)
+	var bgs := StyleBoxFlat.new()
+	bgs.bg_color = Color(0.15, 0.18, 0.22)
+	bgs.set_corner_radius_all(6)
+	timer_bar.add_theme_stylebox_override("fill", fill)
+	timer_bar.add_theme_stylebox_override("background", bgs)
+	timer_box.add_child(timer_bar)
 	instr_next = Button.new()
 	instr_next.text = "NEXT  >"
 	instr_next.custom_minimum_size = Vector2(220, 60)
@@ -502,7 +541,35 @@ func _build_instructor() -> void:
 	row.add_child(instr_next)
 
 
-func show_instruction(title: String, text: String, step_no: int, total: int, needs_next: bool, why := "", header := "FLIGHT INSTRUCTOR") -> void:
+func show_instruction(title: String, text: String, step_no: int, total: int, needs_next: bool, why := "", header := "FLIGHT INSTRUCTOR", urgent := false, hl := "") -> void:
+	# Remember what was said so the player can read it again with BACK.
+	var entry := {"title": title, "text": text, "step_no": step_no, "total": total, "needs_next": needs_next, "why": why, "header": header, "hl": hl}
+	if history.is_empty() or history[history.size() - 1].text != text:
+		history.append(entry)
+		if history.size() > 20:
+			history.pop_front()
+	_live_highlight = hl
+	if browse_index >= 0 and not urgent:
+		hist_back.disabled = browse_index <= 0
+		return   # keep showing the earlier step; the live one is waiting
+	browse_index = -1
+	_show_entry(entry, false)
+
+
+func _show_entry(entry: Dictionary, old: bool) -> void:
+	var title: String = entry.title
+	var text: String = entry.text
+	var step_no: int = entry.step_no
+	var total: int = entry.total
+	var needs_next: bool = entry.needs_next and not old
+	var why: String = entry.why
+	var header: String = entry.header
+	highlight.target_id = entry.hl
+	if old:
+		header = "EARLIER STEP  (%d of %d)" % [browse_index + 1, history.size()]
+		text = "[color=#a0a8b0]%s[/color]\n[color=#7dff9a]✓ already shown - tap NOW > to go back to the current step[/color]" % text
+	hist_back.disabled = (browse_index if old else history.size() - 1) <= 0
+	hist_fwd.visible = old
 	instructor.visible = true
 	instr_title.text = header + ("  ·  " + title if title != "" else "")
 	instr_progress.text = "%d / %d" % [step_no, total] if total > 1 else ""
@@ -525,6 +592,63 @@ func _refresh_instr_text() -> void:
 	instr_why.text = "HIDE" if _why_open else "WHY?"
 	instructor.reset_size()
 	call_deferred("_layout")
+
+
+var history: Array = []
+var browse_index := -1          # -1 = showing the live step
+var _browse_t := 0.0
+var _live_highlight := ""
+var hist_back: Button
+var hist_fwd: Button
+var timer_box: HBoxContainer
+var timer_label: Label
+var timer_bar: ProgressBar
+
+
+func _browse(dirn: int) -> void:
+	if history.is_empty():
+		return
+	if browse_index < 0:
+		if dirn > 0:
+			return
+		browse_index = history.size() - 1
+	browse_index += dirn
+	_browse_t = 0.0
+	if browse_index >= history.size() - 1 or browse_index < 0:
+		browse_index = -1
+		_show_entry(history[history.size() - 1], false)
+		return
+	_show_entry(history[browse_index], true)
+
+
+func set_live_highlight(id: String) -> void:
+	_live_highlight = id
+	if browse_index < 0:
+		highlight.target_id = id
+
+
+## Countdown for waits: seconds < 0 hides it.
+func set_timer(seconds: float, fraction: float) -> void:
+	if seconds < 0.0 or browse_index >= 0:
+		if timer_box.visible:
+			timer_box.visible = false
+			instructor.reset_size()
+			call_deferred("_layout")
+		return
+	var s := int(ceil(seconds))
+	timer_label.text = "Wait  %d:%02d" % [s / 60, s % 60] if s > 0 else "Almost done..."
+	timer_bar.value = clampf(fraction, 0.0, 1.0)
+	if not timer_box.visible:
+		timer_box.visible = true
+		instructor.reset_size()
+		call_deferred("_layout")
+
+
+## Green tick when a step is completed.
+func done_tick() -> void:
+	toast_label.add_theme_color_override("font_color", Color(0.4, 1.0, 0.5))
+	toast("✓  Done!")
+	_toast_t = 1.5
 
 
 func set_doit(on: bool) -> void:
@@ -1005,9 +1129,14 @@ func refresh(dt: float) -> void:
 			_refresh_atc()
 	if panel == "checklist" and Engine.get_process_frames() % 20 == 0:
 		_refresh_checklist()
+	if browse_index >= 0:
+		_browse_t += dt
+		if _browse_t > 10.0:
+			_browse(99)
 	_toast_t -= dt
+	if _toast_t <= 0.0:
+		toast_label.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
 	toast_label.visible = _toast_t > 0.0
-	toast_label.size.x = root.get_viewport_rect().size.x
 	(_btns["btn.rewind"] as TouchButton).disabled = not w.recorder.can_rewind()
 	_callout_t -= dt
 	callout_label.visible = _callout_t > 0.0

@@ -142,7 +142,9 @@
         "why": "The APU is spooling up - watch APU N on the engine display. Wait for APU AVAIL (about 25 seconds). Tip: use the sim-rate button to speed up time.",
         "gesture": {
           "type": "tap"
-        }
+        },
+        "eta": "w.eta_apu()",
+        "do": "simrate"
       },
       {
         "text": "Tap APU BLEED. It sends air to spin the big engines.",
@@ -179,7 +181,8 @@
         "text": "A tug is coming to push you back. When it is ready, tap PARK BRK to let it push.",
         "highlight": "pbrake",
         "cond": "w.pushback_state == 'pushing' or w.pushback_state == 'disconnect' or w.pushback_state == 'done'",
-        "why": "Airliners can't drive backwards on their own (reverse thrust at the gate would blow debris at the terminal), so a tug pushes them out. The brakes must be off or the tug would damage the nose gear."
+        "why": "Airliners can't drive backwards on their own (reverse thrust at the gate would blow debris at the terminal), so a tug pushes them out. The brakes must be off or the tug would damage the nose gear.",
+        "eta": "w.eta_push()"
       },
       {
         "text": "Now open the engine switches: tap PED.",
@@ -202,7 +205,8 @@
         "text": "Engine 2 is spinning up. Wait until N2 (right screen) shows 20.",
         "highlight": "ewd",
         "cond": "s.eng2_n2 >= 20",
-        "why": "Fuel needs enough airflow to burn cleanly. Too early and it burns too hot inside the engine - a 'hot start' that can damage the turbine."
+        "why": "Fuel needs enough airflow to burn cleanly. Too early and it burns too hot inside the engine - a 'hot start' that can damage the turbine.",
+        "eta": "w.eta_n2(1, 20.0)"
       },
       {
         "text": "Now give it fuel: tap ENG 2 FUEL.",
@@ -214,7 +218,8 @@
         "highlight": "ewd",
         "cond": "s.eng2_running",
         "say": "Light off.",
-        "why": "Light-off is the moment the fuel ignites. EGT jumps, then settles as the engine accelerates to idle on its own."
+        "why": "Light-off is the moment the fuel ignites. EGT jumps, then settles as the engine accelerates to idle on its own.",
+        "eta": "w.eta_running(1)"
       },
       {
         "text": "Now the left engine: tap ENG 1.",
@@ -224,7 +229,8 @@
       {
         "text": "Wait until N2 shows 20...",
         "highlight": "ewd",
-        "cond": "s.eng1_n2 >= 20"
+        "cond": "s.eng1_n2 >= 20",
+        "eta": "w.eta_n2(0, 20.0)"
       },
       {
         "text": "Give it fuel: tap ENG 1 FUEL.",
@@ -234,7 +240,8 @@
       {
         "text": "Engine 1 is starting. Wait a few seconds...",
         "highlight": "ewd",
-        "cond": "s.eng1_running"
+        "cond": "s.eng1_running",
+        "eta": "w.eta_running(0)"
       },
       {
         "text": "Both engines are running! Tap ENG MODE to switch it back.",
@@ -242,10 +249,15 @@
         "cond": "not s.eng_mode_start"
       },
       {
-        "text": "Switch off the helper engine: open OVHD, tap APU BLEED, then MASTER.",
+        "text": "The engines make their own air now. Open OVHD and tap APU BLEED to turn it OFF.",
+        "why": "Running engines now provide bleed air and electricity, so the APU is switched off to save fuel and reduce noise.",
         "highlight": "ovh.apu_bleed",
-        "cond": "not s.apu_bleed and not s.apu_master",
-        "why": "Running engines now provide bleed air and electricity, so the APU is switched off to save fuel and reduce noise."
+        "cond": "not s.apu_bleed"
+      },
+      {
+        "text": "Good. Now tap MASTER (APU) to turn the helper engine OFF.",
+        "highlight": "ovh.apu_master",
+        "cond": "not s.apu_master"
       },
       {
         "text": "Pushback done. Tap PARK BRK to hold the plane still.",
@@ -307,7 +319,7 @@
         "do": "taxi"
       },
       {
-        "text": "Follow the green arrows. To turn, drag STEER left or right. Keep the speed (GS) under 20 - hold BRAKES if faster.",
+        "text": "Follow the green arrows. To turn, drag STEER left or right. Keep the speed (GS) under 25 - hold BRAKES if faster.",
         "highlight": "rudder",
         "cond": "w.dist_hold_m < 250",
         "why": "Big aircraft turn wide: the main wheels are far behind you, so start turns a little later than you'd think and keep speed low.",
@@ -336,16 +348,26 @@
         "why": "The transponder makes you visible on radar and to other aircraft's collision-avoidance systems."
       },
       {
-        "text": "Tap AUTOBRAKE until it says MAX, then tap GND SPLR.",
+        "text": "Tap AUTOBRAKE until it says MAX.",
+        "why": "If you abort the takeoff, MAX autobrake stops the aircraft as hard as possible without you having to find the pedals.",
         "highlight": "ped.autobrake",
-        "cond": "s.autobrake == 3 and s.spoilers_armed",
-        "why": "If you abort the takeoff, MAX autobrake stops the aircraft as hard as possible without you having to find the pedals."
+        "cond": "s.autobrake == 3"
       },
       {
-        "text": "Open OVHD and tap STROBE and LAND to turn on the bright lights.",
+        "text": "Now tap GND SPLR to arm the spoilers.",
+        "highlight": "ped.spoilers",
+        "cond": "s.spoilers_armed"
+      },
+      {
+        "text": "Open OVHD and tap STROBE (bright flashing lights).",
+        "why": "Bright strobes make you visible to other aircraft on and near the runway.",
         "highlight": "ovh.strobe",
-        "cond": "s.strobe and s.landing_lights",
-        "why": "Bright strobes make you visible to other aircraft on and near the runway."
+        "cond": "s.strobe"
+      },
+      {
+        "text": "Now tap LAND to turn on the landing lights.",
+        "highlight": "ovh.landing",
+        "cond": "s.landing_lights"
       },
       {
         "text": "All set for takeoff. Great driving!",
@@ -367,16 +389,21 @@
         "do": "atc"
       },
       {
-        "text": "You may go! Tap PARK BRK, then drive onto the runway and turn to face along the white centre line.",
-        "highlight": "pbrake",
-        "cond": "w.lined_up and f.gs_kt < 20",
-        "min_time": 2,
+        "text": "You may go! Tap PARK BRK to release the brake.",
         "why": "Cleared for takeoff! Release the PARKING BRAKE, taxi onto runway 09 and line up on the white centre line, facing east (heading 090).",
+        "highlight": "pbrake",
+        "cond": "not s.parking_brake"
+      },
+      {
+        "text": "Drive onto the runway and turn to face along the white centre line.",
+        "highlight": "rudder",
+        "cond": "w.lined_up and f.gs_kt < 20",
         "gesture": {
           "type": "drag",
           "dir": "steer"
         },
-        "do": "lineup"
+        "do": "lineup",
+        "min_time": 2
       },
       {
         "text": "Remember: at {vr} knots (speed on the left) you will lift the nose. Tap NEXT.",
@@ -401,7 +428,8 @@
         "highlight": "rudder",
         "cond": "f.ias_kt > 100",
         "min_time": 0.5,
-        "say": "Thrust set."
+        "say": "Thrust set.",
+        "eta": "w.eta_speed(100)"
       },
       {
         "text": "100 knots. Keep going straight...",
@@ -409,7 +437,8 @@
         "cond": "f.ias_kt >= w.v1",
         "min_time": 0.3,
         "say": "One hundred knots.",
-        "why": "One hundred knots - checked. Approaching V1, hands stay on the thrust levers until V1."
+        "why": "One hundred knots - checked. Approaching V1, hands stay on the thrust levers until V1.",
+        "eta": "w.eta_speed(w.v1)"
       },
       {
         "text": "Get ready... at {vr} knots you will drag the stick DOWN.",
@@ -417,7 +446,8 @@
         "cond": "f.ias_kt >= w.vr",
         "min_time": 0.2,
         "say": "V one.",
-        "why": "After V1 there isn't enough runway left to stop. If something fails now, you continue the takeoff and deal with it in the air."
+        "why": "After V1 there isn't enough runway left to stop. If something fails now, you continue the takeoff and deal with it in the air.",
+        "eta": "w.eta_speed(w.vr)"
       },
       {
         "text": "NOW! Drag the stick DOWN slowly and hold it until the nose is up and you fly.",
@@ -441,11 +471,17 @@
         "do": "gear_up"
       },
       {
-        "text": "Keep climbing. Above 1200 feet, slide THRUST down to CL.",
-        "highlight": "throttle",
-        "cond": "f.agl_ft > 1200 and s.throttle < 0.86 and s.throttle > 0.78",
-        "say": "Gear up.",
+        "text": "Keep climbing. Wait until you are 1200 feet above the ground.",
         "why": "Reducing to climb thrust saves the engines and fuel once you are safely away from the ground.",
+        "highlight": "pfd",
+        "cond": "f.agl_ft > 1200",
+        "eta": "w.eta_agl(1200)",
+        "do": "fly"
+      },
+      {
+        "text": "Now slide THRUST down to CL (climb).",
+        "highlight": "throttle",
+        "cond": "s.throttle < 0.86 and s.throttle > 0.78",
         "gesture": {
           "type": "drag",
           "dir": "down",
@@ -454,10 +490,17 @@
         "do": "climb_thrust"
       },
       {
-        "text": "Lower the nose a little to speed up. Then drag FLAPS down one step (to 1).",
-        "highlight": "flaps",
-        "cond": "s.flaps_lever <= 1 and f.ias_kt > 150",
+        "text": "Lower the nose a little and let the speed build to 150 knots.",
         "why": "Flaps are retracted step by step as speed increases, keeping enough lift at every moment.",
+        "highlight": "pfd",
+        "cond": "f.ias_kt > 150",
+        "eta": "w.eta_speed(150)",
+        "do": "fly"
+      },
+      {
+        "text": "Now drag FLAPS down one step (to 1).",
+        "highlight": "flaps",
+        "cond": "s.flaps_lever <= 1",
         "gesture": {
           "type": "drag",
           "dir": "down",
@@ -481,7 +524,8 @@
         "highlight": "pfd",
         "cond": "f.alt_ft > 4500",
         "why": "Climb to 5000 ft and keep the speed around 220-250 knots. Watch the vertical-speed indicator.",
-        "do": "fly"
+        "do": "fly",
+        "eta": "w.eta_alt(4500)"
       },
       {
         "text": "Excellent takeoff!",
@@ -530,15 +574,21 @@
         "text": "Watch it climb to 8000 feet. (Tap SIM to go faster.)",
         "highlight": "pfd",
         "cond": "abs(f.alt_ft - 8000) < 150 and abs(f.vs_fpm) < 300",
-        "why": "Watch the aircraft climb and capture 8000 ft. Tip: increase the sim-rate to save time."
+        "why": "Watch the aircraft climb and capture 8000 ft. Tip: increase the sim-rate to save time.",
+        "eta": "w.eta_alt(8000)"
       },
       {
         "text": "Make it turn: set HDG to 120 with the + buttons.",
-        "highlight": "fcu.hdg",
-        "cond": "ap.hdg_sel == 120 and abs(f.heading_deg - 120) < 4",
-        "min_time": 2,
         "why": "Level at 8000 ft. Now set HEADING 120 - the autopilot will turn using a gentle 25-degree bank.",
+        "highlight": "fcu.hdg",
+        "cond": "ap.hdg_sel == 120",
         "do": "set_hdg:120"
+      },
+      {
+        "text": "Watch the plane turn to 120.",
+        "highlight": "nd",
+        "cond": "abs(f.heading_deg - 120) < 4",
+        "eta": "w.eta_heading(120)"
       },
       {
         "text": "The air is smooth. Open OVHD and tap SEAT BELTS to turn the sign off.",
@@ -561,7 +611,8 @@
           "type": "drag",
           "dir": "down"
         },
-        "do": "fly"
+        "do": "fly",
+        "eta": "30.0 - w.hold_time_peek(8000.0, 200.0)"
       },
       {
         "text": "Rock steady! You can fly and use the autopilot.",
@@ -582,21 +633,32 @@
         "why": "A briefing makes sure the crew agrees on the plan before the busy part of the flight."
       },
       {
-        "text": "Open OVHD and tap SEAT BELTS and LAND.",
+        "text": "Open OVHD and tap SEAT BELTS.",
         "highlight": "ovh.seatbelt",
-        "cond": "s.seatbelt_sign and s.landing_lights"
+        "cond": "s.seatbelt_sign"
       },
       {
-        "text": "Slow down: in FCU set SPD to 200. Then drag FLAPS up one step.",
-        "highlight": "flaps",
-        "cond": "s.flaps_lever >= 1 and ap.spd_sel <= 200",
+        "text": "Now tap LAND (landing lights).",
+        "highlight": "ovh.landing",
+        "cond": "s.landing_lights"
+      },
+      {
+        "text": "Slow down: in FCU tap -10 on SPD until it shows 200.",
         "why": "You slow down in steps, because every flap setting has a maximum speed.",
+        "highlight": "fcu.spd",
+        "cond": "ap.spd_sel <= 200",
+        "do": "set_spd:200"
+      },
+      {
+        "text": "Now drag FLAPS up one step (to 1).",
+        "highlight": "flaps",
+        "cond": "s.flaps_lever >= 1",
         "gesture": {
           "type": "drag",
           "dir": "up",
           "amount": 0.25
         },
-        "do": "flaps1_spd200"
+        "do": "flaps_next"
       },
       {
         "text": "Tap APPR (in FCU). The autopilot will find the runway.",
@@ -608,24 +670,32 @@
         "text": "Watch: the plane turns to line up with the runway.",
         "highlight": "pfd",
         "cond": "ap.loc_captured",
-        "why": "Watch the ND and PFD: the localizer diamond centres as the aircraft turns onto the extended centre line."
+        "why": "Watch the ND and PFD: the localizer diamond centres as the aircraft turns onto the extended centre line.",
+        "watch": true
       },
       {
-        "text": "Drag FLAPS up one more step (to 5) and set SPD to 180.",
+        "text": "Drag FLAPS up one more step (to 5).",
         "highlight": "flaps",
-        "cond": "s.flaps_lever >= 2 and ap.spd_sel <= 180",
+        "cond": "s.flaps_lever >= 2",
         "gesture": {
           "type": "drag",
           "dir": "up",
           "amount": 0.25
         },
-        "do": "flaps5_spd180"
+        "do": "flaps_next"
+      },
+      {
+        "text": "In FCU set SPD to 180.",
+        "highlight": "fcu.spd",
+        "cond": "ap.spd_sel <= 180",
+        "do": "set_spd:180"
       },
       {
         "text": "Wait... the plane starts going down toward the runway.",
         "highlight": "pfd",
         "cond": "ap.gs_captured",
-        "why": "Glideslope alive... wait for G/S capture - the aircraft starts its 3-degree descent."
+        "why": "Glideslope alive... wait for G/S capture - the aircraft starts its 3-degree descent.",
+        "watch": true
       },
       {
         "text": "Put the wheels down: tap GEAR.",
@@ -636,10 +706,10 @@
         "do": "gear_down"
       },
       {
-        "text": "Drag FLAPS all the way up to 30. Set SPD to {vapp}.",
-        "highlight": "flaps",
-        "cond": "s.flaps_lever == 4 and ap.spd_sel <= w.vapp + 2",
+        "text": "Drag FLAPS all the way up to 30.",
         "why": "FLAPS 15, then FLAPS 30 (full) once below 185 knots. Set SPEED to Vapp {vapp}.",
+        "highlight": "flaps",
+        "cond": "s.flaps_lever == 4",
         "gesture": {
           "type": "drag",
           "dir": "up",
@@ -648,15 +718,27 @@
         "do": "flaps_full_vapp"
       },
       {
-        "text": "Open PED: tap GND SPLR, then tap AUTOBRAKE until it says MED.",
+        "text": "In FCU set SPD to {vapp} (landing speed).",
+        "highlight": "fcu.spd",
+        "cond": "ap.spd_sel <= w.vapp + 2",
+        "do": "spd_vapp"
+      },
+      {
+        "text": "Open PED and tap GND SPLR.",
+        "why": "Spoilers 'dump' the wing's lift at touchdown so the weight is on the wheels and the brakes work.",
         "highlight": "ped.spoilers",
-        "cond": "s.spoilers_armed and s.autobrake == 2",
-        "why": "Spoilers 'dump' the wing's lift at touchdown so the weight is on the wheels and the brakes work."
+        "cond": "s.spoilers_armed"
+      },
+      {
+        "text": "Tap AUTOBRAKE until it says MED.",
+        "highlight": "ped.autobrake",
+        "cond": "s.autobrake == 2"
       },
       {
         "text": "All set. Just watch the plane fly down to 1000 feet.",
         "cond": "f.agl_ft < 1000",
-        "why": "An approach that isn't 'stable' by 1000 ft - right speed, on path, configured - must be abandoned with a go-around. That rule prevents many accidents."
+        "why": "An approach that isn't 'stable' by 1000 ft - right speed, on path, configured - must be abandoned with a go-around. That rule prevents many accidents.",
+        "eta": "w.eta_agl(1000)"
       },
       {
         "text": "Perfect approach! Next lesson: you land it yourself.",
@@ -685,14 +767,16 @@
           "type": "drag",
           "dir": "down"
         },
-        "do": "fly"
+        "do": "fly",
+        "eta": "w.eta_agl(500)"
       },
       {
         "text": "Almost there. Keep the plane on the white centre line.",
         "cond": "f.agl_ft < 100",
         "min_time": 0.3,
         "why": "Five hundred - stabilised. Continue. Look outside and keep on the centre line.",
-        "do": "fly"
+        "do": "fly",
+        "eta": "w.eta_agl(100)"
       },
       {
         "text": "Almost down! Slide THRUST to IDLE and drag the stick DOWN a little.",
@@ -715,10 +799,16 @@
         "do": "rev_on"
       },
       {
-        "text": "Below 70 knots, tap REV again to switch it off.",
-        "highlight": "rev",
-        "cond": "f.gs_kt < 70 and not s.reverse",
+        "text": "Slowing down... wait until the speed is below 70 knots.",
         "why": "Autobrake and reversers are slowing you down. At 70 knots bring reverse to idle and stow it (REV off).",
+        "highlight": "nd",
+        "cond": "f.gs_kt < 70",
+        "eta": "w.eta_speed(70)"
+      },
+      {
+        "text": "Now tap REV again to switch it off.",
+        "highlight": "rev",
+        "cond": "not s.reverse",
         "do": "rev_off"
       },
       {

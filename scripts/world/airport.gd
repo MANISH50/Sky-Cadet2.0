@@ -115,6 +115,20 @@ var _beacon: SpotLight3D
 var _beacon_mesh: MeshInstance3D
 
 
+var _stop_bars := {}
+
+
+## Red stop bar on (wait) or off with green lead-on lights (cleared onto the runway).
+func set_stop_bar(hold: String, on: bool) -> void:
+	if _stop_bars.has(hold):
+		_stop_bars[hold][0].visible = on
+		_stop_bars[hold][1].visible = not on
+
+
+func stop_bar_on(hold: String) -> bool:
+	return _stop_bars.has(hold) and _stop_bars[hold][0].visible
+
+
 func _process(dt: float) -> void:
 	if _bridge:
 		_bridge_ext = move_toward(_bridge_ext, _bridge_target, dt / 6.0)
@@ -481,11 +495,20 @@ func _build_lights() -> void:
 		x += 45.0
 	_multimesh(sphere, _mat(Color(0.2, 0.35, 1.0), true, energy), blue)
 	# Red stop bars at the holding points.
-	var stop := []
-	for cx in [x1, 0.0, x2]:
+	# One stop bar per holding point so it can switch off when you are cleared.
+	var stop_red := _mat(Color(1, 0.05, 0.05), true, energy * 1.3)
+	var lead_green := _mat(Color(0.1, 1.0, 0.3), true, energy * 1.3)
+	for d in [["A1", x1], ["A3", 0.0], ["A5", x2]]:
+		var stop := []
+		var lead := []
 		for k in range(-12, 13, 3):
-			stop.append(Transform3D(Basis(), Vector3(cx + k, 0.3, 66.0)))
-	_multimesh(sphere, _mat(Color(1, 0.05, 0.05), true, energy * 1.3), stop)
+			stop.append(Transform3D(Basis(), Vector3(float(d[1]) + k, 0.3, 66.0)))
+		for z in [58.0, 48.0, 38.0, 28.0]:
+			lead.append(Transform3D(Basis(), Vector3(float(d[1]) + (z - 58.0) * 0.6, 0.3, z)))
+		var bar := _multimesh(sphere, stop_red, stop)
+		var go := _multimesh(sphere, lead_green, lead)
+		go.visible = false
+		_stop_bars[d[0]] = [bar, go]
 
 
 func _build_buildings() -> void:

@@ -15,6 +15,7 @@ var squawk := "4521"
 var cruise_fl := 100
 var w   # the Flight scene (world context)
 var _cooldown := 0.0
+var takeoff_pending := false   # asked for takeoff while traffic used the runway
 var _warned := {}
 
 
@@ -89,17 +90,13 @@ func request() -> void:
 				_say(o.name + " Tower", "%s, report ready at holding point %s." % [callsign, o.hold_name])
 				return
 			_pilot("%s Tower, %s, ready for departure runway %s." % [o.name, callsign, o.runway_name])
+			if w.traffic:
+				w.traffic.player_ready(o.code)
 			if w.traffic and (w.traffic.runway_busy_for_departure(o.code) or w.traffic.runway_occupied(o.code)):
-				var nm: float = w.traffic.nearest_arrival_nm(o.code)
-				if nm < 50.0:
-					_say(o.name + " Tower", "%s, hold short runway %s, landing traffic on %d mile final. Call me again after it lands." % [callsign, o.runway_name, maxi(1, int(roundf(nm)))])
-					w.atc_hold_until = w.monitor.flight_time + clampf(nm * 30.0, 15.0, 90.0)
-				else:
-					_say(o.name + " Tower", "%s, hold short runway %s, traffic on the runway." % [callsign, o.runway_name])
-					w.atc_hold_until = w.monitor.flight_time + 20.0
+				takeoff_pending = true
+				_say(o.name + " Tower", "%s, hold short runway %s, one plane landing first. I will clear you in about %d seconds." % [callsign, o.runway_name, int(ceil(w.hold_eta))])
 				return
-			_say(o.name + " Tower", "%s, %s, runway %s, cleared for takeoff." % [callsign, _wind_text(), o.runway_name])
-			state = S.TAKEOFF
+			_clear_takeoff()
 		S.DEPARTURE:
 			_pilot("%s, request approach." % callsign)
 			_give_approach()
@@ -122,14 +119,28 @@ func _give_approach() -> void:
 	state = S.APPROACH
 
 
+func _clear_takeoff() -> void:
+	var o: Dictionary = w.origin
+	takeoff_pending = false
+	_say(o.name + " Tower", "%s, %s, runway %s, cleared for takeoff." % [callsign, _wind_text(), o.runway_name])
+	state = S.TAKEOFF
+	if w.origin_ap:
+		w.origin_ap.set_stop_bar(o.hold_name, false)
+
+
 func update(dt: float) -> void:
 	_cooldown -= dt
+	if takeoff_pending and state == S.TAXI and w.traffic and not (w.traffic.runway_busy_for_departure(w.origin.code) or w.traffic.runway_occupied(w.origin.code)):
+		_say(w.origin.name + " Tower", "%s, the landing plane is clear of the runway." % callsign)
+		_clear_takeoff()
 	var fm: FlightModel = w.fm
 	var o: Dictionary = w.origin
 	var d: Dictionary = w.dest
 	# ------------------------------------------------ automatic calls
 	match state:
 		S.TAKEOFF:
+			if not fm.on_ground and w.origin_ap and not w.origin_ap.stop_bar_on(o.hold_name):
+				w.origin_ap.set_stop_bar(o.hold_name, true)
 			if not fm.on_ground and fm.agl_ft > 1500.0:
 				_say(o.name + " Tower", "%s, contact Departure on 124.35. Good day." % callsign)
 				_pilot("124.35, %s, good day." % callsign)

@@ -66,7 +66,7 @@ func _path() -> Array:
 			start = r.position + Vector2(tr.get_center().x, tr.end.y - lv.value * tr.size.y)
 			dist = tr.size.y * clampf(float(gesture.get("amount", 0.45)), 0.12, 1.0)
 	elif target is YokePad:
-		dist = (target as YokePad)._radius() * 0.65
+		dist = (target as YokePad)._radius() * clampf(float(gesture.get("amount", 0.65)), 0.25, 0.95)
 	return [start, start + v * dist]
 
 

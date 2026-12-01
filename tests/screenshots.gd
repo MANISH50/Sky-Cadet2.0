@@ -24,6 +24,10 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v41":
+		await _v41_shots()
+		get_tree().quit()
+		return
 	if only == "v4":
 		await _view_shots()
 		get_tree().quit()
@@ -120,6 +124,54 @@ func _quiet(f) -> void:
 	f.lesson_next()
 	GameState.settings.coach = false
 	f.ui.hide_instruction()
+
+
+func _v41_shots() -> void:
+	# Waiting at the red lights with the countdown.
+	await _scenario("v41_hold_wait", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		f.lesson_next()
+		f._apply_start("runway_hold")
+		f.atc.set_state(ATC.S.TAXI)
+		var ap: Airport = f.world.airports["SKC"]
+		f.traffic._spawn_arrival(ap)
+		f.traffic.planes[0].along = -900.0
+		f.atc.request()
+		for i in 60 * 8:
+			f._sim_step(1.0 / 60.0)
+			if i % 6 == 0:
+				f._update_help(0.1)
+		f.traffic._update_labels()
+		f.camera.look_yaw = deg_to_rad(28.0), 0.3)
+	# Cleared: red lights off, green lead-on lights.
+	await _scenario("v41_cleared", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		f.lesson_next()
+		f._apply_start("runway_hold")
+		f.atc.set_state(ATC.S.TAXI)
+		f.atc.request()
+		for i in 30:
+			f._sim_step(1.0 / 60.0)
+			f._update_help(0.1)
+		f.camera.look_pitch = deg_to_rad(-14.0), 0.3)
+	# APU wait timer + BACK to read the earlier step.
+	await _scenario("v41_timer", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		f.lesson_next()
+		for k in [["battery"], ["nav_lights"], ["apu_master"]]:
+			f.sys.set(k[0], true)
+			for i in 25:
+				f._sim_step(1.0 / 60.0)
+				f._update_help(0.1)
+		f.sys.apu_start = true
+		for i in 70:
+			f._sim_step(1.0 / 60.0)
+			f._update_help(0.05), 0.2)
+	await _scenario("v41_back", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		f.lesson_next()
+		for k in ["battery", "nav_lights"]:
+			f.sys.set(k, true)
+			for i in 25:
+				f._sim_step(1.0 / 60.0)
+				f._update_help(0.1)
+		f.ui._browse(-1), 0.2)
 
 
 func _view_shots() -> void:
