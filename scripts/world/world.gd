@@ -21,6 +21,10 @@ var time_h := 10.0
 var visibility_m := 40000.0
 var _noise := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
+var _heights := PackedFloat32Array()
+var _nx := 0
+var _nz := 0
+var roads: Roads
 
 
 func _init() -> void:
@@ -53,7 +57,12 @@ func ground_height(x: float, z: float) -> float:
 		# Approach/departure corridor along the runway (east-west).
 		var corridor := (1.0 - smoothstep(1500.0, 4000.0, absf(dz))) * (1.0 - smoothstep(14000.0, 26000.0, absf(dx)))
 		flat = maxf(flat, corridor * 0.85)
-		h = lerpf(h, 0.0 if d < 4000.0 else minf(h, 20.0 + absf(dx) * 0.012), flat)
+		# Approach corridors are dry farmland (never sea or beach) so the ground below a
+		# landing aircraft is easy to read.
+		var target := 0.0 if d < 4000.0 else clampf(h, 4.0, 20.0 + absf(dx) * 0.012)
+		h = lerpf(h, target, flat)
+		if d >= 4000.0 and corridor > 0.3:
+			h = maxf(h, 3.0 * corridor)
 	return h
 
 
@@ -85,6 +94,9 @@ func build(p_time_h: float, p_visibility: float) -> void:
 		add_child(ap)
 		ap.build(night)
 		airports[code] = ap
+	roads = Roads.new()
+	add_child(roads)
+	roads.build(self, night)
 	_build_scenery(night)
 
 
@@ -117,13 +129,22 @@ func _build_environment(night: float) -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = lerpf(1.0, 0.25, night)
+	env.ambient_light_energy = lerpf(0.65, 0.25, night)
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = sky_mat.sky_horizon_color
-	env.fog_density = clampf(2.6 / maxf(visibility_m, 500.0), 0.00002, 0.004)
-	env.fog_sky_affect = 0.35 if visibility_m > 10000.0 else 0.9
-	env.fog_aerial_perspective = 0.6
+	# Depth fog: crisp near the aircraft, haze only in the distance.
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_density = 1.0
+	env.fog_depth_begin = clampf(visibility_m * 0.12, 150.0, 3500.0)
+	env.fog_depth_end = clampf(visibility_m * 1.6, 1500.0, 90000.0)
+	env.fog_depth_curve = 1.6
+	env.fog_sky_affect = 0.25 if visibility_m > 10000.0 else 0.9
+	env.fog_aerial_perspective = 0.3
+	env.tonemap_exposure = 1.0
+	env.adjustment_enabled = Quality.level() >= 1   # extra full-screen pass: skip on Low
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.12
 	env.glow_enabled = Quality.level() >= 1
 	env.glow_intensity = lerpf(0.3, 1.2, night)
 	we.environment = env
@@ -133,7 +154,7 @@ func _build_environment(night: float) -> void:
 	# Sun elevation follows the clock: highest at 13:00.
 	var elev := sin((time_h - 7.0) / 12.0 * PI) * 60.0
 	sun.rotation_degrees = Vector3(-maxf(elev, 3.0), 160.0 - (time_h - 12.0) * 12.0, 0)
-	sun.light_energy = clampf(elev / 25.0, 0.0, 1.2) if elev > 0.0 else 0.0
+	sun.light_energy = clampf(elev / 25.0, 0.0, 1.0) if elev > 0.0 else 0.0
 	sun.light_color = Color(1, 0.96, 0.9).lerp(Color(1.0, 0.6, 0.35), dusk)
 	sun.shadow_enabled = Quality.shadows()
 	sun.directional_shadow_max_distance = 400.0
@@ -146,10 +167,10 @@ func _build_environment(night: float) -> void:
 		add_child(moon)
 
 
-func _terrain_color(h: float, x: float, z: float) -> Color:
+func _terrain_color(h: float, x: float, z: float, coast := false) -> Color:
 	var v := _detail.get_noise_2d(x * 3.0, z * 3.0) * 0.06
-	if h < 2.0:
-		return Color(0.76, 0.7, 0.52)
+	if h < 2.0 and coast:
+		return Color(0.55, 0.5, 0.34)
 	if h < 220.0:
 		return Color(0.3 + v, 0.47 + v, 0.2)
 	if h < 600.0:
@@ -164,7 +185,9 @@ func _build_terrain() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var nx := int((MAX_X - MIN_X) / GRID)
 	var nz := int((MAX_Z - MIN_Z) / GRID)
-	var heights := PackedFloat32Array()
+	_nx = nx
+	_nz = nz
+	var heights := _heights
 	heights.resize((nx + 1) * (nz + 1))
 	for j in nz + 1:
 		for i in nx + 1:
@@ -180,18 +203,78 @@ func _build_terrain() -> void:
 			var p01 := Vector3(x0, heights[(j + 1) * (nx + 1) + i], z0 + GRID)
 			var p11 := Vector3(x0 + GRID, heights[(j + 1) * (nx + 1) + i + 1], z0 + GRID)
 			for p in [p00, p10, p11, p00, p11, p01]:
-				st.set_color(_terrain_color(p.y, p.x, p.z))
+				st.set_color(_terrain_color(p.y, p.x, p.z, _near_sea(p.x, p.z)))
 				st.add_vertex(p - Vector3(0, 0.35, 0))
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 1.0
-	mi.material_override = m
+	mi.material_override = ground_material(true, 0.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.name = "Terrain"
 	add_child(mi)
+
+
+## Beach only where the sea is within ~2 grid cells (flat airport land stays green).
+func _near_sea(x: float, z: float) -> bool:
+	var i := int(roundf((x - MIN_X) / GRID))
+	var j := int(roundf((z - MIN_Z) / GRID))
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var ii := clampi(i + di, 0, _nx)
+			var jj := clampi(j + dj, 0, _nz)
+			if _heights[jj * (_nx + 1) + ii] < -1.0:
+				return true
+	return false
+
+
+## Shared ground material: detailed shader on Medium/High, plain vertex colours on Low.
+func ground_material(fields: bool, stripes: float, tint := Color.WHITE, bias := -2.0) -> Material:
+	if Quality.level() == 0:
+		# Plain vertex colours (cheapest). Airport surfaces and roads carry a positive depth
+		# offset, so they still draw on top of this ground.
+		var lite := StandardMaterial3D.new()
+		lite.vertex_color_use_as_albedo = true
+		lite.albedo_color = tint
+		lite.roughness = 1.0
+		return lite
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/ground.gdshader")
+	var nt := NoiseTexture2D.new()
+	nt.width = 256
+	nt.height = 256
+	nt.seamless = true
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.03
+	fn.fractal_octaves = 3
+	nt.noise = fn
+	sm.set_shader_parameter("noise_tex", nt)
+	sm.set_shader_parameter("fields", 1.0 if fields and Quality.level() >= 1 else 0.0)
+	sm.set_shader_parameter("bias", bias)
+	sm.set_shader_parameter("stripes", stripes)
+	sm.set_shader_parameter("tint", tint)
+	return sm
+
+
+## Height of the rendered terrain mesh (same triangles), so roads and buildings sit on it.
+func mesh_height(x: float, z: float) -> float:
+	if _heights.is_empty():
+		return ground_height(x, z)
+	var fx := clampf((x - MIN_X) / GRID, 0.0, _nx - 0.001)
+	var fz := clampf((z - MIN_Z) / GRID, 0.0, _nz - 0.001)
+	var i := int(fx)
+	var j := int(fz)
+	var u := fx - i
+	var v := fz - j
+	var h00 := _heights[j * (_nx + 1) + i]
+	var h10 := _heights[j * (_nx + 1) + i + 1]
+	var h01 := _heights[(j + 1) * (_nx + 1) + i]
+	var h11 := _heights[(j + 1) * (_nx + 1) + i + 1]
+	var h: float
+	if u >= v:
+		h = h00 + u * (h10 - h00) + v * (h11 - h10)
+	else:
+		h = h00 + v * (h01 - h00) + u * (h11 - h01)
+	return h - 0.35
 
 
 func _build_sea() -> void:
@@ -200,11 +283,8 @@ func _build_sea() -> void:
 	pm.size = Vector2(400000, 400000)
 	mi.mesh = pm
 	if Quality.level() == 0:
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.08, 0.28, 0.45)
-		m.metallic = 0.3
-		m.roughness = 0.15
-		mi.material_override = m
+		# Low: cheap flat water with the same depth offset as the water shader.
+		mi.material_override = Airport.layer_mat(Color(0.08, 0.28, 0.45), -3.0)
 	else:
 		var sm := ShaderMaterial.new()
 		sm.shader = load("res://shaders/water.gdshader")
@@ -221,7 +301,7 @@ func _build_sea() -> void:
 			nt.noise = fn
 			sm.set_shader_parameter(k, nt)
 		mi.material_override = sm
-	mi.position = Vector3(45000, -1.5, 0)
+	mi.position = Vector3(45000, -2.5, 0)
 	mi.name = "Sea"
 	add_child(mi)
 
@@ -252,7 +332,7 @@ func _build_scenery(night: float) -> void:
 		if near_ap:
 			continue
 		var s := rng.randf_range(0.7, 1.6)
-		trees.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(x, h + 6.0 * s - 0.5, z)))
+		trees.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(x, mesh_height(x, z) + 6.0 * s - 0.2, z)))
 	var tm := StandardMaterial3D.new()
 	tm.albedo_color = Color(0.13, 0.3, 0.12)
 	_add_multimesh(tree_mesh, tm, trees)
@@ -260,30 +340,65 @@ func _build_scenery(night: float) -> void:
 	var bmesh := BoxMesh.new()
 	bmesh.size = Vector3(1, 1, 1)
 	var blocks := []
+	var roofs := []
+	var bcols := []
 	for code in AIRPORTS:
 		var o: Vector3 = AIRPORTS[code].origin
 		var center := o + Vector3(2500, 0, 5200)
-		for k in int(Quality.pick(200, 420, 700)):
+		for k in int(Quality.pick(220, 520, 850)):
 			var x := center.x + rng.randf_range(-2600, 2600)
 			var z := center.z + rng.randf_range(-1400, 1400)
-			var h := ground_height(x, z)
-			if h < 2.0:
+			# Keep the street grid free (buildings only inside the blocks).
+			if Roads.on_city_street(x - center.x, z - center.z, 30.0):
+				continue
+			var h := mesh_height(x, z)
+			if ground_height(x, z) < 2.0:
 				continue
 			var tall := rng.randf_range(8, 30) * (1.0 + 3.0 * exp(-pow(Vector2(x - center.x, z - center.z).length() / 900.0, 2)))
-			var wdt := rng.randf_range(18, 50)
-			blocks.append(Transform3D(Basis.from_scale(Vector3(wdt, tall, rng.randf_range(18, 50))), Vector3(x, h + tall / 2.0, z)))
+			var wdt := rng.randf_range(18, 45)
+			var dep := rng.randf_range(18, 45)
+			blocks.append(Transform3D(Basis.from_scale(Vector3(wdt, tall, dep)), Vector3(x, h + tall / 2.0, z)))
+			if Quality.level() >= 1:
+				roofs.append(Transform3D(Basis.from_scale(Vector3(wdt + 1.0, 1.2, dep + 1.0)), Vector3(x, h + tall + 0.6, z)))
+			bcols.append([Color(0.78, 0.76, 0.7), Color(0.85, 0.8, 0.68), Color(0.65, 0.68, 0.72), Color(0.8, 0.62, 0.52), Color(0.9, 0.9, 0.88)][rng.randi_range(0, 4)])
 	var bm := StandardMaterial3D.new()
-	bm.albedo_color = Color(0.72, 0.7, 0.66)
+	bm.vertex_color_use_as_albedo = true
+	if Quality.level() >= 1:
+		bm.albedo_texture = _window_texture()
+	bm.uv1_triplanar = Quality.level() >= 1
+	bm.uv1_world_triplanar = true
+	bm.uv1_scale = Vector3(0.12, 0.25, 0.12)
 	if night > 0.3:
 		bm.emission_enabled = true
 		bm.emission = Color(1.0, 0.8, 0.45)
 		bm.emission_energy_multiplier = 0.35 * night
-	_add_multimesh(bmesh, bm, blocks)
+		if Quality.level() >= 1:
+			bm.emission_texture = bm.albedo_texture
+	var mmi := _add_multimesh(bmesh, bm, blocks)
+	for i in bcols.size():
+		mmi.multimesh.set_instance_color(i, bcols[i])
+	if not roofs.is_empty():
+		var rm := StandardMaterial3D.new()
+		rm.albedo_color = Color(0.32, 0.32, 0.34)
+		_add_multimesh(bmesh, rm, roofs)
 
 
-func _add_multimesh(mesh: Mesh, mat: Material, transforms: Array) -> void:
+## Facade texture: rows of windows so buildings read as buildings.
+static func _window_texture() -> ImageTexture:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGB8)
+	img.fill(Color(1, 1, 1))
+	for y in 32:
+		for x in 32:
+			if (y % 8) >= 3 and (y % 8) <= 5 and (x % 8) >= 2 and (x % 8) <= 5:
+				img.set_pixel(x, y, Color(0.35, 0.42, 0.5))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+func _add_multimesh(mesh: Mesh, mat: Material, transforms: Array) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
 	mm.mesh = mesh
 	mm.instance_count = transforms.size()
 	for i in transforms.size():
@@ -293,3 +408,4 @@ func _add_multimesh(mesh: Mesh, mat: Material, transforms: Array) -> void:
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+	return mmi

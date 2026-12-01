@@ -8,6 +8,14 @@ uniform sampler2D normal_a : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D normal_b : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform float scale = 0.004;
 uniform float speed = 0.02;
+uniform float bias = -3.0;
+
+void vertex() {
+	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	float d = max(-v.z, 0.0);
+	v.xyz *= clamp(1.0 - bias * 6.0e-7 * d, 0.5, 1.5);
+	POSITION = PROJECTION_MATRIX * v;
+}
 
 void fragment() {
 	vec2 uv = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz * scale;

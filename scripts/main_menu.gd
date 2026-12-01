@@ -309,7 +309,7 @@ func show_settings() -> void:
 	_option_row("Assist level", GameState.ASSIST_NAMES, "assist", "Beginner: auto-rudder, stall and bank protection, flare cue, gentler scoring.  Pro: no aids, no guidance, stricter scoring, +25% XP.")
 	_delay_row()
 	_option_row("Graphics quality", GameState.QUALITY_NAMES, "quality", "Low for older phones (fewer clouds, trees and effects, no shadows). High adds shadows, MSAA and full effects.")
-	for opt in [["coach", "Coach: tell me every step (plain English)"], ["hand_hints", "Show me with a hand when I'm stuck"], ["flight_guidance", "Flight director & sky-path hoops"], ["haptics", "Vibration (touchdown, stall, warnings)"]]:
+	for opt in [["coach", "Coach: tell me every step (plain English)"], ["hand_hints", "Show me with a hand when I'm stuck"], ["traffic_labels", "Labels on other aircraft and vehicles"], ["flight_guidance", "Flight director & sky-path hoops"], ["haptics", "Vibration (touchdown, stall, warnings)"]]:
 		var cb2 := CheckButton.new()
 		cb2.text = opt[1]
 		cb2.button_pressed = GameState.settings.get(opt[0], true)

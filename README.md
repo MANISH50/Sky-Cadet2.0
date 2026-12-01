@@ -41,6 +41,27 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Clear view outside (v4)
+* **Haze only in the distance:** depth fog starts a few km away, so nearby ground is crisp.
+* **Surfaces you can tell apart:** darkest asphalt = runway (white markings, rubber marks),
+  lighter grey = taxiways (wide yellow centre line, double yellow edge lines, green centre-line
+  lights), pale concrete slabs = apron (stand numbers, red STOP bars), mowed-stripe grass.
+  Painted "A1 / A3 / A5" at the holding points, taxiway location/direction signs.
+* **Roads and cars:** a dual carriageway from the terminal to the city, terminal kerb road,
+  a car park full of cars, a perimeter road outside the airport fence, and a street grid in each
+  city. Roads use WHITE markings (taxiways use YELLOW). Cars, taxis and buses drive in their lanes;
+  headlights, tail-lights and street lights at night.
+* **Countryside:** farm fields with hedges and forest patches, so height and speed are easy to
+  judge; approach paths are always over land. City buildings have windows and roofs.
+* **Traffic you can recognise:** other airliners wear their own airline colours (Coastal,
+  Sunline, Northair, Islander, Blue Gull) with matching callsigns; apron vehicles are tugs,
+  catering trucks, baggage trains, fuel trucks, buses and a fire engine. Optional labels show
+  name, what they are doing and distance; other aircraft also appear as diamonds on the map.
+* Thinner, dark window frame in the cockpit.
+* Technical: flat ground layers use a distance-scaled depth offset (`shaders/layered.gdshader`)
+  so runway, markings and roads never flicker far away. On Low quality the countryside texture,
+  street lights, fence panels and roofs are skipped to stay fast.
+
 ## Coach - step-by-step help (v3)
 The game is hard for a first-timer, so a **Coach** now guides you in every mode (passenger
 flights, free flight, challenges; in lessons it adds safety warnings on top of the instructor):

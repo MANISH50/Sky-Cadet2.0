@@ -51,6 +51,7 @@ func _ready() -> void:
 	await test_coach_recovery()
 	await test_hand_hint()
 	await test_obedient_beginner()
+	await test_roads_and_traffic()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -775,6 +776,55 @@ func test_obedient_beginner() -> void:
 	print("    coach steps shown: ", ids.size(), "  penalties: ", f.monitor.penalties)
 	f.queue_free()
 	get_tree().paused = false
+	await get_tree().process_frame
+
+
+func test_roads_and_traffic() -> void:
+	print("roads, cars and traffic liveries")
+	var f = await _spawn({"mode": "free", "id": "free", "start": "gate_engines_running"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	var roads: Roads = f.world.roads
+	check(roads.roads.size() > 20, "road network built", "%d roads" % roads.roads.size())
+	# No road may touch the runway, taxiways, apron or the runway / approach-light corridor.
+	var bad := 0
+	for r in roads.roads:
+		var ap: Airport = f.world.airports[r.airport]
+		for p in r.pts:
+			var l: Vector3 = ap.to_local(p)
+			if ap.is_paved_local(l.x, l.z) or (absf(l.z) < 80.0 and absf(l.x) < 2500.0):
+				bad += 1
+	check(bad == 0, "roads stay clear of runway, taxiways, apron and approach corridor", "%d bad points" % bad)
+	# Cars drive along their roads for a minute and stay on the road surface.
+	for i in 3600:
+		roads.update(1.0 / 60.0, f.world.airports["SKC"].global_position, false)
+	var off := 0
+	var checked := 0
+	for i in roads.cars.size():
+		var r: Dictionary = roads.roads[roads.cars[i].road]
+		if r.airport != "SKC":
+			continue
+		checked += 1
+		var tf: Transform3D = roads.car_pose(roads.cars[i])
+		if not roads.on_road(tf.origin, 0.5):
+			off += 1
+	check(checked > 20 and off == 0, "cars stay on the roads after 60 s", "%d cars checked, %d off road" % [checked, off])
+	# Other airliners never wear the player's colours.
+	var ap: Airport = f.world.airports["SKC"]
+	f.traffic._spawn_arrival(ap)
+	f.traffic._spawn_departure(ap)
+	var own := 0
+	for tp in f.traffic.planes:
+		if tp.visual.livery.name == "SkyCadet" or not tp.callsign.begins_with(tp.visual.livery.name):
+			own += 1
+	check(own == 0, "AI aircraft have their own airline livery and matching callsign")
+	f.traffic._update_labels()
+	var shown := 0
+	for tp in f.traffic.planes:
+		if tp.label.visible and tp.label.text != "":
+			shown += 1
+	check(shown >= 1, "traffic labels show name and distance", str(f.traffic.planes[0].label.text).replace("\n", " / "))
+	f.queue_free()
 	await get_tree().process_frame
 
 

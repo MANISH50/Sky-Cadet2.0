@@ -127,7 +127,7 @@ func _ready() -> void:
 	dest = dest_ap.info()
 
 	fm = FlightModel.new()
-	fm.ground_height = func(x: float, z: float) -> float: return maxf(world.ground_height(x, z), -1.5)
+	fm.ground_height = func(x: float, z: float) -> float: return maxf(world.ground_height(x, z), -2.5)
 	fm.surface_type = func(x: float, z: float) -> String: return world.surface_type(x, z)
 	fm.payload_kg = passengers * PAX_MASS
 	fm.fuel_kg = fuel
@@ -375,6 +375,7 @@ func _physics_process(delta: float) -> void:
 		visual.set_fcu(ap, sys.battery)
 	camera.update_camera(delta)
 	effects.update(delta)
+	world.roads.update(delta, camera.global_position)
 	clouds.update(delta, camera)
 	sky_path.refresh(guidance_on, dest, fm.gear_height)
 	for code in world.airports:

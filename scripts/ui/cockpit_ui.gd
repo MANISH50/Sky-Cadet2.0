@@ -805,7 +805,7 @@ func _build_pause_menu() -> void:
 		b.custom_minimum_size = Vector2(0, 70)
 		b.pressed.connect(d[1])
 		vb.add_child(b)
-	for opt in [["coach", "Coach: tell me every step"], ["hand_hints", "Show me with a hand when I'm stuck"], ["voice", "Voice callouts & ATC speech"], ["invert_pitch", "Invert pitch (drag up = nose up)"], ["auto_trim", "Auto-trim assist"], ["show_guidance", "Taxi guidance chevrons"]]:
+	for opt in [["coach", "Coach: tell me every step"], ["hand_hints", "Show me with a hand when I'm stuck"], ["traffic_labels", "Traffic labels"], ["voice", "Voice callouts & ATC speech"], ["invert_pitch", "Invert pitch (drag up = nose up)"], ["auto_trim", "Auto-trim assist"], ["show_guidance", "Taxi guidance chevrons"]]:
 		var cb := CheckButton.new()
 		cb.text = opt[1]
 		cb.button_pressed = GameState.settings.get(opt[0], false)

@@ -7,17 +7,27 @@ var out_dir := "user://shots"
 
 func _ready() -> void:
 	GameState.persist = false
+	if OS.has_environment("QUALITY"):
+		GameState.settings.quality = int(OS.get_environment("QUALITY"))
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out_dir = args[0]
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	get_window().size = Vector2i(1920, 1080)
 	var only := OS.get_environment("SHOTS")
+	if only == "perf":
+		await _perf()
+		get_tree().quit()
+		return
 	if only == "" or only == "v1":
 		await _menu()
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v4":
+		await _view_shots()
+		get_tree().quit()
+		return
 	if only == "v3":
 		await _coach_shots()
 		get_tree().quit()
@@ -93,6 +103,95 @@ func _hand(f, id: String, t := 1.6) -> void:
 	f.ui.hand._t = t
 
 
+func _quiet(f) -> void:
+	if OS.has_environment("HIDE"):
+		for h in OS.get_environment("HIDE").split(","):
+			match h:
+				"roads": f.world.roads.visible = false
+				"fog": f.world.env.fog_enabled = false
+				"overlay": f.ui.overlay.visible = false
+				"adjust": f.world.env.adjustment_enabled = false
+				"clouds": f.clouds.visible = false
+				"terrain": f.world.get_node("Terrain").visible = false
+				"grass":
+					for c in f.world.airports["SKC"].get_children():
+						if c is MeshInstance3D and c.mesh is BoxMesh and (c.mesh as BoxMesh).size.z == 900.0:
+							c.visible = false
+	f.lesson_next()
+	GameState.settings.coach = false
+	f.ui.hide_instruction()
+
+
+func _view_shots() -> void:
+	GameState.settings.coach = false
+	# Cockpit view after pushback, looking at the taxiway.
+	if OS.has_environment("ONLY_FINAL"):
+		await _scenario("v4_final_dbg", {"mode": "free", "id": "free", "start": "final"}, "COCKPIT", func(f): _quiet(f), 1.0)
+		return
+	if OS.has_environment("ONLY_TOP"):
+		await _scenario("v4_top_q%s" % OS.get_environment("ONLY_TOP"), {"mode": "free", "id": "free", "start": "gate_engines_running"}, "TOP", func(f):
+			_quiet(f)
+			f.camera.top_height = float(OS.get_environment("TOPH")) if OS.has_environment("TOPH") else 2200.0, 1.0)
+		return
+	await _scenario("v4_gate", {"mode": "free", "id": "free", "start": "gate_engines_running"}, "COCKPIT", func(f): _quiet(f), 1.0)
+	# Taxiing along A, looking ahead and slightly right toward the runway.
+	await _scenario("v4_taxi", {"mode": "free", "id": "free", "start": "gate_engines_running"}, "COCKPIT", func(f):
+		_quiet(f)
+		f.atc.set_state(ATC.S.TAXI)
+		f.sys.parking_brake = false
+		f.coach_do("taxi")
+		for i in 60 * 45:
+			f._help["taxi"] = 1.0
+			f._sim_step(1.0 / 60.0)
+		f.camera.look_yaw = deg_to_rad(-25.0), 1.0)
+	# Holding point A1: signs, painted letters, stop bar.
+	await _scenario("v4_hold", {"mode": "free", "id": "free", "start": "runway_hold"}, "COCKPIT", func(f):
+		_quiet(f)
+		f.camera.look_pitch = deg_to_rad(-12.0), 1.0)
+	# Lined up on runway 09.
+	await _scenario("v4_runway", {"mode": "free", "id": "free", "start": "runway"}, "COCKPIT", func(f): _quiet(f), 1.0)
+	# Short final: runway vs taxiways vs apron vs roads from the air.
+	await _scenario("v4_final", {"mode": "free", "id": "free", "start": "final"}, "COCKPIT", func(f): _quiet(f), 1.0)
+	# Looking left out of the side window on final: roads, cars, city.
+	await _scenario("v4_side", {"mode": "free", "id": "free", "start": "final"}, "COCKPIT", func(f):
+		_quiet(f)
+		f.camera.look_yaw = deg_to_rad(-70.0)
+		f.camera.look_pitch = deg_to_rad(-20.0), 1.0)
+	# Overhead view of the airport, roads and city.
+	await _scenario("v4_top", {"mode": "free", "id": "free", "start": "gate_engines_running"}, "TOP", func(f):
+		_quiet(f)
+		f.camera.top_height = 2200.0, 1.0)
+	if OS.has_environment("ONLY_TOP"):
+		GameState.settings.quality = int(OS.get_environment("ONLY_TOP"))
+		await _scenario("v4_top_q%s" % OS.get_environment("ONLY_TOP"), {"mode": "free", "id": "free", "start": "gate_engines_running"}, "TOP", func(f):
+			_quiet(f)
+			f.camera.top_height = 2200.0, 1.0)
+		GameState.settings.quality = 1
+		return
+	# Ground level near the terminal: car park, kerb road, highway, vehicles with labels.
+	await _scenario("v4_landside", {"mode": "free", "id": "free", "start": "gate_engines_running"}, "ORBIT", func(f):
+		_quiet(f)
+		f.camera.orbit_yaw = deg_to_rad(20.0)
+		f.camera.orbit_pitch = deg_to_rad(25.0)
+		f.camera.orbit_dist = 260.0, 1.0)
+	# AI traffic with labels and its own livery.
+	await _scenario("v4_traffic", {"mode": "free", "id": "free", "start": "runway_hold"}, "COCKPIT", func(f):
+		_quiet(f)
+		var ap: Airport = f.world.airports["SKC"]
+		f.traffic._spawn_arrival(ap)
+		f.traffic.planes[0].along = -1600.0
+		for i in 60 * 20:
+			f._sim_step(1.0 / 60.0)
+		f.traffic._update_labels()
+		f.camera.look_yaw = deg_to_rad(40.0)
+		f.camera.look_pitch = deg_to_rad(-2.0), 0.3)
+	# Night taxi: car lights, street lights, taxiway lights.
+	await _scenario("v4_night", {"mode": "mission", "id": "M4_night"}, "WIDE", func(f):
+		_quiet(f)
+		f.camera.orbit_dist = 120.0, 1.5)
+	GameState.settings.coach = true
+
+
 func _coach_shots() -> void:
 	# 1. Cold & dark: the coach says "tap BAT"; the hand taps OVHD (BAT is inside).
 	await _scenario("coach_bat", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
@@ -159,7 +258,7 @@ func _menu2() -> void:
 
 
 func _perf() -> void:
-	for q in [0, 2]:
+	for q in ([0] if OS.has_environment("PHIDE") else [0, 2]):
 		GameState.settings.quality = q
 		GameState.session = {"mode": "mission", "id": "M6_checkride"}
 		var f: Node = load("res://scenes/flight.tscn").instantiate()
@@ -167,6 +266,13 @@ func _perf() -> void:
 		await _frames(5)
 		f.audio.enabled = false
 		f.camera.set_mode("WIDE")
+		if OS.has_environment("PHIDE"):
+			for h in OS.get_environment("PHIDE").split(","):
+				match h:
+					"roads": f.world.roads.visible = false; f.world.roads.cars.clear()
+					"terrain": f.world.get_node("Terrain").material_override = StandardMaterial3D.new()
+					"labels": GameState.settings.traffic_labels = false
+					"traffic": f.traffic.visible = false
 		await _frames(30)
 		var t0 := Time.get_ticks_usec()
 		await _frames(90)

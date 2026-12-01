@@ -34,6 +34,17 @@ var _fcu_label: Label3D   # scenery aircraft: everything on layer 1, no cockpit 
 
 var white := _mat(Color(0.95, 0.95, 0.97), 0.35)
 var blue := _mat(Color(0.05, 0.22, 0.55), 0.4)
+
+## Airline colour schemes. The player is always SkyCadet; other aircraft get the others.
+const LIVERIES := [
+	{"name": "SkyCadet", "code": "SC", "color": Color(0.05, 0.22, 0.55)},
+	{"name": "Coastal", "code": "CO", "color": Color(0.0, 0.55, 0.55)},
+	{"name": "Sunline", "code": "SL", "color": Color(0.95, 0.45, 0.05)},
+	{"name": "Northair", "code": "NA", "color": Color(0.75, 0.08, 0.1)},
+	{"name": "Islander", "code": "IS", "color": Color(0.15, 0.55, 0.2)},
+	{"name": "Blue Gull", "code": "BG", "color": Color(0.1, 0.1, 0.35)},
+]
+var livery: Dictionary = LIVERIES[0]
 var grey := _mat(Color(0.62, 0.64, 0.67), 0.5)
 var dark := _mat(Color(0.08, 0.08, 0.1), 0.6)
 var metal := _mat(Color(0.75, 0.76, 0.78), 0.3, 0.7)
@@ -48,6 +59,7 @@ static func _mat(c: Color, rough := 0.5, metallic := 0.0) -> StandardMaterial3D:
 
 
 func _ready() -> void:
+	blue.albedo_color = livery.color
 	_build_fuselage()
 	_build_wings()
 	_build_tail()
@@ -116,10 +128,10 @@ func _build_fuselage() -> void:
 	# Airline titles.
 	for side in [-1.0, 1.0]:
 		var l := Label3D.new()
-		l.text = "SkyCadet"
+		l.text = str(livery.name)
 		l.font_size = 160
 		l.pixel_size = 0.01
-		l.modulate = Color(0.05, 0.22, 0.55)
+		l.modulate = livery.color
 		l.position = Vector3(side * 2.0, 1.05, -6.0)
 		l.rotation_degrees = Vector3(0, side * 90.0, 0)
 		l.layers = 1 if parked else L
@@ -211,7 +223,7 @@ func _build_tail() -> void:
 	_box(Vector3(0.3, 5.6, 1.4), blue, Vector3(0, 0, 0.7), Vector3.ZERO, hinge, L)
 	_rudder = hinge
 	var logo := Label3D.new()
-	logo.text = "SC"
+	logo.text = str(livery.code)
 	logo.font_size = 300
 	logo.pixel_size = 0.01
 	logo.modulate = Color.WHITE
@@ -323,7 +335,7 @@ func _build_lights() -> void:
 func _build_cockpit_interior() -> void:
 	var L := LAYER_COCKPIT
 	var panel := _mat(Color(0.2, 0.22, 0.25), 0.8)
-	var frame := _mat(Color(0.55, 0.58, 0.62), 0.7)
+	var frame := _mat(Color(0.16, 0.17, 0.18), 1.0)
 	var e := EYE_POS
 	# Glareshield across the front, below the windscreen.
 	_box(Vector3(2.6, 0.12, 0.7), panel, e + Vector3(0.55, -0.42, -0.95), Vector3(-8, 0, 0), self, L)
@@ -331,10 +343,10 @@ func _build_cockpit_interior() -> void:
 	# Window frames (cockpit centre line is x = 0; the captain sits 0.55 m left of it):
 	# thin centre post, the two side posts and the overhead panel edge.
 	var cx := -e.x
-	_box(Vector3(0.05, 0.7, 0.05), frame, e + Vector3(cx, 0.02, -1.2), Vector3(-30, 0, 0), self, L)
+	_box(Vector3(0.035, 0.7, 0.035), frame, e + Vector3(cx, 0.02, -1.2), Vector3(-30, 0, 0), self, L)
 	for side in [-1.0, 1.0]:
 		var sx: float = cx + side * 1.32
-		_box(Vector3(0.06, 0.75, 0.06), frame, e + Vector3(sx, 0.02, -0.62), Vector3(-20, 0, side * -8.0), self, L)
+		_box(Vector3(0.04, 0.75, 0.04), frame, e + Vector3(sx, 0.02, -0.62), Vector3(-20, 0, side * -8.0), self, L)
 		_box(Vector3(0.08, 0.08, 1.4), frame, e + Vector3(sx + side * 0.1, -0.38, -0.1), Vector3.ZERO, self, L)
 	_box(Vector3(2.9, 0.12, 1.0), panel, e + Vector3(cx, 0.42, -0.55), Vector3(12, 0, 0), self, L)
 	# FCU strip on the glareshield with live amber readouts.

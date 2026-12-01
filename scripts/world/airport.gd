@@ -18,8 +18,9 @@ var _papi_mats: Array[StandardMaterial3D] = []
 var _lights_mats: Array[StandardMaterial3D] = []
 var _night := 0.0
 
-const ASPHALT := Color(0.16, 0.16, 0.17)
-const TAXI_ASPHALT := Color(0.22, 0.22, 0.23)
+const ASPHALT := Color(0.13, 0.13, 0.14)        # runway: darkest
+const TAXI_ASPHALT := Color(0.33, 0.33, 0.34)   # taxiways: clearly lighter grey
+const CONCRETE := Color(0.62, 0.61, 0.57)       # apron: pale concrete
 const WHITE := Color(0.95, 0.95, 0.95)
 const YELLOW := Color(0.95, 0.78, 0.1)
 
@@ -142,6 +143,7 @@ func build(night: float) -> void:
 	_build_buildings()
 	_build_papi()
 	_build_signs()
+	_build_detail_markings()
 
 
 func _mat(c: Color, emissive := false, energy := 2.0) -> StandardMaterial3D:
@@ -168,18 +170,184 @@ func _box(size: Vector3, pos: Vector3, mat: Material, parent: Node3D = self) -> 
 	return mi
 
 
+static var _layer_shader: Shader
+
+
+## Ground-layer material with a distance-scaled depth offset (see shaders/layered.gdshader).
+static func layer_mat(c: Color, bias: float, tex: Texture2D = null, tex_scale := 0.25, emission := 0.0) -> ShaderMaterial:
+	if _layer_shader == null:
+		_layer_shader = load("res://shaders/layered.gdshader")
+	var m := ShaderMaterial.new()
+	m.shader = _layer_shader
+	m.set_shader_parameter("albedo", c)
+	m.set_shader_parameter("bias", bias)
+	m.set_shader_parameter("emission_v", emission)
+	if tex:
+		m.set_shader_parameter("tex", tex)
+		m.set_shader_parameter("use_tex", 1.0)
+		m.set_shader_parameter("tex_scale", tex_scale)
+	return m
+
+
+func _surface_mat(c: Color, grain: float, joints: bool, bias := 1.0) -> Material:
+	var tex: Texture2D = _surface_texture(grain, joints) if Quality.level() >= 1 else null
+	return layer_mat(c, bias, tex, 1.0 / (7.5 if joints else 4.0))
+
+
+## Grain (asphalt) or concrete slabs with dark joints, tiling every 4 m / 7.5 m.
+static func _surface_texture(grain: float, joints: bool) -> ImageTexture:
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11 if joints else 7
+	for y in n:
+		for x in n:
+			var v := 1.0 + rng.randf_range(-grain, grain)
+			if joints and (x == 0 or y == 0):
+				v = 0.62
+			img.set_pixel(x, y, Color(v, v, v))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
 func _build_surfaces() -> void:
-	var asphalt := _mat(ASPHALT)
-	var taxi := _mat(TAXI_ASPHALT)
+	var asphalt := _surface_mat(ASPHALT, 0.18, false, 1.6)
+	var taxi := _surface_mat(TAXI_ASPHALT, 0.12, false, 1.3)
+	var apron := _surface_mat(CONCRETE, 0.06, true, 1.0)
 	var rects := paved_rects()
 	for i in rects.size():
 		var r: Array = rects[i]
 		var sz := Vector3(r[2] - r[0], 0.2, r[3] - r[1])
 		var c := Vector3((r[0] + r[2]) / 2.0, 0.0 + 0.01 * i, (r[1] + r[3]) / 2.0)
-		_box(sz, c, asphalt if i == 0 else taxi)
-	# Grass infield slightly lighter so the airport reads well from the air.
-	var grass := _mat(Color(0.32, 0.45, 0.22))
+		var m := taxi
+		if i == 0:
+			m = asphalt
+		elif i == rects.size() - 1:
+			m = apron
+		_box(sz, c, m)
+	# Mowed grass infield (light/dark stripes) so it never looks like pavement.
+	var grass: Material = get_parent().ground_material(false, 22.0, Color(0.34, 0.5, 0.22), -1.0) if get_parent() and get_parent().has_method("ground_material") else _mat(Color(0.32, 0.45, 0.22))
 	_box(Vector3(runway_length + 900.0, 0.1, 900.0), Vector3(0, -0.06, 150), grass)
+
+
+## Taxiway edge lines, wider centre lines, rubber marks, painted holding-point letters,
+## stand numbers and STOP boxes, taxiway signs and green centre-line lights.
+func _build_detail_markings() -> void:
+	var h := runway_length / 2.0
+	var x1 := -h + 50.0
+	var x2 := h - 50.0
+	var y := 0.15
+	var plane := BoxMesh.new()
+	plane.size = Vector3(1, 0.02, 1)
+	var t := []
+	# Taxiway A edges (double yellow) with gaps at the connectors and the apron.
+	var ax0 := x1 - 120.0
+	var ax1 := x2 + 15.0
+	for edge in [[taxi_offset - 13.6, [x1, 0.0, x2]], [taxi_offset + 13.6, []]]:
+		var z: float = edge[0]
+		var gaps: Array = []
+		for cx in edge[1]:
+			gaps.append([cx - 16.0, cx + 16.0])
+		if edge[1].is_empty():
+			gaps.append([apron_center.x - 262.0, apron_center.x + 262.0])
+		var a := ax0
+		for g in gaps + [[ax1, ax1]]:
+			var b: float = minf(g[0], ax1)
+			if b > a:
+				for dz in [-0.25, 0.25]:
+					t.append(Transform3D(Basis.from_scale(Vector3(b - a, 1, 0.18)), Vector3((a + b) / 2.0, y, z + dz)))
+			a = maxf(a, g[1])
+	# Connector edges.
+	for cx in [x1, 0.0, x2]:
+		for side in [-1.0, 1.0]:
+			for dx in [-0.25, 0.25]:
+				t.append(Transform3D(Basis.from_scale(Vector3(0.18, 1, taxi_offset - 16.0 - 31.0)), Vector3(cx + side * 13.6 + dx, y, (31.0 + taxi_offset - 16.0) / 2.0)))
+	# Wider centre lines on top of the existing thin ones.
+	t.append(Transform3D(Basis.from_scale(Vector3(ax1 - ax0, 1, 0.8)), Vector3((ax0 + ax1) / 2.0, y + 0.005, taxi_offset)))
+	for cx in [x1, 0.0, x2]:
+		t.append(Transform3D(Basis.from_scale(Vector3(0.8, 1, taxi_offset - 25.0)), Vector3(cx, y + 0.005, (taxi_offset + 25.0) / 2.0)))
+	t.append(Transform3D(Basis.from_scale(Vector3(0.8, 1, apron_center.z + 40.0 - taxi_offset)), Vector3(apron_center.x, y + 0.005, (apron_center.z + 40.0 + taxi_offset) / 2.0)))
+	_multimesh(plane, layer_mat(YELLOW, 2.4), t)
+	# Rubber marks in both touchdown zones.
+	var rub := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for side in [-1.0, 1.0]:
+		for k in Quality.pick(10, 30, 50):
+			var d := rng.randf_range(250.0, 750.0)
+			rub.append(Transform3D(Basis.from_scale(Vector3(rng.randf_range(15, 60), 1, rng.randf_range(0.6, 1.4))), Vector3(side * (h - d), 0.13, rng.randf_range(-7.0, 7.0))))
+	_multimesh(plane, layer_mat(Color(0.07, 0.07, 0.07), 2.0), rub)
+	# Red STOP boxes at the nose of each stand.
+	var stops := []
+	for sx in [-160.0, 0.0, 160.0]:
+		stops.append(Transform3D(Basis.from_scale(Vector3(6.0, 1, 1.2)), Vector3(apron_center.x + sx, y, apron_center.z + 61.0)))
+	_multimesh(plane, layer_mat(Color(0.85, 0.1, 0.08), 2.4), stops)
+	# Painted letters: holding points and stand numbers.
+	for d in [["A1", x1], ["A3", 0.0], ["A5", x2]]:
+		_paint(str(d[0]), Vector3(float(d[1]), y + 0.01, 95.0), 0.0, YELLOW, Color(0.05, 0.05, 0.05), 9.0)
+	for d in [["2", -160.0], ["3", 0.0], ["4", 160.0]]:
+		_paint(str(d[0]), Vector3(apron_center.x + float(d[1]), y + 0.01, apron_center.z - 20.0), PI, YELLOW, Color(0.05, 0.05, 0.05), 6.0)
+	# Taxiway signs: black location signs (yellow letter) and yellow direction signs (black text).
+	for cx in [x1, 0.0, x2]:
+		var hold := "A1" if cx == x1 else ("A3" if cx == 0.0 else "A5")
+		_sign(Vector3(cx + 24.0, 0, taxi_offset + 22.0), "A", Color(0.05, 0.05, 0.05), YELLOW, 3.0)
+		_sign(Vector3(cx + 33.0, 0, taxi_offset + 22.0), "^ %s  RWY 09-27" % hold, YELLOW, Color(0.05, 0.05, 0.05), 9.0)
+	_sign(Vector3(apron_center.x + 30.0, 0, taxi_offset + 22.0), "<- A1   A ->", YELLOW, Color(0.05, 0.05, 0.05), 8.0)
+	# Green taxiway centre-line lights (Medium / High).
+	if Quality.level() >= 1:
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.25
+		sphere.height = 0.3
+		sphere.radial_segments = 6
+		sphere.rings = 2
+		var g := []
+		var x := ax0
+		while x < ax1:
+			g.append(Transform3D(Basis(), Vector3(x, 0.2, taxi_offset)))
+			x += 30.0
+		for cx in [x1, 0.0, x2]:
+			var z := 30.0
+			while z < taxi_offset:
+				g.append(Transform3D(Basis(), Vector3(cx, 0.2, z)))
+				z += 15.0
+		_multimesh(sphere, _mat(Color(0.1, 1.0, 0.3), true, lerpf(0.8, 3.5, _night)), g)
+
+
+## Flat painted text on the ground with a contrasting background, readable when taxiing north.
+func _paint(text: String, pos: Vector3, yaw: float, fg: Color, bg: Color, size_m: float) -> void:
+	var back := BoxMesh.new()
+	back.size = Vector3(size_m * 0.65 * maxf(text.length(), 1), 0.02, size_m * 1.1)
+	var b := MeshInstance3D.new()
+	b.mesh = back
+	b.material_override = layer_mat(bg, 2.0)
+	b.position = pos
+	b.rotation.y = yaw
+	add_child(b)
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 256
+	l.pixel_size = size_m / 256.0
+	l.modulate = fg
+	l.outline_size = 0
+	l.shaded = true
+	l.double_sided = false
+	l.position = pos + Vector3(0, 0.08, 0)
+	l.rotation = Vector3(-PI / 2.0, yaw, 0)
+	add_child(l)
+
+
+func _sign(pos: Vector3, text: String, bg: Color, fg: Color, width: float) -> void:
+	var board := _box(Vector3(width, 1.4, 0.4), pos + Vector3(0, 1.0, 0), _mat(bg))
+	for side in [1.0, -1.0]:
+		var l := Label3D.new()
+		l.text = text
+		l.font_size = 64
+		l.pixel_size = 0.012
+		l.modulate = fg
+		l.outline_size = 0
+		l.position = Vector3(0, 0, 0.21 * side)
+		l.rotation.y = 0.0 if side > 0 else PI
+		board.add_child(l)
 
 
 func _multimesh(mesh: Mesh, mat: Material, transforms: Array) -> MultiMeshInstance3D:
@@ -198,7 +366,7 @@ func _multimesh(mesh: Mesh, mat: Material, transforms: Array) -> MultiMeshInstan
 
 
 func _build_runway_markings() -> void:
-	var white := _mat(WHITE)
+	var white := layer_mat(WHITE, 2.4)
 	var h := runway_length / 2.0
 	var y := 0.12
 	var plane := BoxMesh.new()
@@ -241,7 +409,7 @@ func _build_runway_markings() -> void:
 
 
 func _build_taxi_markings() -> void:
-	var yellow := _mat(YELLOW)
+	var yellow := layer_mat(YELLOW, 2.4)
 	var plane := BoxMesh.new()
 	plane.size = Vector3(1, 0.02, 1)
 	var t := []
@@ -396,6 +564,7 @@ func _build_buildings() -> void:
 	for s in [-160.0, 160.0]:
 		var other := AircraftVisual.new()
 		other.parked = true
+		other.livery = AircraftVisual.LIVERIES[(code.length() + int(s)) % AircraftVisual.LIVERIES.size()] if s < 0 else AircraftVisual.LIVERIES[(code.hash() & 3) + 1]
 		other.position = Vector3(apron_center.x + s, 3.3, apron_center.z + 25.0)
 		other.rotation.y = PI
 		add_child(other)

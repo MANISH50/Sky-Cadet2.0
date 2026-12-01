@@ -105,6 +105,17 @@ func _zoom(factor: float) -> void:
 func update_camera(dt: float) -> void:
 	if target == null:
 		return
+	# Near clip grows with distance in the outside views so far-away ground, water and
+	# markings don't flicker (depth precision); the cockpit keeps a tiny near plane.
+	match mode:
+		"COCKPIT":
+			near = 0.1
+		"TOP":
+			near = clampf(top_height * 0.02, 0.5, 60.0)
+		"ORBIT":
+			near = clampf(orbit_dist * 0.02, 0.3, 12.0)
+		_:
+			near = 0.5
 	_t += dt
 	var tf := target.global_transform
 	match mode:

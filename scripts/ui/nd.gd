@@ -97,6 +97,24 @@ func _draw() -> void:
 			if not fm.on_ground and r.has_point(p):
 				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -6 * s), p + Vector2(6 * s, 0), p + Vector2(0, 6 * s), p + Vector2(-6 * s, 0)]), WHITE if i == 0 else col)
 			prev = p
+	# Traffic (TCAS style): white diamond = other aircraft, amber = close; +/- hundreds of feet.
+	if w.traffic:
+		for tp in w.traffic.planes:
+			var sp: Vector2 = to_screen.call(tp.fm.pos)
+			if not r.grow(-6).has_point(sp):
+				continue
+			var d: float = tp.fm.pos.distance_to(fm.pos)
+			var dh: float = (tp.fm.pos.y - fm.pos.y) * FlightModel.M_TO_FT
+			var close := d < 5556.0 and absf(dh) < 1200.0
+			var tc := AMBER if close else WHITE
+			var q := 7.0 * s
+			var poly := PackedVector2Array([sp + Vector2(0, -q), sp + Vector2(q, 0), sp + Vector2(0, q), sp + Vector2(-q, 0)])
+			if close:
+				draw_colored_polygon(poly, tc)
+			else:
+				draw_polyline(poly + PackedVector2Array([poly[0]]), tc, 2.0)
+			var tag := ("%+03d" % int(roundf(dh / 100.0)))
+			_txt(sp + Vector2(-16 * s, -10 * s), tag, tc, int(12 * s))
 	# Selected heading bug.
 	if w.ap.ap_on:
 		var rel := wrapf(w.ap.hdg_sel - hdg, -180, 180)

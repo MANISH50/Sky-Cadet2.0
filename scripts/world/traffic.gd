@@ -30,6 +30,7 @@ class AIPlane:
 	var path: Array = []      # taxi points (airport-local)
 	var wait := 0.0
 	var callsign := ""
+	var label: Label3D
 
 
 func setup(flight) -> void:
@@ -101,20 +102,81 @@ func update(dt: float) -> void:
 		_step_plane(p, dt)
 	for v in vehicles:
 		_step_vehicle(v, dt)
+	_label_t -= dt
+	if _label_t <= 0.0:
+		_label_t = 0.4
+		_update_labels()
 
+
+var _label_t := 0.0
+
+
+## A tag that always faces the camera, keeps a readable size and shows through objects.
+func _make_label(col: Color) -> Label3D:
+	var l := Label3D.new()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.fixed_size = true
+	l.pixel_size = 0.0012
+	l.font_size = 30
+	l.outline_size = 10
+	l.outline_modulate = Color(0, 0, 0, 0.85)
+	l.modulate = col
+	l.no_depth_test = true
+	l.render_priority = 10
+	l.visible = false
+	return l
+
+
+var labels_on: bool:
+	get: return GameState.settings.get("traffic_labels", true)
+
+
+func _update_labels() -> void:
+	var cam_pos: Vector3 = w.camera.global_position if w.camera else w.fm.pos
+	var max_d: float = Quality.pick(2500.0, 12000.0, 18000.0)
+	for p in planes:
+		var d: float = p.fm.pos.distance_to(w.fm.pos)
+		p.label.visible = labels_on and d < max_d and not w.replay.playing
+		if p.label.visible:
+			var what: String = {"final": "landing", "flare": "landing", "rollout": "landed", "goaround": "going around",
+				"taxi": "taxiing", "holding": "waiting", "lineup": "lining up", "takeoff": "taking off"}.get(p.phase, "")
+			var dist := ("%.1f nm" % (d / 1852.0)) if d > 900.0 else ("%d m" % int(d))
+			p.label.text = "%s\n%s · %s" % [p.callsign, what, dist]
+			p.label.modulate.a = clampf(1.3 - d / max_d, 0.35, 1.0)
+	# Only the two nearest vehicles get a tag, so the view stays clean.
+	var show_vehicles: bool = labels_on and w.fm.on_ground
+	var near := []
+	for v in vehicles:
+		var node: Node3D = v.node
+		(v.label as Label3D).visible = false
+		var d := node.global_position.distance_to(w.fm.pos)
+		if show_vehicles and d < 350.0:
+			near.append([d, v])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	for k in mini(2, near.size()):
+		var v: Dictionary = near[k][1]
+		var l: Label3D = v.label
+		l.visible = true
+		l.text = "%s · %d m" % [v.name, int(near[k][0])]
 
 func _new_plane(ap: Airport, kind: String) -> AIPlane:
 	var p := AIPlane.new()
 	p.kind = kind
 	p.airport = ap
+	var li := _rng.randi_range(1, AircraftVisual.LIVERIES.size() - 1)
+	var lv: Dictionary = AircraftVisual.LIVERIES[li]
 	p.visual = AircraftVisual.new()
 	p.visual.parked = true
+	p.visual.livery = lv
 	add_child(p.visual)
+	p.label = _make_label(Color(1.0, 0.95, 0.6))
+	p.visual.add_child(p.label)
+	p.label.position = Vector3(0, 9.0, 0)
 	p.sys.set_engines_running()
 	p.sys.strobe = true
 	p.sys.landing_lights = true
 	_callsign_n += _rng.randi_range(7, 61)
-	p.callsign = "%s %d" % [AI_CALLSIGNS[_rng.randi_range(0, AI_CALLSIGNS.size() - 1)], _callsign_n % 900 + 100]
+	p.callsign = "%s %d" % [lv.name, _callsign_n % 900 + 100]
 	planes.append(p)
 	return p
 
@@ -286,30 +348,97 @@ func _follow_path(p: AIPlane, dt: float, speed: float) -> bool:
 
 # ================================================================== apron vehicles
 func _build_vehicles() -> void:
-	var n: int = Quality.pick(2, 4, 6)
+	var n: int = Quality.pick(3, 5, 7)
+	var kinds := ["Tug", "Catering truck", "Baggage train", "Fuel truck", "Bus", "Tug", "Baggage train"]
 	for code in w.world.airports:
 		var ap: Airport = w.world.airports[code]
 		for i in n:
-			var v := _vehicle_mesh(i % 3)
+			var kind: String = kinds[i]
+			var v := _vehicle_mesh(kind)
 			ap.add_child(v)
-			var cx: float = ap.apron_center.x + [-220.0, 120.0, -60.0, 230.0, -150.0, 60.0][i]
+			var cx: float = ap.apron_center.x + [-220.0, 120.0, -60.0, 230.0, -150.0, 60.0, -10.0][i]
 			var loop := [Vector3(cx, 0, ap.apron_center.z + 60), Vector3(cx + 70, 0, ap.apron_center.z + 60), Vector3(cx + 70, 0, ap.apron_center.z - 20), Vector3(cx, 0, ap.apron_center.z - 20)]
-			vehicles.append({"node": v, "loop": loop, "i": i % 4, "t": 0.0, "speed": 5.0 + i})
+			var label := _make_label(Color(1.0, 0.75, 0.3))
+			v.add_child(label)
+			label.position = Vector3(0, 5.5, 0)
+			vehicles.append({"node": v, "loop": loop, "i": i % 4, "t": 0.0, "speed": 4.0 + i * 0.8, "name": kind, "label": label})
 			v.position = loop[0]
+		# Fire engine parked by the tower.
+		var fire := _vehicle_mesh("Fire engine")
+		ap.add_child(fire)
+		fire.position = Vector3(ap.apron_center.x + 360.0, 0, ap.apron_center.z + 40.0)
 
 
-func _vehicle_mesh(kind: int) -> Node3D:
-	var root := Node3D.new()
-	var colors := [Color(0.95, 0.8, 0.1), Color(0.9, 0.9, 0.9), Color(0.2, 0.4, 0.8)]
-	var body := MeshInstance3D.new()
+func _part(root: Node3D, size: Vector3, pos: Vector3, col: Color, metal := 0.2) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = [Vector3(2.4, 2.6, 7.5), Vector3(1.8, 1.6, 3.0), Vector3(2.0, 2.2, 5.0)][kind]
-	body.mesh = bm
+	bm.size = size
+	mi.mesh = bm
 	var m := StandardMaterial3D.new()
-	m.albedo_color = colors[kind]
-	body.material_override = m
-	body.position.y = bm.size.y / 2.0 + 0.4
-	root.add_child(body)
+	m.albedo_color = col
+	m.metallic = metal
+	m.roughness = 0.5
+	mi.material_override = m
+	mi.position = pos
+	root.add_child(mi)
+	return mi
+
+
+## Recognisable apron vehicles built from boxes, each with a flashing orange beacon.
+func _vehicle_mesh(kind: String) -> Node3D:
+	var root := Node3D.new()
+	var dark := Color(0.1, 0.11, 0.12)
+	var glass := Color(0.15, 0.2, 0.28)
+	var top := 2.6
+	match kind:
+		"Tug":
+			_part(root, Vector3(2.6, 1.3, 5.5), Vector3(0, 1.05, 0), Color(0.95, 0.8, 0.1))
+			_part(root, Vector3(2.2, 1.0, 1.6), Vector3(0, 2.2, 1.4), glass)
+			top = 2.8
+		"Catering truck":
+			_part(root, Vector3(2.4, 1.8, 2.6), Vector3(0, 1.3, -3.0), Color(0.92, 0.92, 0.94))
+			_part(root, Vector3(2.0, 0.8, 1.2), Vector3(0, 2.4, -3.2), glass)
+			_part(root, Vector3(2.5, 2.8, 5.0), Vector3(0, 3.0, 1.0), Color(0.95, 0.95, 0.97))
+			_part(root, Vector3(2.4, 0.3, 5.0), Vector3(0, 1.4, 1.0), Color(0.6, 0.6, 0.62), 0.6)
+			top = 4.6
+		"Baggage train":
+			_part(root, Vector3(1.6, 1.2, 2.6), Vector3(0, 0.9, -4.5), Color(0.15, 0.35, 0.75))
+			for k in 3:
+				_part(root, Vector3(1.6, 1.3, 2.4), Vector3(0, 1.1, -1.4 + k * 2.9), Color(0.65, 0.66, 0.68), 0.5)
+				_part(root, Vector3(1.4, 0.9, 2.0), Vector3(0, 2.2, -1.4 + k * 2.9), [Color(0.6, 0.2, 0.15), Color(0.1, 0.3, 0.5), Color(0.2, 0.2, 0.2)][k])
+			top = 2.2
+		"Fuel truck":
+			_part(root, Vector3(2.5, 2.0, 2.5), Vector3(0, 1.4, -3.6), Color(0.92, 0.92, 0.92))
+			_part(root, Vector3(2.1, 0.8, 1.0), Vector3(0, 2.6, -3.9), glass)
+			var tank := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 1.25
+			cyl.bottom_radius = 1.25
+			cyl.height = 6.5
+			tank.mesh = cyl
+			var tm := StandardMaterial3D.new()
+			tm.albedo_color = Color(0.85, 0.85, 0.88)
+			tm.metallic = 0.7
+			tm.roughness = 0.25
+			tank.material_override = tm
+			tank.rotation_degrees = Vector3(90, 0, 0)
+			tank.position = Vector3(0, 2.1, 1.0)
+			root.add_child(tank)
+			top = 3.5
+		"Bus":
+			_part(root, Vector3(2.8, 3.0, 12.0), Vector3(0, 1.9, 0), Color(0.1, 0.45, 0.75))
+			_part(root, Vector3(2.85, 1.0, 11.0), Vector3(0, 2.3, 0), glass)
+			top = 3.5
+		"Fire engine":
+			_part(root, Vector3(2.8, 3.0, 9.5), Vector3(0, 2.0, 0), Color(0.85, 0.08, 0.06))
+			_part(root, Vector3(2.6, 0.9, 1.4), Vector3(0, 2.9, -4.2), glass)
+			_part(root, Vector3(0.4, 0.4, 5.0), Vector3(0, 3.8, 1.0), Color(0.8, 0.8, 0.82), 0.7)
+			top = 4.0
+	# Wheels.
+	var wheel := Color(0.05, 0.05, 0.05)
+	for z in ([-3.5, 3.0] if kind in ["Bus", "Fire engine", "Fuel truck", "Catering truck"] else [-1.8, 1.8]):
+		for x in [-1.25, 1.25]:
+			_part(root, Vector3(0.35, 0.9, 0.9), Vector3(x, 0.45, z), wheel)
 	var beacon := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.25
@@ -320,7 +449,7 @@ func _vehicle_mesh(kind: int) -> Node3D:
 	bmat.emission_enabled = true
 	bmat.emission = Color(1, 0.5, 0)
 	beacon.material_override = bmat
-	beacon.position.y = bm.size.y + 0.6
+	beacon.position.y = top + 0.3
 	beacon.name = "Beacon"
 	root.add_child(beacon)
 	return root

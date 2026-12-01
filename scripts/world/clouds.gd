@@ -15,7 +15,8 @@ var _mm: MultiMeshInstance3D
 var _rain: CPUParticles3D
 var _flash := 0.0
 var _next_flash := 8.0
-var _base_fog := 0.0
+var _base_fog := 0.0      # fog_depth_end outside clouds
+var _base_begin := 0.0
 var _base_ambient := 1.0
 var _rng := RandomNumberGenerator.new()
 static var _tex: ImageTexture
@@ -47,7 +48,8 @@ func setup(flight, cfg: Dictionary) -> void:
 	cover = clampf(float(cfg.get("cover", 0.0)), 0.0, 1.0)
 	rain = bool(cfg.get("rain", false))
 	storm = bool(cfg.get("storm", false))
-	_base_fog = w.world.env.fog_density
+	_base_fog = w.world.env.fog_depth_end
+	_base_begin = w.world.env.fog_depth_begin
 	_base_ambient = w.world.env.ambient_light_energy
 	if cover > 0.0:
 		_build_layer()
@@ -140,7 +142,8 @@ func update(dt: float, cam: Camera3D) -> void:
 				depth = maxf(depth, 1.0 - d / (c.r * 1.3))
 	in_cloud = lerpf(in_cloud, clampf(depth * 1.8, 0.0, 1.0), minf(1.0, dt * 2.0))
 	var env: Environment = w.world.env
-	env.fog_density = lerpf(_base_fog, 0.012, in_cloud)
+	env.fog_depth_end = lerpf(_base_fog, 250.0, in_cloud)
+	env.fog_depth_begin = lerpf(_base_begin, 0.0, in_cloud)
 	if in_cloud > 0.2 and fm.turbulence < 0.15:
 		fm.turbulence = 0.15
 	if _rain:
