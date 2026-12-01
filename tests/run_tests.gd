@@ -741,7 +741,7 @@ func test_hand_hint() -> void:
 	for i in 160:
 		f._update_help(0.1)
 		f.ui.hand._process(0.1)
-	check(f.ui.instr_doit.visible, "DO IT FOR ME offered after two demonstrations")
+	check(f.ui.instr_doit.visible, "DO IT FOR ME offered when still stuck after the demonstration")
 	f.coach_do_current()
 	check(f.sys.battery, "DO IT FOR ME turns the battery on")
 	GameState.settings.coach = false
@@ -1109,6 +1109,35 @@ func test_hand_fly_hints() -> void:
 		g._update_help(0.1)
 	check(str(g.coach.current.get("id", "")) == "h_turn", "coach shows the turn hint", str(g.coach.current.get("id", "")))
 	check(g.hand_gesture_for(g.coach.current).get("dir", "") == "right", "the hand drags the stick to the right")
+	# The hand shows the move once; the green ring stays on and points right.
+	var plays := 0
+	var was := false
+	for i in 200:
+		g._update_help(0.1)
+		g.ui.hand._process(0.1)
+		if g.ui.hand.playing and not was:
+			plays += 1
+		was = g.ui.hand.playing
+	check(plays == 1, "the hand shows a new move only once", "%d times" % plays)
+	check(g.ui.yoke.live and g.ui.yoke.ghost != Vector2.INF and g.ui.yoke.ghost.x > 0.05, "a live green ring shows where to hold the stick (right)", str(g.ui.yoke.ghost))
+	# Thrust step: green mark at the target position on the lever.
+	g._update_lever_targets({"highlight": "throttle", "target": 0.82})
+	check(is_equal_approx(g.ui.controls["throttle"].target, 0.82), "green mark on the THRUST lever at CL")
+	g._update_lever_targets({"highlight": "flaps"})
+	check(g.ui.controls["throttle"].target == -INF, "the mark goes away when the step is done")
+	# A pilot who only keeps the handle in the green ring turns onto the route and holds the height.
+	for i in 60 * 70:
+		g._sim_step(1.0 / 60.0)
+		if i % 6 == 0:
+			g._update_help(0.1)
+		var gh: Vector2 = g._stick_target()
+		if gh == Vector2.INF:
+			gh = Vector2.ZERO
+		_stick(g, YokePad._shape(gh.y), YokePad._shape(gh.x))
+	var herr := wrapf(g.guidance.target_hdg - g.fm.heading_deg, -180.0, 180.0)
+	check(absf(herr) < 6.0 and absf(g.fm.alt_ft - 8000.0) < 300.0 and absf(g.fm.roll_deg) < 8.0,
+		"following only the green ring: on the route, height held, wings level",
+		"hdg err %.0f, alt %.0f, bank %.0f" % [herr, g.fm.alt_ft, g.fm.roll_deg])
 	var tt: String = g.trip_text()
 	check("km to" in tt and "going down" in tt, "trip line shows distance and when to go down", tt)
 	g.queue_free()

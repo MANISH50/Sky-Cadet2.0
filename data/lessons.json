@@ -299,7 +299,8 @@
           "type": "drag",
           "dir": "up"
         },
-        "do": "flaps5"
+        "do": "flaps5",
+        "target": 0.5
       },
       {
         "text": "Release the brake: tap PARK BRK.",
@@ -316,7 +317,8 @@
           "dir": "up",
           "amount": 0.3
         },
-        "do": "taxi"
+        "do": "taxi",
+        "target": 0.25
       },
       {
         "text": "Follow the green arrows. To turn, drag STEER left or right. Keep the speed (GS) under 25 - hold BRAKES if faster.",
@@ -421,7 +423,8 @@
           "dir": "up",
           "amount": 1.0
         },
-        "do": "toga"
+        "do": "toga",
+        "target": 1.0
       },
       {
         "text": "Speeding up! Keep on the white line with small STEER moves.",
@@ -487,7 +490,8 @@
           "dir": "down",
           "amount": 0.18
         },
-        "do": "climb_thrust"
+        "do": "climb_thrust",
+        "target": 0.82
       },
       {
         "text": "Lower the nose a little and let the speed build to 150 knots.",
@@ -506,7 +510,8 @@
           "dir": "down",
           "amount": 0.25
         },
-        "do": "flaps_next_down"
+        "do": "flaps_next_down",
+        "target": 0.25
       },
       {
         "text": "Drag FLAPS down to 0.",
@@ -517,7 +522,8 @@
           "type": "drag",
           "dir": "down"
         },
-        "do": "flaps0"
+        "do": "flaps0",
+        "target": 0.0
       },
       {
         "text": "Keep climbing to 5000 feet (right side of the main screen).",
@@ -655,7 +661,8 @@
           "dir": "up",
           "amount": 0.25
         },
-        "do": "flaps_next"
+        "do": "flaps_next",
+        "target": 0.25
       },
       {
         "text": "Tap APPR (in FCU). The autopilot will find the runway.",
@@ -679,7 +686,8 @@
           "dir": "up",
           "amount": 0.25
         },
-        "do": "flaps_next"
+        "do": "flaps_next",
+        "target": 0.5
       },
       {
         "text": "In FCU set SPD to 180.",
@@ -712,7 +720,8 @@
           "dir": "up",
           "amount": 0.5
         },
-        "do": "flaps_full_vapp"
+        "do": "flaps_full_vapp",
+        "target": 1.0
       },
       {
         "text": "In FCU set SPD to {vapp} (landing speed).",
@@ -785,7 +794,8 @@
           "type": "drag",
           "dir": "down"
         },
-        "do": "flare"
+        "do": "flare",
+        "target": 0.0
       },
       {
         "text": "You landed! Tap REV to slow down.",

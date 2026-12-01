@@ -10,7 +10,8 @@
    "dir": "down"
   },
   "do": "slow_down",
-  "why": "On the ground, keep the speed under 25 knots (10 in turns). A jet keeps rolling even at idle thrust."
+  "why": "On the ground, keep the speed under 25 knots (10 in turns). A jet keeps rolling even at idle thrust.",
+  "target": 0.0
  },
  {
   "id": "r_taxi_brake",
@@ -106,7 +107,8 @@
    "type": "drag",
    "dir": "down"
   },
-  "do": "throttle_idle"
+  "do": "throttle_idle",
+  "target": 0.6
  },
  {
   "id": "r_gear_land",
@@ -327,7 +329,8 @@
    "dir": "up"
   },
   "do": "flaps5",
-  "why": "Flaps make the wing bigger so the plane can lift off at a lower speed."
+  "why": "Flaps make the wing bigger so the plane can lift off at a lower speed.",
+  "target": 0.5
  },
  {
   "id": "s_atc_taxi",
@@ -362,7 +365,8 @@
    "dir": "up",
    "amount": 0.3
   },
-  "do": "taxi"
+  "do": "taxi",
+  "target": 0.25
  },
  {
   "id": "s_taxi_idle",
@@ -374,7 +378,8 @@
    "type": "drag",
    "dir": "down"
   },
-  "do": "throttle_idle"
+  "do": "throttle_idle",
+  "target": 0.0
  },
  {
   "id": "s_taxi_steer",
@@ -511,7 +516,8 @@
    "dir": "up",
    "amount": 1.0
   },
-  "do": "toga"
+  "do": "toga",
+  "target": 1.0
  },
  {
   "id": "s_keep_straight",
@@ -565,7 +571,8 @@
    "dir": "down",
    "amount": 0.18
   },
-  "do": "climb_thrust"
+  "do": "climb_thrust",
+  "target": 0.82
  },
  {
   "id": "s_flaps_up",
@@ -577,13 +584,14 @@
    "type": "drag",
    "dir": "down"
   },
-  "do": "flaps0"
+  "do": "flaps0",
+  "target": 0.0
  },
  {
   "id": "h_low",
   "kind": "step",
   "when": "w.hand_flying and not w.landing_phase and w.height_hint == 1",
-  "text": "A bit too low - we want {target_alt} feet (white number, right side of the left screen). Drag the stick {nose_up} a tiny bit, then let go.",
+  "text": "A bit too low - we want {target_alt} feet. Move the handle into the green ring. When the ring goes back to the middle, let go.",
   "highlight": "yoke",
   "gesture": {
    "type": "drag",
@@ -606,7 +614,7 @@
   "id": "h_high",
   "kind": "step",
   "when": "w.hand_flying and not w.landing_phase and w.height_hint == -1",
-  "text": "A bit too high - we want {target_alt} feet. Drag the stick {nose_down} a tiny bit, then let go.",
+  "text": "A bit too high - we want {target_alt} feet. Move the handle into the green ring. When the ring goes back to the middle, let go.",
   "highlight": "yoke",
   "gesture": {
    "type": "drag",
@@ -629,7 +637,7 @@
   "id": "h_turn",
   "kind": "step",
   "when": "w.hand_flying and not w.landing_phase and abs(w.turn_hint) == 1",
-  "text": "Follow the pink line on the map (middle screen): turn {turn}. Drag the stick {turn} a little, then let go.",
+  "text": "Follow the pink line on the map: turn {turn}. Move the handle into the green ring; let go when the ring is back in the middle.",
   "highlight": "yoke",
   "gesture": {
    "type": "drag",
@@ -652,7 +660,7 @@
   "id": "h_level",
   "kind": "step",
   "when": "w.hand_flying and not w.landing_phase and w.turn_hint == 3",
-  "text": "Now you point the right way. Level the wings: drag the stick {level} a little, then let go.",
+  "text": "Now you point the right way. Level the wings: follow the green ring, then let go.",
   "highlight": "yoke",
   "gesture": {
    "type": "drag",
@@ -758,7 +766,8 @@
    "dir": "up",
    "amount": 0.25
   },
-  "do": "flaps_next"
+  "do": "flaps_next",
+  "target": 0.25
  },
  {
   "id": "s_flaps5_app",
@@ -771,7 +780,8 @@
    "dir": "up",
    "amount": 0.25
   },
-  "do": "flaps_next"
+  "do": "flaps_next",
+  "target": 0.5
  },
  {
   "id": "s_gear_dn",
@@ -792,7 +802,8 @@
    "dir": "up",
    "amount": 0.25
   },
-  "do": "flaps_next"
+  "do": "flaps_next",
+  "target": 0.75
  },
  {
   "id": "s_flaps30",
@@ -805,7 +816,8 @@
    "dir": "up",
    "amount": 0.25
   },
-  "do": "flaps_next"
+  "do": "flaps_next",
+  "target": 1.0
  },
  {
   "id": "s_vapp",
@@ -853,7 +865,7 @@
   "id": "a_low",
   "kind": "step",
   "when": "w.hand_flying and w.landing_phase and w.height_hint == 1",
-  "text": "Below the green rings. Drag the stick {nose_up} a tiny bit, then let go.",
+  "text": "Below the green rings in the sky. Move the handle into the green ring on the stick pad.",
   "highlight": "yoke",
   "gesture": {
    "type": "drag",
@@ -867,7 +879,7 @@
   "id": "a_high",
   "kind": "step",
   "when": "w.hand_flying and w.landing_phase and w.height_hint == -1",
-  "text": "Above the green rings. Drag the stick {nose_down} a tiny bit, then let go.",
+  "text": "Above the green rings in the sky. Move the handle into the green ring on the stick pad.",
   "highlight": "yoke",
   "gesture": {
    "type": "drag",
@@ -881,7 +893,7 @@
   "id": "a_turn",
   "kind": "step",
   "when": "w.hand_flying and w.landing_phase and abs(w.turn_hint) == 1",
-  "text": "The runway is to the {turn}. Drag the stick {turn} a little, then let go.",
+  "text": "The runway is to the {turn}. Move the handle into the green ring on the stick pad.",
   "highlight": "yoke",
   "gesture": {
    "type": "drag",
@@ -895,7 +907,7 @@
   "id": "a_level",
   "kind": "step",
   "when": "w.hand_flying and w.landing_phase and w.turn_hint == 3",
-  "text": "Pointing at the runway. Level the wings: drag the stick {level} a little.",
+  "text": "Pointing at the runway. Follow the green ring to level the wings.",
   "highlight": "yoke",
   "gesture": {
    "type": "drag",
@@ -909,7 +921,7 @@
   "id": "s_final",
   "kind": "hint",
   "when": "not f.on_ground and w.landing_phase and not ap.ap_on",
-  "text": "Fly through the green rings to the runway. Keep the green cross on the yellow plane in the left screen.",
+  "text": "Fly to the runway: keep the handle in the green ring on the stick pad. Ring in the middle = let go.",
   "highlight": "pfd",
   "do": "fly"
  },
@@ -986,7 +998,7 @@
   "id": "s_fly",
   "kind": "hint",
   "when": "not f.on_ground",
-  "text": "Fly through the green rings. Keep the green cross on the yellow plane in the left screen.",
+  "text": "Keep the handle in the green ring on the stick pad - it shows where to hold it. Ring in the middle = let go.",
   "highlight": "pfd",
   "do": "fly"
  }

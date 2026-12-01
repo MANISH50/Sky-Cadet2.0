@@ -41,6 +41,13 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Follow the green marks (v4.3)
+
+- **The hand shows each new move once**, then it stops. It comes back only for the next new move. If you are still stuck after a while, DO IT FOR ME appears.
+- **A live green ring on the stick pad** shows where to hold the handle right now to follow the path. Keep the handle in the ring: it says FOLLOW, GOOD! when you are in it, and LET GO when it is back in the middle.
+- **Green marks on the levers**: THRUST, FLAPS and STEER show a green box at the spot to slide to. It turns solid when the handle is there.
+- The hand now appears after 2 seconds by default. You can change this in Settings.
+
 ## Steady flying and a simple instructor after takeoff (v4.2)
 
 - **Steady stick** (Beginner and Normal; Pro flies the raw aircraft). Let go of the stick and the plane keeps flying the way it was going, like a modern fly-by-wire airliner. Level flight stays level, a gentle climb stays a gentle climb, and it levels off by itself at the height set on the FCU (ALT). Small wing tilts level out by themselves. The stick is also gentler at high speed. You can switch it off in Settings.

@@ -388,11 +388,11 @@ func _delay_row() -> void:
 	l.text = "Hand appears after"
 	l.custom_minimum_size = Vector2(300, 0)
 	hb.add_child(l)
-	for d in [5.0, 8.0, 12.0]:
+	for d in [2.0, 5.0, 8.0]:
 		var b := Button.new()
 		b.text = "%d sec" % int(d)
 		b.toggle_mode = true
-		b.button_pressed = is_equal_approx(float(GameState.settings.get("hint_delay", 8.0)), d)
+		b.button_pressed = is_equal_approx(float(GameState.settings.get("hint_delay", 2.0)), d)
 		b.custom_minimum_size = Vector2(170, 64)
 		var dd: float = d
 		b.pressed.connect(func():

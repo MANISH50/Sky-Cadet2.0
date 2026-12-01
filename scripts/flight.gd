@@ -62,6 +62,7 @@ var _help_key := ""          # id of the step currently on screen
 var _help_idle := 0.0
 var _help_since_demo := 99.0
 var _help_demos := 0
+var _demo_targets := {}       # controls the hand already demonstrated for the current step
 var _help_step := {}
 var _shown_recovery := false
 var _lineup_i := 0
@@ -815,29 +816,38 @@ func _update_help(delta: float) -> void:
 	_help_idle += delta
 	_help_since_demo += delta
 	_update_timer(step)
-	ui.yoke.ghost = _recovery_ghost(step)
+	var rg := _recovery_ghost(step)
+	ui.yoke.live = false
+	if step.get("kind", "") != "recover":
+		var st := _stick_target()
+		if st != Vector2.INF:
+			rg = st
+			ui.yoke.live = true
+	ui.yoke.ghost = rg
 	ui.yoke.steady = path_hold_active
+	_update_lever_targets(step)
 	if step.is_empty() or not GameState.settings.get("hand_hints", true) or ui.browse_index >= 0:
 		return
 	var gest := hand_gesture_for(step)
 	var urgent: bool = step.get("kind", "") == "recover"
 	# Out of control: show the fix straight away and keep showing it until recovered.
-	var delay: float = 0.0 if urgent else float(GameState.settings.get("hint_delay", 8.0))
-	var gap: float = HandHint.DURATION + 0.2 if urgent else 10.0
+	var delay: float = 0.0 if urgent else float(GameState.settings.get("hint_delay", 2.0))
 	if step.get("lesson", false):
-		# Hand-flying hints: show the small stick move quickly, then let the player try.
 		delay = 1.0
-		gap = 7.0
-	if not gest.is_empty() and _help_idle >= delay and _help_since_demo >= gap and not ui.hand.playing:
+	# The hand shows each new move ONCE (once per control: opening a panel, then the switch in it).
+	# After that the green marks stay on: the ring on the stick pad and the mark on the levers.
+	if not gest.is_empty() and _help_idle >= delay and not ui.hand.playing:
 		var tgt: Control = ui.highlight_target(str(step.get("highlight", "")))
-		if tgt:
+		if tgt and not _demo_targets.has(tgt.get_instance_id()):
 			# Inside a closed panel, first show the tap that opens it.
 			if tgt != ui.controls.get(str(step.get("highlight", ""))) and tgt is TouchButton:
 				gest = {"type": "tap"}
 			ui.hand.play(tgt, gest)
+			_demo_targets[tgt.get_instance_id()] = true
 			_help_since_demo = 0.0
 			_help_demos += 1
-	ui.set_doit(_help_demos >= 2 and can_do_step(step))
+	# Still stuck well after the demonstration: offer DO IT FOR ME.
+	ui.set_doit(_help_demos >= 1 and _help_since_demo > HandHint.DURATION + 6.0 and _help_idle > delay + 8.0 and can_do_step(step))
 
 
 var _eta_expr: Expression
@@ -901,6 +911,46 @@ func _recovery_ghost(step: Dictionary) -> Vector2:
 	return g
 
 
+## Live green ring on the stick pad: where to hold the handle right now to follow the green
+## path (flight director). In the middle = on the path, let go. INF = no ring.
+func _stick_target() -> Vector2:
+	if not guidance.valid or not guidance_on or ap.ap_on or not GameState.settings.get("coach", true):
+		return Vector2.INF
+	var rotating: bool = fm.on_ground and guidance.mode == "TAKEOFF" and fm.ias_kt >= vr - 3.0
+	if not (hand_flying or rotating or (not fm.on_ground and fm.agl_ft > 20.0 and not ap.ap_on and monitor.took_off)):
+		return Vector2.INF
+	var e := clampf((guidance.fd_pitch - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.04, -0.7, 0.7)
+	var a := clampf((guidance.fd_roll - fm.roll_deg) * 0.04 - rad_to_deg(fm.p) * 0.02, -0.7, 0.7)
+	if fm.on_ground:
+		a = 0.0
+	var py := -1.0 if GameState.settings.get("invert_pitch", false) else 1.0
+	return Vector2(_unshape(a), _unshape(e) * py)
+
+
+## Inverse of the stick pad's response curve (YokePad._shape): stick position for a wanted output.
+static func _unshape(v: float) -> float:
+	var x := absf(v)
+	if x < 0.05:
+		return 0.0
+	var a := (-0.45 + sqrt(0.2025 + 2.2 * x)) / 1.1
+	return signf(v) * clampf(0.04 + 0.96 * a, 0.0, 0.85)
+
+
+## Green "go here" mark on the THRUST / FLAPS / STEER levers for the current step.
+func _update_lever_targets(step: Dictionary) -> void:
+	var h := str(step.get("highlight", ""))
+	for k in ["throttle", "flaps", "rudder", "speedbrake"]:
+		var lv = ui.controls.get(k)
+		if lv is Lever:
+			var t := -INF
+			if k == h:
+				if step.has("target"):
+					t = float(step.target)
+				elif str(step.get("gesture", {}).get("dir", "")) == "steer":
+					t = 0.5 * steer_hint
+			(lv as Lever).target = t
+
+
 ## How far to drag for a recovery: more when further from level.
 func _recovery_amount(step: Dictionary) -> float:
 	var d: String = str(step.get("gesture", {}).get("dir", ""))
@@ -926,6 +976,7 @@ func _show_help_step(key: String, step: Dictionary) -> void:
 	_help_idle = 0.0
 	_help_since_demo = 99.0
 	_help_demos = 0
+	_demo_targets.clear()
 	ui.hand.stop()
 	ui.set_doit(false)
 	# Any coach step shown over a lesson step: put the lesson step back afterwards.

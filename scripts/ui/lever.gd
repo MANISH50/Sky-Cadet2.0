@@ -13,6 +13,8 @@ var horizontal := false
 var value := 0.0
 var handle_color := Color(0.85, 0.85, 0.88)
 var _touch := -1
+var target := -INF              # green "go here" mark from the coach (-INF = none)
+var _drawn_target := -INF
 
 
 func _init(p_title := "") -> void:
@@ -27,6 +29,30 @@ func set_value(v: float, emit := false) -> void:
 		queue_redraw()
 		if emit:
 			changed.emit(value)
+
+
+func _process(_dt: float) -> void:
+	if target != -INF or _drawn_target != -INF:
+		queue_redraw()
+
+
+## Green band at the coach's target position; turns solid when the handle is on it.
+func _draw_target(t: Rect2) -> void:
+	_drawn_target = target
+	if target == -INF:
+		return
+	var on := absf(value - target) < 0.04
+	var pulse := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 1000.0 * 6.0)
+	var col := Color(0.3, 1.0, 0.45, 1.0 if on else pulse)
+	var font := ThemeDB.fallback_font
+	if horizontal:
+		var x := t.position.x + (target + 1.0) * 0.5 * t.size.x
+		draw_rect(Rect2(x - 24, t.position.y - 20, 48, 52), col, false, 5.0)
+		draw_string(font, Vector2(x - 40, t.position.y - 26), "HERE", HORIZONTAL_ALIGNMENT_CENTER, 80, 16, col)
+	else:
+		var hw := minf(size.x * 0.4, 50.0)
+		var y := t.end.y - target * t.size.y
+		draw_rect(Rect2(t.get_center().x - hw / 2.0 - 6, y - 20, hw + 12, 40), col, false, 5.0)
 
 
 func _track() -> Rect2:
@@ -93,6 +119,7 @@ func _draw() -> void:
 		var x := t.position.x + (value + 1.0) * 0.5 * t.size.x
 		draw_line(Vector2(t.get_center().x, t.position.y - 8), Vector2(t.get_center().x, t.end.y + 8), Color(0.5, 0.5, 0.5), 2)
 		draw_rect(Rect2(x - 18, t.position.y - 14, 36, 40), handle_color)
+		_draw_target(t)
 		draw_string(font, Vector2(4, size.y - 8), "L", HORIZONTAL_ALIGNMENT_LEFT, 20, 18, Color(0.6, 0.6, 0.6))
 		draw_string(font, Vector2(size.x - 20, size.y - 8), "R", HORIZONTAL_ALIGNMENT_LEFT, 20, 18, Color(0.6, 0.6, 0.6))
 		return
@@ -106,3 +133,4 @@ func _draw() -> void:
 	var hy := t.end.y - value * t.size.y
 	draw_rect(Rect2(t.get_center().x - hw / 2.0, hy - 14, hw, 28), handle_color)
 	draw_rect(Rect2(t.get_center().x - hw / 2.0, hy - 14, hw, 28), Color(0.2, 0.2, 0.2), false, 2)
+	_draw_target(t)

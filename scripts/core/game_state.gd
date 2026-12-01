@@ -38,7 +38,7 @@ var settings := {
 	"haptics": true,
 	"coach": true,              # step-by-step help in every mode
 	"hand_hints": true,         # animated hand shows what to press
-	"hint_delay": 8.0,          # seconds of hesitation before the hand appears
+	"hint_delay": 2.0,          # seconds of hesitation before the hand appears
 	"traffic_labels": true,     # name + distance tags on other aircraft and vehicles
 }
 const ASSIST_NAMES := ["Beginner", "Normal", "Pro"]

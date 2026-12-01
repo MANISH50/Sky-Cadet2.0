@@ -24,6 +24,10 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v43":
+		await _v43_shots()
+		get_tree().quit()
+		return
 	if only == "v42":
 		await _v42_shots()
 		get_tree().quit()
@@ -227,6 +231,25 @@ func _v42_shots() -> void:
 			f._sim_step(1.0 / 60.0)
 			if i % 6 == 0:
 				f._update_help(0.1), 0.5)
+
+
+func _v43_shots() -> void:
+	# Live green ring: follow it with the handle.
+	await _scenario("v43_ring", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		_cruise(f, 7700.0, -40.0)
+		for i in 60 * 4:
+			f._sim_step(1.0 / 60.0)
+			if i % 6 == 0:
+				f._update_help(0.1), 4.5)
+	# Takeoff: green mark on the THRUST lever at TOGA.
+	await _scenario("v43_toga", {"mode": "free", "id": "free", "start": "runway"}, "COCKPIT", func(f):
+		f.lesson_next()
+		f.atc.set_state(ATC.S.TAKEOFF)
+		f.sys.parking_brake = false
+		for i in 60 * 2:
+			f._sim_step(1.0 / 60.0)
+			if i % 6 == 0:
+				f._update_help(0.1), 4.5)
 
 
 func _view_shots() -> void:

@@ -8,6 +8,8 @@ var invert_pitch := false
 var alarm := false          # set by the flight scene when the aircraft is out of control
 var ghost := Vector2.INF    # where to hold the stick to recover (-1..1), INF = none
 var sensitivity := 1.0
+var live := false           # ghost follows the green path: keep the handle in the ring
+var _ghost_drawn := Vector2.INF
 var steady := false         # steady stick active: letting go keeps the plane flying straight
 var _touch := -1
 var _drawn_steady := false
@@ -91,11 +93,21 @@ func _draw() -> void:
 	draw_string(font, c + Vector2(r - 60, 24), "RIGHT", HORIZONTAL_ALIGNMENT_RIGHT, 56, 16, lc)
 	# Recovery target: "hold the stick here".
 	if ghost != Vector2.INF:
-		var gp := c + ghost * r
+		# Smooth the ring so it glides instead of jumping.
+		_ghost_drawn = ghost if _ghost_drawn == Vector2.INF else _ghost_drawn.lerp(ghost, 0.15)
+		var gp := c + _ghost_drawn * r
+		var on := _knob.distance_to(_ghost_drawn) < 26.0 / r
 		var pulse := 0.5 + 0.5 * sin(t * 6.0)
-		draw_arc(gp, 26.0, 0, TAU, 32, Color(0.3, 1.0, 0.45, 0.5 + 0.5 * pulse), 5.0)
-		draw_line(c, gp, Color(0.3, 1.0, 0.45, 0.45), 4.0)
-		draw_string(font, gp + Vector2(-50, -32), "HOLD HERE", HORIZONTAL_ALIGNMENT_CENTER, 100, 16, Color(0.4, 1.0, 0.5))
+		var gc := Color(0.3, 1.0, 0.45, 1.0 if on else 0.5 + 0.5 * pulse)
+		draw_arc(gp, 26.0, 0, TAU, 32, gc, 7.0 if on else 5.0)
+		if _ghost_drawn.length() > 0.05:
+			draw_line(c, gp, Color(0.3, 1.0, 0.45, 0.45), 4.0)
+		var tag := "HOLD HERE"
+		if live:
+			tag = "LET GO" if _ghost_drawn.length() < 0.06 else ("GOOD!" if on and _touch >= 0 else "FOLLOW")
+		draw_string(font, gp + Vector2(-50, -32), tag, HORIZONTAL_ALIGNMENT_CENTER, 100, 16, Color(0.4, 1.0, 0.5))
+	else:
+		_ghost_drawn = Vector2.INF
 	# Yoke-shaped knob.
 	var k := c + _knob * r
 	var col := Color(0.85, 0.85, 0.88) if _touch >= 0 else Color(0.65, 0.66, 0.7)
@@ -114,6 +126,8 @@ func _draw() -> void:
 	elif value.x < -0.08:
 		parts.append("turning left")
 	var cap := "Let go = stick goes back to the middle" if parts.is_empty() and _touch >= 0 else " + ".join(parts).capitalize()
-	if _touch < 0 and parts.is_empty():
+	if live and ghost != Vector2.INF:
+		cap = "Keep the handle in the green ring"
+	elif _touch < 0 and parts.is_empty():
 		cap = "Let go = plane flies straight" if steady else "Drag the handle to fly"
 	draw_string(font, Vector2(0, size.y - 2), cap, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(1.0, 0.85, 0.35))
