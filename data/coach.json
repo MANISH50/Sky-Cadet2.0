@@ -580,10 +580,94 @@
   "do": "flaps0"
  },
  {
+  "id": "h_low",
+  "kind": "step",
+  "when": "w.hand_flying and not w.landing_phase and w.height_hint == 1",
+  "text": "A bit too low - we want {target_alt} feet (white number, right side of the left screen). Drag the stick {nose_up} a tiny bit, then let go.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "nose_up",
+   "amount": 0.3
+  },
+  "do": "fly",
+  "why": "Let go after a small drag: the plane keeps that gentle climb by itself and levels off at the target height.",
+  "lesson": true
+ },
+ {
+  "id": "h_low_ok",
+  "kind": "wait",
+  "when": "w.hand_flying and not w.landing_phase and w.height_hint == 2",
+  "text": "Good - climbing back to {target_alt} feet. Let go of the stick: the plane levels off by itself.",
+  "highlight": "pfd",
+  "lesson": true
+ },
+ {
+  "id": "h_high",
+  "kind": "step",
+  "when": "w.hand_flying and not w.landing_phase and w.height_hint == -1",
+  "text": "A bit too high - we want {target_alt} feet. Drag the stick {nose_down} a tiny bit, then let go.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "nose_down",
+   "amount": 0.3
+  },
+  "do": "fly",
+  "why": "Small moves only. Let go and watch: the plane keeps a gentle descent and levels off at the target height.",
+  "lesson": true
+ },
+ {
+  "id": "h_high_ok",
+  "kind": "wait",
+  "when": "w.hand_flying and not w.landing_phase and w.height_hint == -2",
+  "text": "Good - going down to {target_alt} feet. Let go of the stick: the plane levels off by itself.",
+  "highlight": "pfd",
+  "lesson": true
+ },
+ {
+  "id": "h_turn",
+  "kind": "step",
+  "when": "w.hand_flying and not w.landing_phase and abs(w.turn_hint) == 1",
+  "text": "Follow the pink line on the map (middle screen): turn {turn}. Drag the stick {turn} a little, then let go.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "turn",
+   "amount": 0.3
+  },
+  "do": "fly",
+  "why": "A small drag tilts the wings and the plane turns. Let go and the tilt stays, so it keeps turning gently.",
+  "lesson": true
+ },
+ {
+  "id": "h_turning",
+  "kind": "wait",
+  "when": "w.hand_flying and not w.landing_phase and abs(w.turn_hint) == 2",
+  "text": "Good - turning {turn} towards the pink line. Wait until the plane points along it.",
+  "highlight": "nd",
+  "lesson": true
+ },
+ {
+  "id": "h_level",
+  "kind": "step",
+  "when": "w.hand_flying and not w.landing_phase and w.turn_hint == 3",
+  "text": "Now you point the right way. Level the wings: drag the stick {level} a little, then let go.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "level",
+   "amount": 0.3
+  },
+  "do": "fly",
+  "why": "With the wings level the plane flies straight. Small tilts level out by themselves when you let go.",
+  "lesson": true
+ },
+ {
   "id": "s_ap_on",
   "kind": "step",
   "when": "not f.on_ground and not ap.ap_on and f.agl_ft > 2000 and not w.landing_phase",
-  "text": "Let the autopilot fly for you: tap FCU, then AP 1.",
+  "text": "You are flying well! To make it easy, let the autopilot follow the map for you: tap FCU, then AP 1.",
   "highlight": "fcu.ap",
   "do": "ap_on",
   "why": "Real pilots use the autopilot most of the flight. You can take over again any time by moving the stick."
@@ -611,6 +695,15 @@
   "text": "Time to go down: in FCU tap -1000 on ALT until it shows 3000.",
   "highlight": "fcu.alt",
   "do": "alt3000"
+ },
+ {
+  "id": "h_desc",
+  "kind": "step",
+  "when": "not f.on_ground and not ap.ap_on and w.landing_phase and ap.alt_sel > 3000 and w.guidance_on",
+  "text": "Time to go down to land. In FCU tap -1000 on ALT until it shows 3000 - that is your new target height.",
+  "highlight": "fcu.alt",
+  "do": "alt3000",
+  "why": "The coach then tells you how to go down gently, and the plane levels off at 3000 feet by itself."
  },
  {
   "id": "s_appr",
@@ -757,6 +850,62 @@
   "do": "flare"
  },
  {
+  "id": "a_low",
+  "kind": "step",
+  "when": "w.hand_flying and w.landing_phase and w.height_hint == 1",
+  "text": "Below the green rings. Drag the stick {nose_up} a tiny bit, then let go.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "nose_up",
+   "amount": 0.3
+  },
+  "do": "fly",
+  "lesson": true
+ },
+ {
+  "id": "a_high",
+  "kind": "step",
+  "when": "w.hand_flying and w.landing_phase and w.height_hint == -1",
+  "text": "Above the green rings. Drag the stick {nose_down} a tiny bit, then let go.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "nose_down",
+   "amount": 0.3
+  },
+  "do": "fly",
+  "lesson": true
+ },
+ {
+  "id": "a_turn",
+  "kind": "step",
+  "when": "w.hand_flying and w.landing_phase and abs(w.turn_hint) == 1",
+  "text": "The runway is to the {turn}. Drag the stick {turn} a little, then let go.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "turn",
+   "amount": 0.3
+  },
+  "do": "fly",
+  "lesson": true
+ },
+ {
+  "id": "a_level",
+  "kind": "step",
+  "when": "w.hand_flying and w.landing_phase and w.turn_hint == 3",
+  "text": "Pointing at the runway. Level the wings: drag the stick {level} a little.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "level",
+   "amount": 0.3
+  },
+  "do": "fly",
+  "lesson": true
+ },
+ {
   "id": "s_final",
   "kind": "hint",
   "when": "not f.on_ground and w.landing_phase and not ap.ap_on",
@@ -816,6 +965,14 @@
   "when": "w.landed and w.at_gate and f.gs_kt <= 0.5 and not s.parking_brake",
   "text": "Tap PARK BRK to park.",
   "highlight": "pbrake"
+ },
+ {
+  "id": "s_tod_soon",
+  "kind": "wait",
+  "when": "not f.on_ground and w.took_off and not w.landing_phase and w.tod_km > 0 and w.tod_km < 10 and w.atc_state == 'DEPARTURE'",
+  "text": "Soon we go down to land at {dest}. Get ready - the coach will tell you what to do.",
+  "highlight": "nd",
+  "eta": "w.eta_tod()"
  },
  {
   "id": "s_cruise_ap",

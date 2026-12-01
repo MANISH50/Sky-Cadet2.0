@@ -17,6 +17,14 @@ func check(cond: bool, name: String, detail := "") -> void:
 
 
 func _ready() -> void:
+	if OS.has_environment("ONLY_STEADY"):
+		GameState.persist = false
+		GameState.settings.assist = 1
+		await test_steady_stick()
+		await test_hand_fly_hints()
+		print("== %d passed, %d failed ==" % [passes, failures])
+		get_tree().quit()
+		return
 	if OS.has_environment("ONLY_OBEDIENT"):
 		GameState.persist = false
 		GameState.settings.assist = 1
@@ -61,6 +69,8 @@ func _ready() -> void:
 	test_single_action_steps()
 	await test_auto_takeoff_clearance()
 	await test_history_and_timer()
+	await test_steady_stick()
+	await test_hand_fly_hints()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -960,3 +970,146 @@ func _trainee_action(f, h: String, cond: String) -> void:
 		"ped.eng2_start": f.press_engine_start(1)
 		"ped.eng1_fuel": sys.engines[0].fuel = true
 		"ped.eng2_fuel": sys.engines[1].fuel = true
+
+
+## Spawns a cruise at 8000 ft / 250 kt with the autopilot off and the autothrust on.
+func _cruise_8000(assist: int):
+	GameState.settings.assist = assist
+	var f = await _spawn({"mode": "lesson", "id": "L5_cruise"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.ap.disengage()
+	f.ap.spd_sel = 250
+	f.ap.athr_on = true
+	f.fm.place_in_air(Vector3(f.fm.pos.x, 8000.0 / FlightModel.M_TO_FT, f.fm.pos.z), 90.0, 250.0, 0.0)
+	f.monitor.took_off = true
+	f.ap.alt_sel = 8000
+	f._hold_gamma = INF
+	f._hold_alt = INF
+	return f
+
+
+func _stick(f, e: float, a: float = 0.0) -> void:
+	f.ui.yoke.value = Vector2(a, e)
+	f.ui.elevator = e
+	f.ui.aileron = a
+
+
+func test_steady_stick() -> void:
+	print("steady stick: let go and the plane keeps flying straight")
+	for assist in [0, 1]:
+		var f = await _cruise_8000(assist)
+		_stick(f, 0.0)
+		var lo := 99999.0
+		var hi := -99999.0
+		for i in 60 * 60:
+			f._sim_step(1.0 / 60.0)
+			if OS.has_environment("SKY_DEBUG") and i % 120 == 0:
+				print("t=%d alt=%.0f vs=%.0f hold=%s e=%.2f ias=%.0f ap=%s holdalt=%s g=%s" % [i / 60, f.fm.alt_ft, f.fm.vs_fpm, f.path_hold_active, f.fm.elevator, f.fm.ias_kt, f.ap.ap_on, f._hold_alt, f._hold_gamma])
+			if i > 60 * 5:
+				lo = minf(lo, f.fm.alt_ft)
+				hi = maxf(hi, f.fm.alt_ft)
+		check(hi - 8000.0 < 100.0 and 8000.0 - lo < 100.0, "hands-off at 8000 ft holds the height (%s)" % GameState.ASSIST_NAMES[assist], "%.0f..%.0f ft" % [lo, hi])
+		check(absf(f.fm.roll_deg) < 3.0, "wings stay level hands-off", "%.1f deg" % f.fm.roll_deg)
+		# A short pull, then let go: the plane settles into a steady climb without bouncing.
+		f.ap.alt_sel = 12000
+		_stick(f, 0.5)
+		_sim(f, 2.0)
+		_stick(f, 0.0)
+		_sim(f, 3.0)
+		var flips := 0
+		var last := signf(f.fm.vs_fpm)
+		var vs0: float = f.fm.vs_fpm
+		for i in 60 * 20:
+			f._sim_step(1.0 / 60.0)
+			var sg := signf(f.fm.vs_fpm)
+			if sg != last and absf(f.fm.vs_fpm) > 50.0:
+				flips += 1
+				last = sg
+		check(flips <= 1 and f.fm.vs_fpm > 200.0, "after a short pull the climb stays steady", "vs %.0f -> %.0f, flips %d" % [vs0, f.fm.vs_fpm, flips])
+		f.queue_free()
+		await get_tree().process_frame
+	# Pro: raw aircraft, no steady stick.
+	var g = await _cruise_8000(2)
+	_stick(g, 0.0)
+	_sim(g, 2.0)
+	check(not g.path_hold_active, "Pro flies the raw aircraft (no steady stick)")
+	g.queue_free()
+	await get_tree().process_frame
+	GameState.settings.assist = 1
+
+
+## A pilot who only does what the hint says: a short small drag the right way, then lets go.
+func _follow_hint(f, t: float) -> void:
+	var id: String = str(f.coach.current.get("id", ""))
+	var inv: float = -1.0 if GameState.settings.get("invert_pitch", false) else 1.0
+	var e := 0.0
+	var a := 0.0
+	if fmod(t, 4.0) < 0.8:
+		if id.ends_with("_low"):
+			e = 0.4 * inv
+		elif id.ends_with("_high"):
+			e = -0.4 * inv
+		elif id.ends_with("_turn"):
+			a = 0.35 * signf(f.turn_hint)
+		elif id.ends_with("_level"):
+			a = -0.3 * signf(f.fm.roll_deg)
+	_stick(f, e, a)
+
+
+func test_hand_fly_hints() -> void:
+	print("simple hand-flying hints: height, direction, trip")
+	var f = await _cruise_8000(1)
+	var hold_i := -1
+	for i in f.lesson.steps.size():
+		if f.lesson.steps[i].get("coach_hints", false):
+			hold_i = i
+	f.lesson.jump_to(hold_i)
+	# Start 600 ft too low and pointing the wrong way.
+	f.fm.place_in_air(Vector3(f.fm.pos.x, 7400.0 / FlightModel.M_TO_FT, f.fm.pos.z), 90.0, 250.0, 0.0)
+	f._hold_gamma = INF
+	f._hold_alt = INF
+	var seen := {}
+	var passed_t := -1.0
+	for i in 60 * 120:
+		var t := i / 60.0
+		f._sim_step(1.0 / 60.0)
+		if i % 6 == 0:
+			f._update_help(0.1)
+			seen[str(f.coach.current.get("id", ""))] = true
+		_follow_hint(f, t)
+		if OS.has_environment("SKY_DEBUG") and i % 300 == 0:
+			print("t=%d alt=%.0f vs=%.0f id=%s hh=%d hold=%s ha=%s g=%s e=%.2f" % [t, f.fm.alt_ft, f.fm.vs_fpm, f.coach.current.get("id", ""), f.height_hint, f.path_hold_active, f._hold_alt, f._hold_gamma, f.ui.elevator])
+		if f.lesson.index > hold_i:
+			passed_t = t
+			break
+	check(seen.has("h_low"), "too low: the coach says drag the stick a tiny bit", str(seen.keys()))
+	check(passed_t > 0.0 and passed_t < 90.0, "following the hints holds 8000 ft for 15 s", "%.0f s, alt %.0f" % [passed_t, f.fm.alt_ft])
+	f.queue_free()
+	await get_tree().process_frame
+	# Career flight in cruise: the turn hint points to the next waypoint, the trip line shows progress.
+	var g = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	g.set_physics_process(false)
+	g.audio.enabled = false
+	g.monitor.took_off = true
+	g.sys.set_airborne(0, false)
+	g.sys.seatbelt_sign = true
+	g.ap.alt_sel = 8000
+	var wp: Vector3 = g.route[0].pos
+	var brg := fposmod(rad_to_deg(atan2(wp.x - g.fm.pos.x, -(wp.z - g.fm.pos.z))), 360.0)
+	g.fm.place_in_air(Vector3(g.fm.pos.x, 8000.0 / FlightModel.M_TO_FT, g.fm.pos.z), fposmod(brg - 60.0, 360.0), 250.0, 0.0)
+	g.atc.set_state(ATC.S.DEPARTURE)
+	g._hold_gamma = INF
+	g._brief_open = false
+	_stick(g, 0.0)
+	for i in 30:
+		g._sim_step(1.0 / 60.0)
+	check(g.turn_hint == 1, "pointing 60 degrees left of the route: turn hint says RIGHT", str(g.turn_hint))
+	for i in 10:
+		g._update_help(0.1)
+	check(str(g.coach.current.get("id", "")) == "h_turn", "coach shows the turn hint", str(g.coach.current.get("id", "")))
+	check(g.hand_gesture_for(g.coach.current).get("dir", "") == "right", "the hand drags the stick to the right")
+	var tt: String = g.trip_text()
+	check("km to" in tt and "going down" in tt, "trip line shows distance and when to go down", tt)
+	g.queue_free()
+	await get_tree().process_frame

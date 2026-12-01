@@ -41,6 +41,14 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Steady flying and a simple instructor after takeoff (v4.2)
+
+- **Steady stick** (Beginner and Normal; Pro flies the raw aircraft). Let go of the stick and the plane keeps flying the way it was going, like a modern fly-by-wire airliner. Level flight stays level, a gentle climb stays a gentle climb, and it levels off by itself at the height set on the FCU (ALT). Small wing tilts level out by themselves. The stick is also gentler at high speed. You can switch it off in Settings.
+- **Simple height and direction hints.** When you fly by hand, the coach says "A bit too low - we want 8000 feet. Drag the stick DOWN a tiny bit, then let go", or "Turn RIGHT to follow the pink line". The hand shows the small move and a green ring marks where to hold the stick. Once you are correcting, it tells you to let go.
+- **Where am I in the trip?** A line above the status bar shows "CRUISE · 82 km to Harbor Field · start going down in 36 km". The map shows the destination with a green arrow and "LAND HERE" on the runway.
+- **Clear landing start.** About 10 km before it is time to descend, the coach says "Soon we go down to land" with a timer. Then it tells you to set ALT to 3000 and how to go down gently, and the green rings lead to the runway.
+- Lesson 5's "keep the height" step is now 15 seconds, with the same live hints.
+
 ## Easier guide and shorter start (v4.1)
 
 - **One action per step.** Every step now asks for one thing only, for example "Tap APU BLEED to turn it off", then "Now tap MASTER". When you do it, a green **✓ Done!** shows and the next step appears straight away.

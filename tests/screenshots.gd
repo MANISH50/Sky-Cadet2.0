@@ -24,6 +24,10 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v42":
+		await _v42_shots()
+		get_tree().quit()
+		return
 	if only == "v41":
 		await _v41_shots()
 		get_tree().quit()
@@ -172,6 +176,57 @@ func _v41_shots() -> void:
 				f._sim_step(1.0 / 60.0)
 				f._update_help(0.1)
 		f.ui._browse(-1), 0.2)
+
+
+func _cruise(f, alt_ft: float, hdg_off: float) -> void:
+	f.lesson_next()
+	f.sys.set_airborne(0, false)
+	f.sys.seatbelt_sign = true
+	f.fm.gear_pos = 0.0
+	f.monitor.took_off = true
+	f.ap.alt_sel = 8000
+	f.ap.spd_sel = 250
+	f.ap.athr_on = true
+	f.atc.set_state(ATC.S.DEPARTURE)
+	var wp: Vector3 = f.route[0].pos
+	var p: Vector3 = f.origin.threshold + FlightModel.heading_vector(deg_to_rad(90.0)) * 9000.0
+	var brg := fposmod(rad_to_deg(atan2(wp.x - p.x, -(wp.z - p.z))), 360.0)
+	f.fm.place_in_air(Vector3(p.x, alt_ft / FlightModel.M_TO_FT, p.z), fposmod(brg + hdg_off, 360.0), 250.0, 0.0)
+	f._hold_gamma = INF
+
+
+func _v42_shots() -> void:
+	# Hand-flying in cruise, pointing away from the pink line: turn hint + trip line.
+	await _scenario("v42_turn", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		_cruise(f, 8000.0, -60.0)
+		for i in 60 * 3:
+			f._sim_step(1.0 / 60.0)
+			if i % 6 == 0:
+				f._update_help(0.1), 1.6)
+	# Too low: drag the stick a tiny bit (HOLD HERE ring on the stick pad).
+	await _scenario("v42_low", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		_cruise(f, 7400.0, 0.0)
+		for i in 60 * 3:
+			f._sim_step(1.0 / 60.0)
+			if i % 6 == 0:
+				f._update_help(0.1), 1.6)
+	# Close to the top of descent with the autopilot on: "Soon we go down to land".
+	await _scenario("v42_tod", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		_cruise(f, 8000.0, 0.0)
+		var thr: Vector3 = f.dest.threshold
+		var tod_m: float = ((8000.0 - 3000.0) / 1000.0 * 3.0 + 10.0) * 1852.0 + 6000.0
+		var dir: Vector3 = (f.origin.threshold - thr)
+		dir.y = 0.0
+		dir = dir.normalized()
+		var p: Vector3 = thr + dir * tod_m
+		f.fm.place_in_air(Vector3(p.x, 8000.0 / FlightModel.M_TO_FT, p.z), fposmod(rad_to_deg(atan2(-dir.x, dir.z)), 360.0), 250.0, 0.0)
+		f.route_index = f.route.size() - 1
+		f.ap.ap_on = true
+		f.ap.lateral_mode = "NAV"
+		for i in 60 * 3:
+			f._sim_step(1.0 / 60.0)
+			if i % 6 == 0:
+				f._update_help(0.1), 0.5)
 
 
 func _view_shots() -> void:

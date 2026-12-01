@@ -14,6 +14,7 @@ var on_path := true
 var flare_cue := false
 var lateral_error_m := 0.0
 var vertical_error_m := 0.0
+var target_hdg := -1.0     # where the plane should point now, degrees (-1 = none)
 
 const GS_TAN := 0.0524078   # tan(3 degrees)
 
@@ -22,6 +23,7 @@ func update() -> void:
 	var fm: FlightModel = w.fm
 	valid = false
 	flare_cue = false
+	target_hdg = -1.0
 	path.clear()
 	if fm.on_ground:
 		_takeoff(fm)
@@ -112,6 +114,7 @@ func _nav(fm: FlightModel) -> void:
 
 
 func _commands(fm: FlightModel, target_hdg: float, vs_t: float) -> void:
+	self.target_hdg = target_hdg
 	var hdg_err := wrapf(target_hdg - fm.heading_deg, -180.0, 180.0)
 	fd_roll = clampf(hdg_err * 1.6, -25.0, 25.0)
 	var v := maxf(fm.tas, 30.0)

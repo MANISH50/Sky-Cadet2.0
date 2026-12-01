@@ -410,7 +410,9 @@ func step(dt: float) -> void:
 func _air_rotation(dt: float, auth: float, stab: float, t0: float, t1: float) -> void:
 	if auto_trim and absf(elevator) > 0.04 and not stalled:
 		alpha_trim = lerpf(alpha_trim, clampf(alpha, deg_to_rad(-3.0), deg_to_rad(13.0)), dt * 0.6)
-	var q_target := elevator * deg_to_rad(4.5) * maxf(auth, 0.18)
+	# Softer stick at high speed: the same drag gives a similar climb rate at any speed.
+	var spd_scale := clampf(200.0 / maxf(ias * MS_TO_KT, 1.0), 0.75, 1.0)
+	var q_target := elevator * deg_to_rad(4.5) * maxf(auth, 0.18) * spd_scale
 	q_target += (alpha_trim - alpha) * 1.1 * stab
 	if stalled:
 		q_target -= deg_to_rad(2.5)   # nose drops in a stall

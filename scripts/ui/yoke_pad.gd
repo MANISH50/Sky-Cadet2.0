@@ -8,7 +8,9 @@ var invert_pitch := false
 var alarm := false          # set by the flight scene when the aircraft is out of control
 var ghost := Vector2.INF    # where to hold the stick to recover (-1..1), INF = none
 var sensitivity := 1.0
+var steady := false         # steady stick active: letting go keeps the plane flying straight
 var _touch := -1
+var _drawn_steady := false
 var _origin := Vector2.ZERO
 var _knob := Vector2.ZERO
 
@@ -18,7 +20,7 @@ func _init() -> void:
 
 
 func _process(_dt: float) -> void:
-	if alarm or ghost != Vector2.INF:
+	if alarm or ghost != Vector2.INF or steady != _drawn_steady:
 		queue_redraw()
 
 
@@ -69,6 +71,7 @@ func _draw() -> void:
 	var c := size / 2.0
 	var r := _radius()
 	var t := Time.get_ticks_msec() / 1000.0
+	_drawn_steady = steady
 	draw_circle(c, r + 8.0, Color(0.08, 0.09, 0.1, 0.85))
 	if alarm:
 		# Out of control: the stick pad glows red so the eye goes straight to it.
@@ -112,5 +115,5 @@ func _draw() -> void:
 		parts.append("turning left")
 	var cap := "Let go = stick goes back to the middle" if parts.is_empty() and _touch >= 0 else " + ".join(parts).capitalize()
 	if _touch < 0 and parts.is_empty():
-		cap = "Drag the handle to fly"
+		cap = "Let go = plane flies straight" if steady else "Drag the handle to fly"
 	draw_string(font, Vector2(0, size.y - 2), cap, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(1.0, 0.85, 0.35))

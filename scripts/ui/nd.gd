@@ -97,6 +97,26 @@ func _draw() -> void:
 			if not fm.on_ground and r.has_point(p):
 				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -6 * s), p + Vector2(6 * s, 0), p + Vector2(0, 6 * s), p + Vector2(-6 * s, 0)]), WHITE if i == 0 else col)
 			prev = p
+	# Destination: "LAND HERE" on the runway, or an arrow at the edge pointing to it.
+	if not fm.on_ground and not w.dest.is_empty():
+		var dp: Vector2 = to_screen.call(w.dest.threshold)
+		var inner := r.grow(-26 * s)
+		var label := "%s  %.0f km" % [w.dest.code, w.dist_to_dest_m / 1000.0]
+		if inner.has_point(dp):
+			draw_circle(dp, 7 * s, Color(0.3, 1.0, 0.45))
+			_txt(dp + Vector2(-80 * s, -14 * s), "LAND HERE", Color(0.3, 1.0, 0.45), int(14 * s), HORIZONTAL_ALIGNMENT_CENTER, 160 * s)
+		else:
+			var dvec := (dp - c).normalized()
+			# Point on the inner rectangle edge along the direction to the destination.
+			var tt := 1e9
+			if absf(dvec.x) > 0.001:
+				tt = minf(tt, ((inner.end.x if dvec.x > 0 else inner.position.x) - c.x) / dvec.x)
+			if absf(dvec.y) > 0.001:
+				tt = minf(tt, ((inner.end.y if dvec.y > 0 else inner.position.y) - c.y) / dvec.y)
+			var ep := c + dvec * tt
+			var nn := dvec.orthogonal()
+			draw_colored_polygon(PackedVector2Array([ep + dvec * 14 * s, ep - dvec * 8 * s + nn * 10 * s, ep - dvec * 8 * s - nn * 10 * s]), Color(0.3, 1.0, 0.45))
+		_txt(Vector2(size.x - 160 * s, 60 * s), label, Color(0.3, 1.0, 0.45), int(15 * s), HORIZONTAL_ALIGNMENT_RIGHT, 150 * s)
 	# Traffic (TCAS style): white diamond = other aircraft, amber = close; +/- hundreds of feet.
 	if w.traffic:
 		for tp in w.traffic.planes:

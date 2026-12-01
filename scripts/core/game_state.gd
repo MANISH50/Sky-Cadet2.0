@@ -30,6 +30,7 @@ var settings := {
 	"invert_pitch": false,     # false = drag down to pull back (like a real stick)
 	"sensitivity": 1.0,
 	"auto_trim": true,
+	"steady_stick": true,
 	"show_guidance": true,      # green taxi chevrons
 	"flight_guidance": true,    # flight director bars + sky-path hoops
 	"assist": 0,                # 0 Beginner, 1 Normal, 2 Pro

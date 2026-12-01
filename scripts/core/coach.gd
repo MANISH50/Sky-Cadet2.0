@@ -45,7 +45,7 @@ func _true(r: Dictionary) -> bool:
 ## Returns the first matching rule (or {}).
 func pick() -> Dictionary:
 	for r in rules:
-		if recover_only and r.kind != "recover":
+		if recover_only and r.kind != "recover" and not (r.get("lesson", false) and w.lesson_hand_hints):
 			continue
 		if _true(r):
 			return r

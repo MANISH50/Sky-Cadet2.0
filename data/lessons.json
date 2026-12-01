@@ -603,16 +603,13 @@
         "why": "Time to hand-fly. Disconnect the autopilot (AP button). Autothrust can stay on."
       },
       {
-        "text": "Keep the height near 8000 for 30 seconds. Small stick moves only.",
-        "highlight": "yoke",
-        "cond": "w.hold_time(8000.0, 200.0) > 30",
+        "text": "Keep the height near 8000 for 15 seconds. Tip: let go of the stick - the plane keeps flying straight. Only tiny moves.",
+        "highlight": "pfd",
+        "cond": "w.hold_time(8000.0, 200.0) > 15",
         "why": "Hand-flying skills matter when automation fails. Watch the vertical speed: correct it before the altitude drifts.",
-        "gesture": {
-          "type": "drag",
-          "dir": "down"
-        },
         "do": "fly",
-        "eta": "30.0 - w.hold_time_peek(8000.0, 200.0)"
+        "eta": "15.0 - w.hold_time_peek(8000.0, 200.0)",
+        "coach_hints": true
       },
       {
         "text": "Rock steady! You can fly and use the autopilot.",

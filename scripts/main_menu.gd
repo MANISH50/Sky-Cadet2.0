@@ -316,7 +316,7 @@ func show_settings() -> void:
 		var key2: String = opt[0]
 		cb2.toggled.connect(func(v): GameState.settings[key2] = v; GameState.save_progress())
 		_content.add_child(cb2)
-	for opt in [["voice", "Voice callouts, instructor & ATC speech"], ["sound", "Engine & cockpit sounds"], ["invert_pitch", "Invert pitch (drag UP = nose up)"], ["auto_trim", "Auto-trim assist (recommended for beginners)"], ["show_guidance", "Green taxi guidance chevrons"]]:
+	for opt in [["voice", "Voice callouts, instructor & ATC speech"], ["sound", "Engine & cockpit sounds"], ["invert_pitch", "Invert pitch (drag UP = nose up)"], ["auto_trim", "Auto-trim assist (recommended for beginners)"], ["steady_stick", "Steady stick: let go and the plane keeps flying straight"], ["show_guidance", "Green taxi guidance chevrons"]]:
 		var cb := CheckButton.new()
 		cb.text = opt[1]
 		cb.button_pressed = GameState.settings.get(opt[0], false)

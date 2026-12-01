@@ -56,6 +56,7 @@ var checklist_box: VBoxContainer
 var checklist_tabs: HFlowContainer
 var checklist_index := 0
 var mission_strip: Label
+var trip_label: Label
 var highlight: HighlightOverlay
 var pause_menu: PanelContainer
 var debrief: PanelContainer
@@ -433,7 +434,9 @@ func _layout() -> void:
 	atc_strip.size = Vector2(minf(820.0, vs.x * 0.45), 170)
 	mission_strip.position = Vector2(12, vs.y - PANEL_H - 44)
 	mission_strip.size = Vector2(vs.x * 0.6, 40)
-	alert_label.position = Vector2(vs.x * 0.25, vs.y - PANEL_H - 120)
+	trip_label.position = Vector2(12, vs.y - PANEL_H - 84)
+	trip_label.size = Vector2(vs.x * 0.7, 40)
+	alert_label.position = Vector2(vs.x * 0.25, vs.y - PANEL_H - 150)
 	alert_label.size = Vector2(vs.x * 0.5, 60)
 	callout_label.position = Vector2(vs.x * 0.3, vs.y * 0.33)
 	callout_label.size = Vector2(vs.x * 0.4, 70)
@@ -678,6 +681,7 @@ func set_replay_mode(on: bool) -> void:
 	dim.visible = not on and w.finished
 	atc_strip.visible = false
 	mission_strip.visible = not on
+	trip_label.visible = not on
 	overlay.visible = not on
 
 
@@ -700,6 +704,14 @@ func _build_atc_strip() -> void:
 	mission_strip.add_theme_constant_override("outline_size", 6)
 	mission_strip.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	root.add_child(mission_strip)
+	# Where we are in the trip: "CRUISE · 38 km to Harbour Field · start going down in 14 km".
+	trip_label = Label.new()
+	trip_label.add_theme_font_size_override("font_size", 24)
+	trip_label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+	trip_label.add_theme_constant_override("outline_size", 7)
+	trip_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	trip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(trip_label)
 
 
 func add_atc(station: String, text: String, is_pilot: bool) -> void:
@@ -929,7 +941,7 @@ func _build_pause_menu() -> void:
 		b.custom_minimum_size = Vector2(0, 70)
 		b.pressed.connect(d[1])
 		vb.add_child(b)
-	for opt in [["coach", "Coach: tell me every step"], ["hand_hints", "Show me with a hand when I'm stuck"], ["traffic_labels", "Traffic labels"], ["voice", "Voice callouts & ATC speech"], ["invert_pitch", "Invert pitch (drag up = nose up)"], ["auto_trim", "Auto-trim assist"], ["show_guidance", "Taxi guidance chevrons"]]:
+	for opt in [["coach", "Coach: tell me every step"], ["hand_hints", "Show me with a hand when I'm stuck"], ["traffic_labels", "Traffic labels"], ["voice", "Voice callouts & ATC speech"], ["invert_pitch", "Invert pitch (drag up = nose up)"], ["auto_trim", "Auto-trim assist"], ["steady_stick", "Steady stick: let go = plane flies straight"], ["show_guidance", "Taxi guidance chevrons"]]:
 		var cb := CheckButton.new()
 		cb.text = opt[1]
 		cb.button_pressed = GameState.settings.get(opt[0], false)
@@ -1141,6 +1153,7 @@ func refresh(dt: float) -> void:
 	_callout_t -= dt
 	callout_label.visible = _callout_t > 0.0
 	mission_strip.text = w.status_text()
+	trip_label.text = w.trip_text()
 	finish_button.visible = w.can_finish() and not debrief.visible
 
 

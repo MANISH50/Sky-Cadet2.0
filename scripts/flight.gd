@@ -438,6 +438,7 @@ func _sim_step(dt: float) -> void:
 	_check_event()
 	traffic.update(dt)
 	guidance.update()
+	_update_fly_hints()
 	recorder.record(dt, self)
 	if atc.takeoff_pending:
 		traffic_wait_t += dt
@@ -617,6 +618,7 @@ func _vibrate(ms: int) -> void:
 ## a gentle flare. Normal and Pro fly the raw aircraft.
 func _apply_assists() -> void:
 	monitor.tolerance = [1.3, 1.0, 0.85][assist_level]
+	_path_hold()
 	if assist_level != 0 or (ap.ap_on and not fm.on_ground):
 		return
 	if not fm.on_ground:
@@ -634,6 +636,138 @@ func _apply_assists() -> void:
 		var rp := runway_position()
 		var hdg_err := wrapf(fm.heading_deg - 90.0, -180.0, 180.0)
 		fm.rudder = clampf(-float(rp.cross_m) * 0.03 - hdg_err * 0.12, -0.6, 0.6)
+
+
+## Steady stick (Beginner and Normal): like a fly-by-wire airliner, when the stick is let go
+## the plane keeps flying the way it was going - level flight stays level, a climb stays a
+## steady climb - and small bank angles level out. No more chasing the nose up and down.
+var path_hold_active := false
+var _hold_gamma := INF      # held flight-path angle, degrees
+var _hold_alt := INF        # held altitude, ft (level flight)
+
+func _path_hold() -> void:
+	path_hold_active = false
+	if assist_level == 2 or fm.on_ground or ap.ap_on or not monitor.took_off or fm.agl_ft < 50.0 \
+			or fm.stalled or not GameState.settings.get("steady_stick", true):
+		_hold_gamma = INF
+		_hold_alt = INF
+		return
+	var hv := Vector2(fm.vel.x, fm.vel.z).length()
+	var gamma := rad_to_deg(atan2(fm.vel.y, maxf(hv, 1.0)))
+	if absf(ui.elevator) >= 0.05:
+		_hold_gamma = INF
+		_hold_alt = INF
+	else:
+		if _hold_gamma == INF:
+			# Just let go: keep this climb/descent, or this height if nearly level.
+			_hold_gamma = clampf(gamma, -6.0, 10.0)
+			if absf(fm.vs_fpm) < 150.0:
+				_hold_alt = fm.alt_ft
+		# Level off by itself at the selected height (FCU ALT) when climbing or descending to it.
+		if _hold_alt == INF and ap.alt_sel > 0.0 and absf(ap.alt_sel - fm.alt_ft) < 250.0:
+			_hold_alt = ap.alt_sel
+		var g_cmd := _hold_gamma
+		if _hold_alt != INF:
+			var vs_t := clampf((_hold_alt - fm.alt_ft) * 3.0, -900.0, 900.0)
+			g_cmd = rad_to_deg(asin(clampf(vs_t / FlightModel.M_TO_FT / 60.0 / maxf(fm.tas, 30.0), -0.2, 0.2)))
+		# Same climb-angle law as the autopilot (scripts/core/autopilot.gd), a little softer.
+		var v := maxf(fm.tas, 30.0)
+		var gam := asin(clampf(fm.vel.y / v, -0.9, 0.9))
+		fm.elevator = clampf((deg_to_rad(g_cmd) - gam) * 14.0 - fm.q * 2.5, -0.6, 0.6)
+		path_hold_active = true
+	# Wings: small bank angles level out when the stick is centred sideways.
+	if absf(ui.aileron) < 0.05 and absf(fm.roll_deg) < 6.0:
+		fm.aileron = clampf(-fm.roll_deg * 0.06 - rad_to_deg(fm.p) * 0.03, -0.3, 0.3)
+
+
+# ===================================================================== simple flying hints
+## Hand-flying help for the coach. height_hint: 1 too low, -1 too high, 2 / -2 already
+## correcting (climbing / descending back), 0 fine. turn_hint: 1 turn right, -1 turn left,
+## 2 / -2 already turning the right way, 3 = pointing the right way but the wings are tilted.
+var height_hint := 0
+var turn_hint := 0
+var _h_state := 0
+var _t_state := 0
+
+## The current lesson step wants the coach's live hand-flying hints.
+var lesson_hand_hints: bool:
+	get: return lesson != null and bool(lesson.current().get("coach_hints", false))
+
+var hand_flying: bool:
+	get: return not fm.on_ground and not ap.ap_on and monitor.took_off and fm.agl_ft > 400.0 and guidance_on
+
+
+func _update_fly_hints() -> void:
+	if not hand_flying or not guidance.valid or guidance.mode == "TAKEOFF":
+		height_hint = 0
+		turn_hint = 0
+		_h_state = 0
+		_t_state = 0
+		return
+	var appr := guidance.mode == "APPROACH"
+	# Height.
+	var err := -guidance.vertical_error_m * FlightModel.M_TO_FT if appr else ap.alt_sel - fm.alt_ft
+	var on := 120.0 if appr else 300.0
+	var off := 50.0 if appr else 120.0
+	if absf(err) > on:
+		_h_state = int(signf(err))
+	elif absf(err) < off:
+		_h_state = 0
+	height_hint = _h_state
+	if appr:
+		if (_h_state == 1 and fm.vs_fpm > -200.0) or (_h_state == -1 and fm.vs_fpm < -1200.0):
+			height_hint *= 2
+	else:
+		# "Correcting" only when the climb/descent is fast enough to get there in about a minute.
+		var need := clampf(absf(err) * 0.8, 250.0, 800.0)
+		if (_h_state == 1 and fm.vs_fpm > need) or (_h_state == -1 and fm.vs_fpm < -need):
+			height_hint *= 2
+	# Direction.
+	if guidance.target_hdg < 0.0:
+		turn_hint = 0
+		return
+	var herr := wrapf(guidance.target_hdg - fm.heading_deg, -180.0, 180.0)
+	if absf(herr) > (8.0 if appr else 12.0):
+		_t_state = int(signf(herr))
+	elif absf(herr) < 4.0:
+		_t_state = 0
+	turn_hint = _t_state
+	if _t_state != 0 and signf(fm.roll_deg) == signf(_t_state) and absf(fm.roll_deg) > 8.0:
+		turn_hint *= 2
+	elif _t_state == 0 and absf(fm.roll_deg) > 8.0:
+		turn_hint = 3
+
+
+## Distance (km) until it is time to start going down; 0 once the descent has started.
+var tod_km: float:
+	get:
+		if route.is_empty() or not monitor.took_off or landing_phase:
+			return 0.0
+		var tod_m: float = (maxf(fm.alt_ft - 3000.0, 0.0) / 1000.0 * 3.0 + 10.0) * 1852.0
+		return maxf(0.0, (dist_to_dest_m - tod_m) / 1000.0)
+
+
+## Seconds until the descent starts, at the current ground speed.
+func eta_tod() -> float:
+	return tod_km * 1000.0 / maxf(fm.gs_kt / FlightModel.MS_TO_KT, 30.0)
+
+
+## One plain line: where we are in the trip.
+func trip_text() -> String:
+	if mode == "lesson" or route.is_empty() or dest.is_empty():
+		return ""
+	var km := dist_to_dest_m / 1000.0
+	if fm.on_ground and not monitor.took_off:
+		return ""
+	if fm.on_ground:
+		return "Landed at %s - well done!" % dest.name if landed else ""
+	if landing_phase:
+		if guidance.mode == "APPROACH":
+			return "LANDING  ·  follow the green rings to runway %s  ·  %.0f km to go" % [dest.runway_name, km]
+		return "GOING DOWN  ·  %.0f km to %s  ·  target height %d ft" % [km, dest.name, int(ap.alt_sel)]
+	var tk := tod_km
+	var phase := "CLIMB" if fm.alt_ft < atc.cruise_fl * 100.0 - 400.0 and fm.vs_fpm > 300.0 else "CRUISE"
+	return "%s  ·  %.0f km to %s  ·  start going down in %.0f km" % [phase, km, dest.name, tk]
 
 
 # ===================================================================== coach & hand hints
@@ -662,6 +796,11 @@ func _update_help(delta: float) -> void:
 	if coach.is_recovery():
 		step = cur
 		key = "c:" + str(cur.id)
+	elif lesson and lesson_hand_hints and not cur.is_empty():
+		# Hand-flying lesson step: show the live height / direction hint, keep the step's timer.
+		step = cur.duplicate()
+		step["eta"] = lesson.current().get("eta", "")
+		key = "c:" + str(cur.id)
 	elif lesson:
 		step = lesson.current()
 		key = "l:%d" % lesson.index
@@ -677,6 +816,7 @@ func _update_help(delta: float) -> void:
 	_help_since_demo += delta
 	_update_timer(step)
 	ui.yoke.ghost = _recovery_ghost(step)
+	ui.yoke.steady = path_hold_active
 	if step.is_empty() or not GameState.settings.get("hand_hints", true) or ui.browse_index >= 0:
 		return
 	var gest := hand_gesture_for(step)
@@ -684,6 +824,10 @@ func _update_help(delta: float) -> void:
 	# Out of control: show the fix straight away and keep showing it until recovered.
 	var delay: float = 0.0 if urgent else float(GameState.settings.get("hint_delay", 8.0))
 	var gap: float = HandHint.DURATION + 0.2 if urgent else 10.0
+	if step.get("lesson", false):
+		# Hand-flying hints: show the small stick move quickly, then let the player try.
+		delay = 1.0
+		gap = 7.0
 	if not gest.is_empty() and _help_idle >= delay and _help_since_demo >= gap and not ui.hand.playing:
 		var tgt: Control = ui.highlight_target(str(step.get("highlight", "")))
 		if tgt:
@@ -735,14 +879,25 @@ func _update_timer(step: Dictionary) -> void:
 
 ## Where the stick should go to recover (shown as a target ring on the stick pad).
 func _recovery_ghost(step: Dictionary) -> Vector2:
-	if step.get("kind", "") != "recover" or str(step.get("highlight", "")) != "yoke":
+	if str(step.get("highlight", "")) != "yoke":
+		return Vector2.INF
+	# Screen y on the stick pad: down = nose up (unless pitch is inverted).
+	var py := -1.0 if GameState.settings.get("invert_pitch", false) else 1.0
+	if step.get("kind", "") != "recover":
+		# Hand-flying hints: a small nudge in the right direction.
+		var d := str(step.get("gesture", {}).get("dir", ""))
+		match d:
+			"nose_up": return Vector2(0, 0.3 * py)
+			"nose_down": return Vector2(0, -0.3 * py)
+			"turn": return Vector2(0.35 * signf(turn_hint), 0)
+			"level": return Vector2(-0.3 * signf(fm.roll_deg), 0)
 		return Vector2.INF
 	var g := Vector2.ZERO
 	g.x = clampf(-fm.roll_deg / 60.0, -0.8, 0.8) if absf(fm.roll_deg) > 10.0 else 0.0
 	var pitch_err := 3.0 - fm.pitch_deg
 	if fm.stall_warning:
 		pitch_err = -6.0
-	g.y = clampf(-pitch_err / 25.0, -0.7, 0.7)   # screen y: down = nose up
+	g.y = clampf(pitch_err / 25.0, -0.7, 0.7) * py
 	return g
 
 
@@ -773,7 +928,8 @@ func _show_help_step(key: String, step: Dictionary) -> void:
 	_help_demos = 0
 	ui.hand.stop()
 	ui.set_doit(false)
-	_shown_recovery = key.begins_with("c:") and step.get("kind", "") == "recover"
+	# Any coach step shown over a lesson step: put the lesson step back afterwards.
+	_shown_recovery = key.begins_with("c:") and (step.get("kind", "") == "recover" or lesson != null)
 	if key.begins_with("l:"):
 		if was_recovery:
 			_on_lesson_step(lesson.index, step)   # put the lesson step back after a recovery
@@ -815,6 +971,13 @@ func hand_gesture_for(step: Dictionary) -> Dictionary:
 			g = {"type": "tap"}
 	if g.get("dir", "") == "steer":
 		g["dir"] = "right" if steer_hint > 0 else "left"
+	# Live directions for hand-flying hints.
+	var inv: bool = GameState.settings.get("invert_pitch", false)
+	match str(g.get("dir", "")):
+		"nose_up": g["dir"] = "up" if inv else "down"
+		"nose_down": g["dir"] = "down" if inv else "up"
+		"turn": g["dir"] = "right" if turn_hint > 0 else "left"
+		"level": g["dir"] = "right" if fm.roll_deg < 0.0 else "left"
 	if step.get("kind", "") == "recover" and h == "yoke":
 		g["amount"] = _recovery_amount(step)
 	return g
@@ -1253,7 +1416,11 @@ func _on_lesson_step(index: int, step: Dictionary) -> void:
 func lesson_tokens() -> Dictionary:
 	var v := fm.v_speeds()
 	return {"v1": int(v.v1), "vr": int(v.vr), "v2": int(v.v2), "vapp": int(v.vapp), "vref": int(v.vref),
-		"f_speed": int(v.v2 + 15), "s_speed": int(v.green_dot - 10)}
+		"f_speed": int(v.v2 + 15), "s_speed": int(v.green_dot - 10),
+		"target_alt": int(ap.alt_sel), "turn": "RIGHT" if turn_hint > 0 else "LEFT",
+		"level": "RIGHT" if fm.roll_deg < 0.0 else "LEFT", "dest": str(dest.get("name", "")) if dest else "",
+		"nose_up": "UP" if GameState.settings.get("invert_pitch", false) else "DOWN",
+		"nose_down": "DOWN" if GameState.settings.get("invert_pitch", false) else "UP"}
 
 
 # ===================================================================== UI actions
