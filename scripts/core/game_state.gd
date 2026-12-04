@@ -66,12 +66,15 @@ var persist := true   # tests switch this off so they never touch the player's s
 var lessons: Array = []
 var missions: Array = []
 var challenges: Array = []
+var aircraft_types := {}       # id -> spec (data/aircraft.json)
+var aircraft_order: Array = []
 
 
 func _ready() -> void:
 	lessons = _load_json("res://data/lessons.json")
 	missions = _load_json("res://data/missions.json")
 	challenges = _load_json("res://data/challenges.json")
+	_load_aircraft()
 	load_progress()
 
 
@@ -82,6 +85,26 @@ func _load_json(path: String) -> Array:
 		return []
 	var data = JSON.parse_string(f.get_as_text())
 	return data if data is Array else []
+
+
+func _load_aircraft() -> void:
+	var f := FileAccess.open("res://data/aircraft.json", FileAccess.READ)
+	if f == null:
+		push_error("Missing data file aircraft.json")
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	if data is Dictionary:
+		aircraft_types = data.get("types", {})
+		aircraft_order = data.get("order", aircraft_types.keys())
+
+
+## The spec of a plane (falls back to the SC-320).
+func aircraft_spec(id: String = "") -> Dictionary:
+	if aircraft_types.is_empty():
+		_load_aircraft()
+	if id == "":
+		id = str(settings.get("aircraft", "SC-320"))
+	return aircraft_types.get(id, aircraft_types.get("SC-320", {}))
 
 
 func load_progress() -> void:

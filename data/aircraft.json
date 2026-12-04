@@ -1,0 +1,53 @@
+{
+ "order": ["SC-T72", "SC-320", "SC-190", "SC-350"],
+ "types": {
+  "SC-320": {
+   "id": "SC-320", "name": "Cadet 320", "kind": "Narrow-body twin jet",
+   "blurb": "The all-rounder. Everything you learn in the lessons is shown on this plane.",
+   "difficulty": 2, "seats": 180, "fuel_capacity_kg": 19000, "cruise_fl": 100,
+   "airframe": {"wing_area": 122.6, "wing_span": 34.1, "empty_mass": 42600, "thrust_per_engine": 108000,
+    "wheelbase": 12.6, "gear_height": 3.3, "tail_strike_deg": 11.5, "cl0": 0.2, "cl_alpha": 5.5, "cd0": 0.022, "k_induced": 0.045},
+   "limits": {"vmo_kt": 350, "gear_kt": 250, "flaps_kt": [350, 230, 215, 200, 185]},
+   "handling": {"pitch_rate": 4.5, "roll_rate": 16, "pitch_lag": 3.0, "roll_lag": 2.5},
+   "engines": {"kind": "jet", "speed_lapse": 0.0022, "spool": 1.0, "fuel_flow": 1.0},
+   "visual": {"scale": 1.0, "wing": "low", "engines": "wing", "tail": "normal", "main_wheels": 4},
+   "ui_theme": {"name": "Standard", "panel": [0.08, 0.09, 0.11], "accent": [0.2, 0.9, 1.0], "dials": false, "eicas": false, "font_scale": 1.0}
+  },
+  "SC-T72": {
+   "id": "SC-T72", "name": "Cadet Prop 72", "kind": "High-wing twin turboprop",
+   "blurb": "Slow, gentle and forgiving. The easiest plane - best for your first flights.",
+   "difficulty": 1, "seats": 72, "fuel_capacity_kg": 5000, "cruise_fl": 100,
+   "airframe": {"wing_area": 61.0, "wing_span": 27.0, "empty_mass": 13500, "thrust_per_engine": 42000,
+    "wheelbase": 10.8, "gear_height": 2.48, "tail_strike_deg": 9.0, "cl0": 0.2, "cl_alpha": 5.5, "cd0": 0.026, "k_induced": 0.04},
+   "limits": {"vmo_kt": 250, "gear_kt": 180, "flaps_kt": [250, 185, 175, 165, 150]},
+   "handling": {"pitch_rate": 4.5, "roll_rate": 17, "pitch_lag": 3.2, "roll_lag": 2.8},
+   "engines": {"kind": "turboprop", "speed_lapse": 0.0042, "spool": 1.5, "fuel_flow": 0.32},
+   "visual": {"scale": 0.75, "wing": "high", "engines": "prop", "tail": "T", "main_wheels": 4},
+   "ui_theme": {"name": "Classic", "panel": [0.25, 0.24, 0.22], "accent": [1.0, 0.85, 0.45], "dials": true, "eicas": false, "font_scale": 1.15}
+  },
+  "SC-190": {
+   "id": "SC-190", "name": "Cadet Jet 190", "kind": "Regional jet, rear engines, T-tail",
+   "blurb": "Quick and nimble. Rolls fast and climbs well - fun once you know the basics.",
+   "difficulty": 3, "seats": 100, "fuel_capacity_kg": 12000, "cruise_fl": 100,
+   "airframe": {"wing_area": 92.0, "wing_span": 28.7, "empty_mass": 28000, "thrust_per_engine": 82000,
+    "wheelbase": 11.0, "gear_height": 2.8, "tail_strike_deg": 11.0, "cl0": 0.2, "cl_alpha": 5.5, "cd0": 0.022, "k_induced": 0.045},
+   "limits": {"vmo_kt": 320, "gear_kt": 240, "flaps_kt": [320, 230, 215, 195, 180]},
+   "handling": {"pitch_rate": 5.0, "roll_rate": 20, "pitch_lag": 3.4, "roll_lag": 3.0},
+   "engines": {"kind": "jet", "speed_lapse": 0.0022, "spool": 1.15, "fuel_flow": 0.7},
+   "visual": {"scale": 0.85, "wing": "low", "engines": "rear", "tail": "T", "main_wheels": 4},
+   "ui_theme": {"name": "Compact", "panel": [0.05, 0.08, 0.16], "accent": [0.35, 1.0, 0.5], "dials": false, "eicas": false, "font_scale": 0.95}
+  },
+  "SC-350": {
+   "id": "SC-350", "name": "Cadet Heavy 350", "kind": "Wide-body long-range twin",
+   "blurb": "Big, heavy and very stable, but slow to react. Plan ahead and be gentle.",
+   "difficulty": 4, "seats": 330, "fuel_capacity_kg": 110000, "cruise_fl": 100,
+   "airframe": {"wing_area": 320.0, "wing_span": 64.0, "empty_mass": 135000, "thrust_per_engine": 330000,
+    "wheelbase": 22.0, "gear_height": 5.28, "tail_strike_deg": 10.0, "cl0": 0.2, "cl_alpha": 5.5, "cd0": 0.021, "k_induced": 0.042},
+   "limits": {"vmo_kt": 330, "gear_kt": 260, "flaps_kt": [330, 240, 220, 205, 180]},
+   "handling": {"pitch_rate": 3.6, "roll_rate": 12, "pitch_lag": 2.2, "roll_lag": 1.9},
+   "engines": {"kind": "jet", "speed_lapse": 0.0022, "spool": 0.8, "fuel_flow": 2.9},
+   "visual": {"scale": 1.6, "wing": "low", "engines": "wing", "tail": "normal", "main_wheels": 6},
+   "ui_theme": {"name": "Wide", "panel": [0.02, 0.02, 0.03], "accent": [0.95, 0.95, 0.95], "dials": false, "eicas": true, "font_scale": 1.05, "auto_athr": true}
+  }
+ }
+}

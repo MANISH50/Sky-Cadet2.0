@@ -33,6 +33,11 @@ func _draw() -> void:
 	var fm: FlightModel = w.fm
 	var sys: AircraftSystems = w.sys
 	var s := size.x / 360.0
+	var prop: bool = sys.engine_kind == "turboprop"
+	var theme: Dictionary = w.spec.get("ui_theme", {})
+	if theme.has("panel"):
+		var pc: Array = theme.panel
+		draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), Color(pc[0], pc[1], pc[2]) * 0.6)
 	for i in 2:
 		var e: Dictionary = sys.engines[i]
 		var cx := size.x * (0.27 + 0.46 * i)
@@ -43,16 +48,17 @@ func _draw() -> void:
 		var st := sys.engine_state_name(i)
 		if st != "RUN":
 			_txt(Vector2(cx - 50 * s, 120 * s), st, AMBER if st == "FAIL" else CYAN, int(14 * s), HORIZONTAL_ALIGNMENT_CENTER, 100 * s)
-	_txt(Vector2(0, 66 * s), "N1", CYAN, int(14 * s), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, 66 * s), "TQ" if prop else "N1", CYAN, int(14 * s), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_txt(Vector2(0, 66 * s + 14 * s), "%", CYAN, int(12 * s), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, 164 * s), "EGT", CYAN, int(14 * s), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, 216 * s), "N2", CYAN, int(14 * s), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, 164 * s), "ITT" if prop else "EGT", CYAN, int(14 * s), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, 216 * s), "NH" if prop else "N2", CYAN, int(14 * s), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_txt(Vector2(0, 238 * s), "FF", CYAN, int(14 * s), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	# Thrust lever mode.
 	_txt(Vector2(0, 18 * s), sys.throttle_detent_name(), CYAN, int(15 * s), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	# Fuel, APU.
 	var y := 266 * s
-	_txt(Vector2(8 * s, y), "FOB %d KG" % int(fm.fuel_kg), GREEN if fm.fuel_kg > 1500 else AMBER, int(15 * s))
+	var low_fuel := float(w.spec.get("fuel_capacity_kg", 19000)) * 0.08
+	_txt(Vector2(8 * s, y), "FOB %d KG" % int(fm.fuel_kg), GREEN if fm.fuel_kg > low_fuel else AMBER, int(15 * s))
 	if sys.apu_master or sys.apu_n > 1.0:
 		_txt(Vector2(size.x * 0.55, y), ("APU AVAIL" if sys.apu_running else "APU N %d%%" % int(sys.apu_n)), GREEN, int(15 * s))
 	# Flaps, gear, spoilers, autobrake, trim.
@@ -77,6 +83,15 @@ func _draw() -> void:
 		_txt(Vector2(8 * s, y), "PARK BRK", AMBER, int(14 * s))
 	if sys.seatbelt_sign:
 		_txt(Vector2(size.x * 0.48, y), "SEAT BELTS", GREEN, int(14 * s))
+	if theme.get("eicas", false):
+		# Wide-body EICAS page: fuel tanks, doors and cabin.
+		y += 22 * s
+		var tank := fm.fuel_kg / 3.0
+		_txt(Vector2(8 * s, y), "FUEL L %d  C %d  R %d" % [int(tank), int(tank), int(tank)], GREEN, int(14 * s))
+		y += 20 * s
+		var doors := "DOORS OPEN" if fm.on_ground and not monitor_moving(fm) and not sys.beacon else "DOORS CLOSED"
+		_txt(Vector2(8 * s, y), doors, AMBER if doors == "DOORS OPEN" else GREEN, int(14 * s))
+		_txt(Vector2(size.x * 0.48, y), "CAB ALT %d" % int(minf(fm.alt_ft * 0.2, 8000.0)), GREEN, int(14 * s))
 	# Messages (warnings red, cautions amber, memos green), newest first.
 	y += 22 * s
 	var msgs: Array = w.ecam_messages()
@@ -90,6 +105,10 @@ func _draw() -> void:
 			col = RED
 		_txt(Vector2(8 * s, y), m.text, col, int(14 * s))
 		y += 18 * s
+
+
+func monitor_moving(fm: FlightModel) -> bool:
+	return fm.gs_kt > 2.0
 
 
 func _dial(c: Vector2, rad: float, v: float, lo: float, hi: float, redline: float, label: String, s: float, cmd: float) -> void:

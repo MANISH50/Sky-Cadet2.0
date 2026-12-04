@@ -41,11 +41,20 @@ func _draw() -> void:
 		draw_rect(r, Color(0.25, 0.25, 0.25), false, 2)
 		return
 	var s := size.x / 400.0
+	var dials: bool = w.spec.get("ui_theme", {}).get("dials", false)
 	var att_c := Vector2(size.x * 0.47, size.y * 0.47)
 	var att_r := Rect2(att_c - Vector2(110, 115) * s, Vector2(220, 230) * s)
+	if dials:
+		# "Classic" cockpit: round speed and height dials either side of a smaller attitude ball.
+		att_c = Vector2(size.x * 0.49, size.y * 0.47)
+		att_r = Rect2(att_c - Vector2(80, 115) * s, Vector2(160, 230) * s)
 	_draw_attitude(fm, att_c, att_r, s)
-	_draw_speed(fm, sys, Rect2(Vector2(6 * s, att_r.position.y), Vector2(62 * s, att_r.size.y)), s)
-	_draw_altitude(fm, Rect2(Vector2(size.x - 92 * s, att_r.position.y), Vector2(58 * s, att_r.size.y)), s)
+	if dials:
+		_draw_speed_dial(fm, Vector2(52 * s, att_c.y), 46 * s, s)
+		_draw_alt_dial(fm, Vector2(size.x - 82 * s, att_c.y), 46 * s, s)
+	else:
+		_draw_speed(fm, sys, Rect2(Vector2(6 * s, att_r.position.y), Vector2(62 * s, att_r.size.y)), s)
+		_draw_altitude(fm, Rect2(Vector2(size.x - 92 * s, att_r.position.y), Vector2(58 * s, att_r.size.y)), s)
 	_draw_vs(fm, Rect2(Vector2(size.x - 30 * s, att_r.position.y + 20 * s), Vector2(26 * s, att_r.size.y - 40 * s)), s)
 	_draw_heading(fm, Rect2(Vector2(att_r.position.x, size.y - 42 * s), Vector2(att_r.size.x, 38 * s)), s)
 	_draw_fma(fm, s)
@@ -223,6 +232,60 @@ func _draw_speed(fm: FlightModel, sys: AircraftSystems, r: Rect2, s: float) -> v
 		_txt(Vector2(r.position.x, r.end.y + 18 * s), ".%02d" % int(fm.mach * 100), GREEN, int(16 * s))
 	if w.ap.athr_on or w.ap.ap_on or w.assist_level == 0:
 		_txt(Vector2(r.position.x, r.position.y - 4 * s), str(int(w.ap.spd_sel)), MAGENTA, int(16 * s), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+
+
+## Round airspeed indicator: 0 at the top-left, max at about 300 degrees round.
+func _draw_speed_dial(fm: FlightModel, c: Vector2, rad: float, s: float) -> void:
+	var top := ceilf((fm.vmo_kt + 40.0) / 50.0) * 50.0
+	var ang := func(v: float) -> float: return deg_to_rad(-90.0 + 300.0 * clampf(v, 0.0, top) / top)
+	draw_circle(c, rad + 3 * s, Color(0.1, 0.1, 0.1))
+	draw_circle(c, rad, Color(0.03, 0.03, 0.04))
+	var vs0: float = fm.stall_speed(30.0) * FlightModel.MS_TO_KT
+	var vs_clean: float = fm.stall_speed(0.0) * FlightModel.MS_TO_KT
+	draw_arc(c, rad - 3 * s, ang.call(vs0), ang.call(fm.flap_limits[-1]), 24, WHITE, 3 * s)
+	draw_arc(c, rad - 8 * s, ang.call(vs_clean), ang.call(fm.vmo_kt), 32, GREEN, 3 * s)
+	var a_v: float = ang.call(fm.vmo_kt)
+	draw_line(c + Vector2(cos(a_v), sin(a_v)) * (rad - 12 * s), c + Vector2(cos(a_v), sin(a_v)) * rad, RED, 3 * s)
+	var k := 0.0
+	while k <= top:
+		var a: float = ang.call(k)
+		var d := Vector2(cos(a), sin(a))
+		var big := int(k) % 50 == 0
+		draw_line(c + d * (rad - (9 if big else 5) * s), c + d * rad, WHITE, 1.5)
+		if big and k > 0.0:
+			_txt(c + d * (rad - 20 * s) + Vector2(-14 * s, 5 * s), str(int(k)), WHITE, int(11 * s), HORIZONTAL_ALIGNMENT_CENTER, 28 * s)
+		k += 10.0
+	if w.ap.athr_on or w.ap.ap_on or w.assist_level == 0:
+		var ab: float = ang.call(w.ap.spd_sel)
+		draw_circle(c + Vector2(cos(ab), sin(ab)) * (rad + 1 * s), 4 * s, MAGENTA)
+	var an: float = ang.call(fm.ias_kt)
+	draw_line(c, c + Vector2(cos(an), sin(an)) * (rad - 6 * s), YELLOW if fm.ias_kt < fm.max_speed_kt() else RED, 3 * s)
+	draw_circle(c, 4 * s, WHITE)
+	draw_rect(Rect2(c + Vector2(-20 * s, 12 * s), Vector2(40 * s, 18 * s)), Color.BLACK)
+	_txt(c + Vector2(-20 * s, 27 * s), str(int(roundf(fm.ias_kt))), WHITE, int(15 * s), HORIZONTAL_ALIGNMENT_CENTER, 40 * s)
+	_txt(c + Vector2(-30 * s, -rad - 6 * s), "KNOTS", CYAN, int(11 * s), HORIZONTAL_ALIGNMENT_CENTER, 60 * s)
+
+
+## Round altimeter: one turn of the needle = 1000 ft, the full height in the window.
+func _draw_alt_dial(fm: FlightModel, c: Vector2, rad: float, s: float) -> void:
+	var ang := func(ft: float) -> float: return deg_to_rad(-90.0 + 360.0 * fposmod(ft, 1000.0) / 1000.0)
+	draw_circle(c, rad + 3 * s, Color(0.1, 0.1, 0.1))
+	draw_circle(c, rad, Color(0.03, 0.03, 0.04))
+	for i in 50:
+		var a: float = ang.call(i * 20.0)
+		var d := Vector2(cos(a), sin(a))
+		var big := i % 5 == 0
+		draw_line(c + d * (rad - (9 if big else 4) * s), c + d * rad, WHITE, 1.5)
+		if big:
+			_txt(c + d * (rad - 18 * s) + Vector2(-10 * s, 5 * s), str(i / 5), WHITE, int(12 * s), HORIZONTAL_ALIGNMENT_CENTER, 20 * s)
+	var ab: float = ang.call(w.ap.alt_sel)
+	draw_circle(c + Vector2(cos(ab), sin(ab)) * (rad + 1 * s), 4 * s, CYAN)
+	var an: float = ang.call(fm.alt_ft)
+	draw_line(c, c + Vector2(cos(an), sin(an)) * (rad - 6 * s), YELLOW, 3 * s)
+	draw_circle(c, 4 * s, WHITE)
+	draw_rect(Rect2(c + Vector2(-26 * s, 12 * s), Vector2(52 * s, 18 * s)), Color.BLACK)
+	_txt(c + Vector2(-26 * s, 27 * s), str(int(roundf(fm.alt_ft / 10.0) * 10.0)), GREEN, int(15 * s), HORIZONTAL_ALIGNMENT_CENTER, 52 * s)
+	_txt(c + Vector2(-40 * s, -rad - 6 * s), "FEET  sel %d" % int(w.ap.alt_sel), CYAN, int(11 * s), HORIZONTAL_ALIGNMENT_CENTER, 80 * s)
 
 
 func _draw_altitude(fm: FlightModel, r: Rect2, s: float) -> void:

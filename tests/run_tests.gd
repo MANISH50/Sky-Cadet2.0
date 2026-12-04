@@ -82,6 +82,9 @@ func _ready() -> void:
 	await test_servicing()
 	await test_easy_stick()
 	await test_flying_school()
+	test_aircraft_types()
+	await test_aircraft_level_speed()
+	await test_aircraft_beginner_flights()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -767,8 +770,18 @@ func test_hand_hint() -> void:
 
 
 func test_obedient_beginner() -> void:
-	print("integration: obedient beginner - only does what the Coach shows (DO IT FOR ME), cold & dark SKC -> gate at HBF")
-	var f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	await _obedient_flight("")
+
+
+func _obedient_flight(plane: String) -> void:
+	print("integration: obedient beginner - only does what the Coach shows (DO IT FOR ME), cold & dark SKC -> gate at HBF ", plane)
+	var sess := {"mode": "mission", "id": "M1_first_revenue"}
+	if plane != "":
+		sess["aircraft"] = plane
+	var f = await _spawn(sess)
+	var tag: String = "" if plane == "" else "[%s] " % plane
+	var max_over := 0.0
+	var tail := false
 	f.set_physics_process(false)
 	f.audio.enabled = false
 	f.audio.voice_enabled = false
@@ -778,6 +791,8 @@ func test_obedient_beginner() -> void:
 	var last_id := ""
 	var ids := []
 	var act_t := 0.0
+	var phases := []
+	var phase_t := 0.0
 	while t < 3600.0 and not f.finished:
 		f._sim_step(dt)
 		f._update_help(dt)
@@ -789,6 +804,19 @@ func test_obedient_beginner() -> void:
 			ids.append(id)
 			if OS.has_environment("SKY_DEBUG"):
 				print("    t=%5.0f %-14s alt=%5.0f gs=%3.0f ias=%3.0f atc=%s" % [t, id, f.fm.alt_ft, f.fm.gs_kt, f.fm.ias_kt, f.atc.state_name])
+		if OS.has_environment("TAXI_DBG") and t > float(OS.get_environment("TAXI_DBG")) and t < float(OS.get_environment("TAXI_DBG")) + 35.0 and int(t * 60.0) % 60 == 0:
+			print("    taxi t=%.0f pos=(%.0f,%.0f) hdg=%.0f gs=%.0f rud=%.2f steer=%.0f surf=%s cross=%.1f lu=%s" % [t, f.fm.pos.x, f.fm.pos.z, f.fm.heading_deg, f.fm.gs_kt, f.fm.rudder, rad_to_deg(f.fm.steer_angle), f.surface, f.runway_position().cross_m, f.lined_up])
+		if OS.has_environment("LAND_DBG") and f.landing_phase and not f.fm.on_ground and int(t * 60.0) % 300 == 0:
+			print("    land agl=%.0f vs=%.0f ias=%.0f pitch=%.1f thr=%.2f athr=%s sel=%.0f flap=%d gear=%s spdbrk=%.1f step=%s" % [f.fm.agl_ft, f.fm.vs_fpm, f.fm.ias_kt, f.fm.pitch_deg, f.sys.throttle, f.ap.athr_on, f.ap.spd_sel, f.sys.flaps_lever, f.sys.gear_down, f.fm.spoilers, id])
+		if not f.fm.on_ground:
+			max_over = maxf(max_over, f.fm.ias_kt - f.fm.vmo_kt)
+		if f.fm.on_ground and f.fm.pitch_deg > rad_to_deg(f.fm.tail_strike_pitch):
+			tail = true
+		if t - phase_t >= 1.0:
+			phase_t = t
+			var pg: Dictionary = f.phase_goal()
+			if not pg.is_empty() and (phases.is_empty() or phases[-1] != pg.name):
+				phases.append(pg.name)
 		# A slow beginner: acts about every 1.5 s, and only via DO IT FOR ME.
 		if act_t > 1.5 and not f._help_step.is_empty() and f.can_do_step(f._help_step):
 			act_t = 0.0
@@ -801,17 +829,82 @@ func test_obedient_beginner() -> void:
 				f._sim_step(dt)
 				t += dt
 	var air_t: float = f.first_airborne_t - f.traffic_wait_t
-	check(f.monitor.took_off and f.first_airborne_t > 0.0 and air_t <= 240.0, "the beginner is in the air within 4 minutes of cold & dark (not counting traffic)", "%.0f s + %.0f s waiting for traffic" % [air_t, f.traffic_wait_t])
-	check(not f.monitor.penalties.any(func(p): return "paved" in str(p.text)), "taxi stays on the paved surface")
-	check(f.landed, "the beginner landed", "%.0f s, last step %s" % [t, last_id])
-	check(f.monitor.crash_reason == "", "no crash", f.monitor.crash_reason)
-	check(f.finished and f.atc.state == ATC.S.DONE, "parked at the gate at Harbor Field - mission complete", "atc %s, %d steps shown" % [f.atc.state_name, ids.size()])
+	check(f.monitor.took_off and f.first_airborne_t > 0.0 and air_t <= (270.0 if plane == "SC-350" else 240.0), tag + "the beginner is in the air within 4 minutes of cold & dark (not counting traffic; the heavy gets 4.5)", "%.0f s + %.0f s waiting for traffic" % [air_t, f.traffic_wait_t])
+	check(not f.monitor.penalties.any(func(p): return "paved" in str(p.text)), tag + "taxi stays on the paved surface")
+	check(f.landed, tag + "the beginner landed", "%.0f s, last step %s" % [t, last_id])
+	check(f.monitor.crash_reason == "", tag + "no crash", f.monitor.crash_reason)
+	check(f.finished and f.atc.state == ATC.S.DONE, tag + "parked at the gate at Harbor Field - mission complete", "atc %s, %d steps shown" % [f.atc.state_name, ids.size()])
 	if not f.monitor.landing.is_empty():
-		check(f.monitor.landing.on_runway, "touched down on the runway", "%d fpm" % int(f.monitor.landing.fpm))
+		check(f.monitor.landing.on_runway, tag + "touched down on the runway", "%d fpm" % int(f.monitor.landing.fpm))
+	var order_ok := true
+	var maxi := -1
+	for ph in phases:
+		var k: int = f.PHASES.find(ph)
+		if ph != "JOIN ROUTE" and k < maxi - 1:
+			order_ok = false
+		maxi = maxi if ph == "JOIN ROUTE" else maxi if k < maxi else k
+	check(order_ok and "CLIMB" in phases and "GLIDE" in phases and "LAND" in phases, tag + "phase card moves forward: takeoff ... glide, land", " > ".join(phases))
+	check(max_over < 5.0, tag + "never faster than the plane's top speed", "%.0f kt over" % max_over)
+	check(not tail, tag + "no tail strike")
 	print("    coach steps shown: ", ids.size(), "  penalties: ", f.monitor.penalties)
 	f.queue_free()
 	get_tree().paused = false
 	await get_tree().process_frame
+
+
+func test_aircraft_types() -> void:
+	print("planes: data, V-speeds, SC-320 unchanged")
+	check(GameState.aircraft_order.size() == 4, "4 planes in the hangar", str(GameState.aircraft_order))
+	var base := FlightModel.new()
+	var f320 := FlightModel.new()
+	f320.load_type(GameState.aircraft_spec("SC-320"))
+	var same := true
+	for k in ["wing_area", "wing_span", "empty_mass", "max_thrust_per_engine", "gear_height", "tail_strike_pitch", "cd0", "vmo_kt", "gear_limit_kt", "pitch_rate_deg", "roll_rate_deg", "thrust_speed_lapse"]:
+		if not is_equal_approx(float(base.get(k)), float(f320.get(k))):
+			same = false
+			print("    SC-320 differs: ", k, " ", base.get(k), " vs ", f320.get(k))
+	check(same and base.flap_limits == f320.flap_limits, "SC-320 numbers unchanged by the data file")
+	for id in GameState.aircraft_order:
+		var sp: Dictionary = GameState.aircraft_spec(id)
+		var fm := FlightModel.new()
+		fm.load_type(sp)
+		fm.fuel_kg = float(sp.fuel_capacity_kg) * 0.3
+		fm.payload_kg = float(sp.seats) * 0.8 * 95.0
+		var v := fm.v_speeds()
+		check(v.vapp < fm.flap_limits[-1] - 15.0 and v.v2 < fm.flap_limits[2] - 15.0 and v.green_dot < fm.vmo_kt - 60.0,
+			"[%s] V-speeds fit the flap limits" % id, "vr %d v2 %d vapp %d green dot %d" % [v.vr, v.v2, v.vapp, v.green_dot])
+
+
+func test_aircraft_level_speed() -> void:
+	print("planes: climb thrust in level flight stays below top speed")
+	for id in GameState.aircraft_order:
+		var f = await _spawn({"mode": "free", "id": "free", "start": "approach", "aircraft": id})
+		f.set_physics_process(false)
+		f.audio.enabled = false
+		f.ap.appr_armed = false
+		f.ap.alt_sel = f.fm.alt_ft
+		f.ap.athr_on = false
+		f.ap.ap_on = true
+		f.sys.gear_down = false
+		f.sys.flaps_lever = 0
+		f.sys.throttle = 0.82
+		f.speed_helper_off = true
+		var dt := 1.0 / 60.0
+		var vmax := 0.0
+		for i in 60 * 240:
+			f._sim_step(dt)
+			vmax = maxf(vmax, f.fm.ias_kt)
+		check(vmax < f.fm.vmo_kt and f.fm.ias_kt > f.fm.v_speeds().green_dot, "[%s] climb thrust, level: %.0f kt (top speed %.0f)" % [id, f.fm.ias_kt, f.fm.vmo_kt], "max %.0f" % vmax)
+		f.queue_free()
+		await get_tree().process_frame
+
+
+func test_aircraft_beginner_flights() -> void:
+	var ids := ["SC-T72", "SC-190", "SC-350"]
+	if OS.has_environment("PLANE"):
+		ids = [OS.get_environment("PLANE")]
+	for id in ids:
+		await _obedient_flight(id)
 
 
 func test_roads_and_traffic() -> void:
@@ -1156,6 +1249,8 @@ func test_hand_fly_hints() -> void:
 		"hdg err %.0f, alt %.0f, bank %.0f" % [herr, g.fm.alt_ft, g.fm.roll_deg])
 	var tt: String = g.trip_text()
 	check("km to" in tt and "going down" in tt, "trip line shows distance and when to go down", tt)
+	var pg: Dictionary = g.phase_goal()
+	check(pg.get("name", "") in ["CRUISE", "CLIMB"] and "/8" in g.phase_text(), "phase card shows one goal", str(pg))
 	g.queue_free()
 	await get_tree().process_frame
 

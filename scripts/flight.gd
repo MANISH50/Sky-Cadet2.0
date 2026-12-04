@@ -21,6 +21,7 @@ var audio: AudioManager
 
 var mode := "free"
 var data := {}              # lesson or mission definition
+var spec := {}              # the plane flown (data/aircraft.json)
 var origin := {}
 var dest := {}
 var origin_ap: Airport
@@ -131,9 +132,19 @@ func _ready() -> void:
 	origin = origin_ap.info()
 	dest = dest_ap.info()
 
+	# Which plane: the chosen one, except the main lessons (they show the SC-320 cockpit).
+	var plane_id: String = str(session.get("aircraft", ""))
+	if plane_id == "":
+		plane_id = "SC-320" if mode == "lesson" and not data.get("school", false) else str(GameState.settings.get("aircraft", "SC-320"))
+	spec = GameState.aircraft_spec(plane_id)
+	if mode != "lesson" and spec.get("id", "SC-320") != "SC-320":
+		# Missions are written for the 180-seat SC-320: scale passengers and fuel to this plane.
+		passengers = int(round(passengers * float(spec.get("seats", 180)) / 180.0))
+		fuel = minf(fuel * float(spec.engines.get("fuel_flow", 1.0)) * 1.1, float(spec.get("fuel_capacity_kg", 19000)))
 	fm = FlightModel.new()
 	fm.ground_height = func(x: float, z: float) -> float: return maxf(world.ground_height(x, z), -2.5)
 	fm.surface_type = func(x: float, z: float) -> String: return world.surface_type(x, z)
+	fm.load_type(spec)
 	fm.payload_kg = passengers * PAX_MASS
 	fm.fuel_kg = fuel
 	fm.wind_from_deg = weather.wind_from
@@ -144,6 +155,7 @@ func _ready() -> void:
 		world.airports[code].point_windsock(fm.wind_from_deg, fm.wind_kt)
 
 	sys = AircraftSystems.new()
+	sys.load_type(spec)
 	sys.message.connect(_on_sys_message)
 	ap = Autopilot.new()
 	atc = ATC.new()
@@ -157,6 +169,7 @@ func _ready() -> void:
 	monitor.crashed.connect(_on_crash)
 
 	visual = AircraftVisual.new()
+	visual.spec_visual = spec.get("visual", {})
 	add_child(visual)
 	effects = Effects.new()
 	add_child(effects)
@@ -864,6 +877,8 @@ var _helper_landing := false
 
 var speed_helper_on: bool:
 	get:
+		if not speed_helper_off and lesson == null and spec.get("ui_theme", {}).get("auto_athr", false):
+			return true      # the Heavy 350 always arms autothrust after takeoff
 		if assist_level == 2 or speed_helper_off or not GameState.settings.get("speed_helper", true):
 			return false
 		if lesson != null:
@@ -1109,6 +1124,72 @@ func trip_text() -> String:
 	var tk := tod_km
 	var phase := "CLIMB" if fm.alt_ft < atc.cruise_fl * 100.0 - 400.0 and fm.vs_fpm > 300.0 else "CRUISE"
 	return "%s  ·  %.0f km to %s  ·  start going down in %.0f km" % [phase, km, dest.name, tk]
+
+
+const PHASES := ["TAKEOFF", "CLIMB", "JOIN ROUTE", "CRUISE", "GO DOWN", "LINE UP", "GLIDE", "LAND"]
+var _last_phase := ""
+
+
+## One goal at a time: {idx, name, goal} for the mission phase card ({} outside missions/free flight).
+func phase_goal() -> Dictionary:
+	if mode == "lesson" or route.is_empty() or dest.is_empty() or landed:
+		return {}
+	var i := 0
+	var goal := ""
+	var side := "LEFT" if xtk_m > 0.0 else "RIGHT"
+	if fm.on_ground and not monitor.took_off:
+		i = 0
+		goal = "Take off: full thrust, lift the nose at %d kt" % int(vr)
+	elif fm.on_ground:
+		i = 7
+		goal = "Slow down: reverse thrust and brakes"
+	elif not landing_phase:
+		var cruise_ft := atc.cruise_fl * 100.0
+		if fm.agl_ft < 1500.0 and fm.vs_fpm > 0.0:
+			i = 0
+			goal = "Climb straight ahead, wheels up, then flaps up"
+		elif absf(xtk_m) > 1500.0:
+			i = 2
+			goal = "Turn onto the pink line - %.1f km %s of it" % [absf(xtk_m) / 1000.0, side]
+		elif tod_km <= 0.0 and fm.vs_fpm < -300.0:
+			i = 4
+			goal = "Go down to %d ft - %d now" % [int(ap.alt_sel), int(round(fm.alt_ft / 10.0) * 10)]
+		elif fm.alt_ft < cruise_ft - 400.0:
+			i = 1
+			goal = "Climb to %d ft - %d now" % [int(cruise_ft), int(round(fm.alt_ft / 10.0) * 10)]
+		else:
+			i = 3
+			goal = "Fly the pink line - start going down in %.0f km" % tod_km
+	elif guidance.mode != "APPROACH":
+		i = 4
+		goal = "Go down to %d ft - %d now" % [int(ap.alt_sel), int(round(fm.alt_ft / 10.0) * 10)]
+	elif absf(loc_dev) > 0.6 and fm.agl_ft > 1000.0:
+		i = 5
+		goal = "Line up with runway %s - turn %s" % [dest.runway_name, "RIGHT" if loc_dev > 0.0 else "LEFT"]
+	elif fm.agl_ft > 60.0:
+		i = 6
+		goal = ["Follow the glide path - TOO LOW, less down", "Follow the glide path - ON PATH",
+			"Follow the glide path - TOO HIGH, more down", "Follow the glide path"][clampi(glide_state + 1, 0, 3)]
+	else:
+		i = 7
+		goal = "Flare: lift the nose a little, thrust to idle"
+	return {"idx": i, "name": PHASES[i], "goal": goal}
+
+
+## Phase card text; toasts "Next: ..." when the phase moves on.
+func phase_text() -> String:
+	var g := phase_goal()
+	if g.is_empty():
+		return trip_text()
+	if g.name != _last_phase:
+		if _last_phase != "" and ui:
+			ui.toast("Next: " + g.goal.get_slice(" - ", 0))
+		_last_phase = g.name
+	var chips := ""
+	for k in PHASES.size():
+		chips += ("[%s]" % PHASES[k]) if k == g.idx else ("●" if k < g.idx else "○")
+		chips += " "
+	return "%s\n%d/8  %s" % [chips.strip_edges(), int(g.idx) + 1, g.goal]
 
 
 # ===================================================================== coach & hand hints
@@ -1437,7 +1518,7 @@ func coach_do(action: String) -> void:
 		"thrust_low":
 			ap.athr_on = false
 			sys.reverse = false
-			sys.throttle = 0.3
+			sys.throttle = 0.0
 		"brake":
 			_help["brake"] = 3.0
 		"keep_straight":
@@ -1610,6 +1691,24 @@ func _auto_taxi(lineup: bool) -> void:
 	var p: Vector3 = pts[0]
 	var to := Vector2(p.x - fm.pos.x, p.z - fm.pos.z)
 	var desired := fposmod(rad_to_deg(atan2(to.x, -to.y)), 360.0)
+	# Hold the taxi line itself (long planes swing wide out of corners): steer back onto the segment.
+	if not lineup and taxi_index > 0 and taxi_index <= taxi_route.size() - 1 and to.length() > 40.0:
+		var a0: Vector3 = taxi_route[taxi_index - 1]
+		var seg := Vector2(p.x - a0.x, p.z - a0.z)
+		if seg.length() > 30.0:
+			var sd := seg.normalized()
+			var rel := Vector2(fm.pos.x - a0.x, fm.pos.z - a0.z)
+			var off := rel.x * sd.y - rel.y * sd.x
+			var seg_hdg := fposmod(rad_to_deg(atan2(sd.x, -sd.y)), 360.0)
+			desired = fposmod(seg_hdg + clampf(off * 2.5, -30.0, 30.0), 360.0)
+	elif lineup and pts.size() == 1:
+		# Final line-up: steer onto the runway centre line (runway x axis, z = 0).
+		var r0: Vector3 = origin_ap.to_global(Vector3(-3000, 0, 0))
+		var r1: Vector3 = origin_ap.to_global(Vector3(3000, 0, 0))
+		var rd := Vector2(r1.x - r0.x, r1.z - r0.z).normalized()
+		var rr := Vector2(fm.pos.x - r0.x, fm.pos.z - r0.z)
+		var roff := rr.x * rd.y - rr.y * rd.x
+		desired = fposmod(rad_to_deg(atan2(rd.x, -rd.y)) + clampf(roff * 3.0, -25.0, 25.0), 360.0)
 	var err := wrapf(desired - fm.heading_deg, -180.0, 180.0)
 	fm.rudder = clampf(err * 0.04, -1.0, 1.0)
 	var last := pts.size() == 1

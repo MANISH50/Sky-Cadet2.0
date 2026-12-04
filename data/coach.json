@@ -100,16 +100,31 @@
  {
   "id": "r_overspeed",
   "kind": "recover",
-  "when": "not f.on_ground and f.ias_kt > f.max_speed_kt() - 6",
-  "text": "Too fast! Slide THRUST down to the green mark.",
+  "when": "not f.on_ground and f.ias_kt > f.max_speed_kt() - 6 and s.throttle > 0.05",
+  "text": "Too fast! Slide THRUST all the way down (idle).",
   "highlight": "throttle",
   "gesture": {
    "type": "drag",
    "dir": "down"
   },
   "do": "thrust_low",
-  "target": 0.3,
+  "target": 0.0,
   "why": "Every plane has a top speed (red band on the speed tape). Less thrust slows you down; the speed helper keeps it right for you."
+ },
+ {
+  "id": "r_overspeed_brk",
+  "kind": "recover",
+  "when": "not f.on_ground and f.ias_kt > f.max_speed_kt() - 4 and s.throttle <= 0.05 and s.speedbrake < 0.4 and f.agl_ft > 1000",
+  "text": "Still too fast with the thrust at idle. Drag the SPD BRK lever UP to 1/2.",
+  "highlight": "speedbrake",
+  "gesture": {
+   "type": "drag",
+   "dir": "up",
+   "amount": 0.5
+  },
+  "do": "spdbrk_out",
+  "target": 0.5,
+  "why": "Going down, idle thrust alone may not slow the plane. The speed brakes add drag; put them away again when the speed is right."
  },
  {
   "id": "r_gear_land",
@@ -748,7 +763,7 @@
  {
   "id": "s_spdbrk_in",
   "kind": "step",
-  "when": "not f.on_ground and s.speedbrake > 0.1 and (f.ias_kt < w.target_speed + 5 or f.agl_ft < 1000 or not w.landing_phase)",
+  "when": "not f.on_ground and s.speedbrake > 0.1 and f.ias_kt < f.max_speed_kt() - 15 and (f.ias_kt < w.target_speed + 5 or f.agl_ft < 1000 or not w.landing_phase)",
   "text": "Speed is good. Drag the SPD BRK lever back DOWN to RET.",
   "highlight": "speedbrake",
   "gesture": {

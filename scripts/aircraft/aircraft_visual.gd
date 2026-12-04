@@ -27,6 +27,9 @@ var _nose_wheel: Node3D
 var _t := 0.0
 var _cabin_mat: StandardMaterial3D
 var parked := false
+var spec_visual := {}   # data/aircraft.json "visual": scale, wing, engines, tail, main_wheels
+var size_scale := 1.0
+var _props: Array[Node3D] = []
 var night := 0.0       # set by the flight scene: dims/brightens cockpit lighting
 var _screen_mats: Array[StandardMaterial3D] = []
 var _flood: OmniLight3D
@@ -58,7 +61,13 @@ static func _mat(c: Color, rough := 0.5, metallic := 0.0) -> StandardMaterial3D:
 	return m
 
 
+func _vis(k: String, d):
+	return spec_visual.get(k, d)
+
+
 func _ready() -> void:
+	size_scale = float(_vis("scale", 1.0))
+	scale = Vector3.ONE * size_scale
 	blue.albedo_color = livery.color
 	_build_fuselage()
 	_build_wings()
@@ -150,12 +159,16 @@ func _build_wings() -> void:
 		var wing := Node3D.new()
 		wing.position = Vector3(side * 1.6, -1.0, 0.2)
 		wing.rotation_degrees = Vector3(0, -side * 25.0, side * 5.0)
+		if _vis("wing", "low") == "high":
+			wing.position = Vector3(side * 1.2, 1.85, -1.5)
+			wing.rotation_degrees = Vector3(0, -side * 3.0, -side * 1.5)
 		add_child(wing)
 		# Inner (thicker) and outer wing panels.
 		_box(Vector3(7.0, 0.5, 5.6), white, Vector3(side * 3.5, 0, 0.4), Vector3.ZERO, wing)
 		_box(Vector3(9.0, 0.32, 3.6), white, Vector3(side * 11.5, 0, 0.0), Vector3.ZERO, wing)
 		# Winglet.
-		_box(Vector3(0.15, 2.2, 1.4), blue, Vector3(side * 16.1, 1.0, 0.6), Vector3(0, 0, side * -10.0), wing)
+		if _vis("wing", "low") != "high":
+			_box(Vector3(0.15, 2.2, 1.4), blue, Vector3(side * 16.1, 1.0, 0.6), Vector3(0, 0, side * -10.0), wing)
 		# Flaps (two panels each side, hinge at the trailing edge).
 		for k in 2:
 			var hinge := Node3D.new()
@@ -240,6 +253,9 @@ func _build_tail() -> void:
 		var st := Node3D.new()
 		st.position = Vector3(side * 0.8, 0.9, 16.3)
 		st.rotation_degrees = Vector3(0, -side * 30.0, side * 5.0)
+		if _vis("tail", "normal") == "T":
+			st.position = Vector3(side * 0.2, 7.25, 17.6)
+			st.rotation_degrees = Vector3(0, -side * 25.0, 0)
 		add_child(st)
 		_box(Vector3(6.0, 0.22, 2.6), white, Vector3(side * 3.0, 0, 0), Vector3.ZERO, st, L)
 		var eh := Node3D.new()
@@ -250,9 +266,16 @@ func _build_tail() -> void:
 
 
 func _build_engines() -> void:
+	var kind: String = _vis("engines", "wing")
+	if kind == "prop":
+		_build_props()
+		return
 	for side in [-1.0, 1.0]:
 		var eng := Node3D.new()
 		eng.position = Vector3(side * 5.8, -2.2, -3.2)
+		if kind == "rear":
+			eng.position = Vector3(side * 3.4, 1.3, 11.5)
+			eng.scale = Vector3.ONE * 0.85
 		add_child(eng)
 		_cyl(1.0, 1.0, 4.2, white, Vector3.ZERO, Vector3(90, 0, 0), eng)
 		_cyl(0.55, 0.9, 1.4, grey, Vector3(0, 0, 2.6), Vector3(90, 0, 0), eng)
@@ -272,10 +295,37 @@ func _build_engines() -> void:
 		spinner.height = 0.6
 		_mesh(spinner, metal, Vector3(0, 0, -0.1), Vector3.ZERO, fan)
 		_fans.append(fan)
-		# Pylon.
-		_box(Vector3(0.4, 1.1, 4.2), white, Vector3(0, 1.1, 0.4), Vector3.ZERO, eng)
+		# Pylon (sideways into the tail for rear engines).
+		if kind == "rear":
+			_box(Vector3(1.6, 0.35, 2.4), white, Vector3(-side * 1.2, 0, 0.6), Vector3.ZERO, eng)
+		else:
+			_box(Vector3(0.4, 1.1, 4.2), white, Vector3(0, 1.1, 0.4), Vector3.ZERO, eng)
 		# Thrust reverser sleeves (shown when deployed).
 		var rev := _cyl(1.06, 1.06, 0.8, grey, Vector3(0, 0, 1.2), Vector3(90, 0, 0), eng)
+		rev.visible = false
+		_reversers.append(rev)
+
+
+## Turboprops: slim nacelles under the high wing with four-blade propellers.
+func _build_props() -> void:
+	for side in [-1.0, 1.0]:
+		var eng := Node3D.new()
+		eng.position = Vector3(side * 5.2, 1.25, -2.6)
+		add_child(eng)
+		_cyl(0.6, 0.6, 3.6, white, Vector3(0, 0, 0.6), Vector3(90, 0, 0), eng)
+		_cyl(0.2, 0.6, 2.2, white, Vector3(0, -0.05, 3.4), Vector3(90, 0, 0), eng)
+		var spinner := SphereMesh.new()
+		spinner.radius = 0.38
+		spinner.height = 1.1
+		_mesh(spinner, blue, Vector3(0, 0, -1.4), Vector3(90, 0, 0), eng)
+		var prop := Node3D.new()
+		prop.position = Vector3(0, 0, -1.5)
+		eng.add_child(prop)
+		for b in 4:
+			_box(Vector3(0.22, 3.6, 0.06), dark, Vector3.ZERO, Vector3(0, 0, b * 45.0), prop)
+		_props.append(prop)
+		_fans.append(prop)
+		var rev := _cyl(0.62, 0.62, 0.4, grey, Vector3(0, 0, 1.0), Vector3(90, 0, 0), eng)
 		rev.visible = false
 		_reversers.append(rev)
 
@@ -292,8 +342,10 @@ func _build_gear() -> void:
 		var axle := Node3D.new()
 		axle.position.y = -(3.3 - 1.6) + wheel_r
 		g.add_child(axle)
-		for dx in ([-0.25, 0.25] if i == 0 else [-0.45, 0.45]):
-			_cyl(wheel_r, wheel_r, 0.35, tyre, Vector3(dx, 0, 0), Vector3(0, 0, 90), axle, 1, 14)
+		var axles := [0.0] if i == 0 or int(_vis("main_wheels", 4)) <= 4 else [-0.65, 0.0, 0.65]
+		for dz in axles:
+			for dx in ([-0.25, 0.25] if i == 0 else [-0.45, 0.45]):
+				_cyl(wheel_r * (0.8 if axles.size() > 1 else 1.0), wheel_r * (0.8 if axles.size() > 1 else 1.0), 0.35, tyre, Vector3(dx, 0, dz), Vector3(0, 0, 90), axle, 1, 14)
 		_gear.append(g)
 		if i == 0:
 			_nose_wheel = g
@@ -391,7 +443,7 @@ func _build_cockpit_interior() -> void:
 ## Animate the model from the simulation state.
 func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 	_t += dt
-	transform = Transform3D(fm.basis, fm.pos)
+	transform = Transform3D(fm.basis.scaled(Vector3.ONE * size_scale), fm.pos)
 	var flap_angle := fm.flaps_deg * 1.2
 	for f in _flaps:
 		f.rotation_degrees.x = -flap_angle
@@ -415,7 +467,7 @@ func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 	if _nose_wheel:
 		_nose_wheel.rotation.y = -fm.steer_angle * 0.5 if fm.on_ground else 0.0
 	for i in 2:
-		_fans[i].rotation.z += sys.engines[i].n1 * 0.035 * dt * 60.0 * 0.2
+		_fans[i].rotation.z += sys.engines[i].n1 * 0.035 * dt * 60.0 * (0.6 if not _props.is_empty() else 0.2)
 		_reversers[i].visible = sys.reverse and fm.on_ground and sys.engines[i].state == AircraftSystems.Eng.RUNNING
 	# Lights.
 	var powered := sys.battery

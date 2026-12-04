@@ -47,13 +47,11 @@ func _build_backdrop() -> void:
 	ground.material_override = gm
 	ground.position.y = -3.3
 	add_child(ground)
-	_plane = AircraftVisual.new()
-	add_child(_plane)
+	_set_plane(str(GameState.settings.get("aircraft", "SC-320")))
 	_sys.set_engines_running()
 	_sys.strobe = false
 	_sys.landing_lights = true
 	_sys.taxi_lights = true
-	_fm.pos = Vector3.ZERO
 	_cam = Camera3D.new()
 	_cam.fov = 50
 	_cam.cull_mask = 0xFFFFF & ~AircraftVisual.LAYER_COCKPIT
@@ -65,7 +63,8 @@ func _process(dt: float) -> void:
 	_t += dt
 	_plane.update_from(_fm, _sys, dt)
 	var a := _t * 0.12 + 0.6
-	_cam.position = Vector3(sin(a) * 52.0, 4.0 + sin(_t * 0.2) * 2.0, cos(a) * 52.0)
+	var k := _plane.size_scale
+	_cam.position = Vector3(sin(a) * 52.0 * k, 4.0 * k + sin(_t * 0.2) * 2.0, cos(a) * 52.0 * k)
 	_cam.look_at(Vector3(0, 0, -2), Vector3.UP)
 	_cam.h_offset = 14.0
 	_cam.v_offset = 9.0
@@ -111,7 +110,7 @@ func _build_ui() -> void:
 	rank.add_theme_constant_override("outline_size", 6)
 	rank.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	left.add_child(rank)
-	for d in [["Flight School", show_lessons], ["Passenger Flights", show_missions], ["Challenges", show_challenges], ["Free Flight", show_free], ["Pilot Logbook", show_logbook], ["Settings", show_settings]]:
+	for d in [["Flight School", show_lessons], ["Passenger Flights", show_missions], ["Challenges", show_challenges], ["Free Flight", show_free], ["Hangar", show_hangar], ["Pilot Logbook", show_logbook], ["Settings", show_settings]]:
 		var b := Button.new()
 		b.text = d[0]
 		b.custom_minimum_size = Vector2(480, 76)
@@ -129,6 +128,45 @@ func _build_ui() -> void:
 	_content.add_theme_constant_override("separation", 12)
 	scroll.add_child(_content)
 	_update_rank()
+
+
+## Swap the turntable plane on the apron for another type.
+func _set_plane(id: String) -> void:
+	if _plane:
+		_plane.queue_free()
+	var spec := GameState.aircraft_spec(id)
+	_plane = AircraftVisual.new()
+	_plane.spec_visual = spec.get("visual", {})
+	add_child(_plane)
+	_fm.load_type(spec)
+	_sys.load_type(spec)
+	_fm.pos = Vector3(0, 3.3 * (float(_plane.spec_visual.get("scale", 1.0)) - 1.0), 0)
+
+
+## Hangar: pick the plane for passenger flights, challenges, free flight and the Flying School.
+func show_hangar() -> void:
+	_clear("Hangar", "Choose your plane. Every plane has the same controls and hand gestures - only the size, speed and cockpit look change. The main lessons always use the Cadet 320.")
+	var cur := str(GameState.settings.get("aircraft", "SC-320"))
+	for id in GameState.aircraft_order:
+		var sp: Dictionary = GameState.aircraft_spec(id)
+		var fm := FlightModel.new()
+		fm.load_type(sp)
+		fm.fuel_kg = float(sp.fuel_capacity_kg) * 0.3
+		fm.payload_kg = float(sp.seats) * 0.8 * 95.0
+		var v := fm.v_speeds()
+		var diff := int(sp.get("difficulty", 2))
+		var body := "%s  ·  difficulty %s\n%s\nTop speed %d kt  ·  landing speed about %d kt  ·  %d seats  ·  wing span %.0f m  ·  cockpit: %s" % [
+			sp.kind, "●".repeat(diff) + "○".repeat(4 - diff), sp.blurb, int(sp.limits.vmo_kt), int(v.vapp), int(sp.seats),
+			float(sp.airframe.wing_span), sp.ui_theme.name]
+		var pid: String = id
+		_card(("✔ " if id == cur else "") + "%s  (%s)" % [sp.name, id], body, -1, false, _pick_plane.bind(pid), "SELECTED" if id == cur else "FLY THIS PLANE")
+
+
+func _pick_plane(pid: String) -> void:
+	GameState.settings["aircraft"] = pid
+	GameState.save_progress()
+	_set_plane(pid)
+	show_hangar()
 
 
 func _update_rank() -> void:
@@ -222,7 +260,7 @@ func show_home() -> void:
 
 
 func show_lessons() -> void:
-	_clear("Flight School", "Lessons take you from a cold, dark aircraft to a smooth touchdown. The FLYING SCHOOL lessons (green) teach one skill at a time between takeoff and landing - short, and you can repeat them as often as you like.")
+	_clear("Flight School", "Lessons take you from a cold, dark aircraft to a smooth touchdown. The FLYING SCHOOL lessons (green) teach one skill at a time between takeoff and landing - short, and you can repeat them as often as you like. They use the plane chosen in the HANGAR: the Cadet Prop 72 is the easiest for first tries.")
 	var school_header := false
 	for i in GameState.lessons.size():
 		var l: Dictionary = GameState.lessons[i]

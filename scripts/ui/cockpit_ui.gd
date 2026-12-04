@@ -151,7 +151,7 @@ func setup(flight) -> void:
 
 func _make_theme() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 24
+	t.default_font_size = int(round(24 * float(w.spec.get("ui_theme", {}).get("font_scale", 1.0)))) if w and w.spec else 24
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.07, 0.09, 0.93)
 	sb.border_color = Color(0.35, 0.4, 0.48)
@@ -292,6 +292,9 @@ func _build_main_panel() -> void:
 	var bg := ColorRect.new()
 	bg.name = "Bg"
 	bg.color = Color(0.17, 0.19, 0.22)
+	var pc: Array = w.spec.get("ui_theme", {}).get("panel", [])
+	if pc.size() == 3 and w.spec.get("id", "SC-320") != "SC-320":
+		bg.color = Color(pc[0], pc[1], pc[2]).lerp(Color(0.17, 0.19, 0.22), 0.35)
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	main_panel.add_child(bg)
 	yoke = YokePad.new()
@@ -434,8 +437,8 @@ func _layout() -> void:
 	atc_strip.size = Vector2(minf(820.0, vs.x * 0.45), 170)
 	mission_strip.position = Vector2(12, vs.y - PANEL_H - 44)
 	mission_strip.size = Vector2(vs.x * 0.6, 40)
-	trip_label.position = Vector2(12, vs.y - PANEL_H - 84)
-	trip_label.size = Vector2(vs.x * 0.7, 40)
+	trip_label.position = Vector2(12, vs.y - PANEL_H - 118)
+	trip_label.size = Vector2(vs.x * 0.7, 70)
 	alert_label.position = Vector2(vs.x * 0.25, vs.y - PANEL_H - 150)
 	alert_label.size = Vector2(vs.x * 0.5, 60)
 	callout_label.position = Vector2(vs.x * 0.3, vs.y * 0.33)
@@ -732,7 +735,7 @@ func _build_atc_strip() -> void:
 	root.add_child(mission_strip)
 	# Where we are in the trip: "CRUISE · 38 km to Harbour Field · start going down in 14 km".
 	trip_label = Label.new()
-	trip_label.add_theme_font_size_override("font_size", 24)
+	trip_label.add_theme_font_size_override("font_size", 22)
 	trip_label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
 	trip_label.add_theme_constant_override("outline_size", 7)
 	trip_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
@@ -1179,7 +1182,7 @@ func refresh(dt: float) -> void:
 	_callout_t -= dt
 	callout_label.visible = _callout_t > 0.0
 	mission_strip.text = w.status_text()
-	trip_label.text = w.trip_text()
+	trip_label.text = w.phase_text()
 	finish_button.visible = w.can_finish() and not debrief.visible
 
 

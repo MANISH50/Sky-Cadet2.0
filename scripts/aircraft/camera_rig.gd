@@ -131,7 +131,7 @@ func update_camera(dt: float) -> void:
 			_shake = _shake.lerp(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake_amp, minf(1.0, dt * 20.0))
 			var eye := tf * (AircraftVisual.EYE_POS + _shake)
 			var look := Basis.from_euler(Vector3(look_pitch, look_yaw, 0), EULER_ORDER_YXZ)
-			global_transform = Transform3D(tf.basis * look, eye)
+			global_transform = Transform3D(tf.basis.orthonormalized() * look, eye)
 		"WIDE":
 			var want := tf.origin + tf.basis.z * 62.0 + Vector3.UP * 14.0
 			if _chase_pos == Vector3.ZERO:
