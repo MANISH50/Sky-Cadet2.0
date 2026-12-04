@@ -540,8 +540,354 @@
     ]
   },
   {
+    "id": "S1_level",
+    "title": "5. Fly Straight and Level",
+    "school": true,
+    "start": "airborne_level",
+    "start_alt": 5000,
+    "speed_helper": true,
+    "summary": "Flying School 1. Let go and the plane holds its height. Learn the green ring and hold 5000 ft.",
+    "steps": [
+      {
+        "text": "Welcome to Flying School! The plane is flying by itself at 5000 feet. The stick is in the middle, so it keeps its height and the wings level. Tap NEXT.",
+        "highlight": "yoke",
+        "why": "In SkyCadet the stick tells the plane WHAT to do: up/down = how fast to climb or go down, left/right = how much to turn. Middle = keep flying straight at this height."
+      },
+      {
+        "text": "Look at the green words at the top of the left screen. They always tell you what to do. Now: HOLD HEIGHT · STRAIGHT. Tap NEXT.",
+        "highlight": "pfd"
+      },
+      {
+        "text": "Try it: drag the stick a little {nose_up} and hold it. The plane climbs. Watch the climb number below.",
+        "highlight": "yoke",
+        "cond": "f.vs_fpm > 400",
+        "gesture": {
+          "type": "drag",
+          "dir": "nose_up",
+          "amount": 0.3
+        },
+        "check": "w.check_vs()"
+      },
+      {
+        "text": "Now let go of the stick. The plane stops climbing by itself.",
+        "highlight": "yoke",
+        "cond": "abs(f.vs_fpm) < 200 and w.stick_free",
+        "check": "w.check_vs()",
+        "min_time": 2.0
+      },
+      {
+        "text": "Your turn: keep 5000 ft and heading 090 for 20 seconds. If a green ring shows on the stick pad, move the handle into it. When the ring is in the middle, let go.",
+        "highlight": "yoke",
+        "on_start": "set_alt:5000",
+        "fd_hdg": 90,
+        "coach_hints": true,
+        "cond": "w.held('s1', abs(f.alt_ft - 5000) < 150 and w.hdg_off(90) < 10) > 20",
+        "eta": "20.0 - w.held_peek('s1')",
+        "timer_label": "Keep it",
+        "check": "w.check_alt(5000, 150) + '\\n' + w.check_hdg(90, 10)"
+      },
+      {
+        "text": "Straight and level - the most important skill of all. Well done!",
+        "say": "Well done."
+      }
+    ],
+    "fd_hdg": 90
+  },
+  {
+    "id": "S2_climb",
+    "title": "6. Climb and Level Off",
+    "school": true,
+    "start": "airborne_level",
+    "start_alt": 5000,
+    "speed_helper": true,
+    "summary": "Flying School 2. Climb with the green ring and stop exactly at 7000 ft.",
+    "steps": [
+      {
+        "text": "Climbing! The height to reach is the blue number at the top of the right tape: 7000. The green ring on the stick pad shows how much to climb. Tap NEXT.",
+        "highlight": "pfd",
+        "on_start": "set_alt:7000"
+      },
+      {
+        "text": "Move the handle {nose_up} into the green ring and keep it there. You climb about 1500 to 2000 feet per minute.",
+        "highlight": "yoke",
+        "gesture": {
+          "type": "drag",
+          "dir": "nose_up",
+          "amount": 0.3
+        },
+        "fd_hdg": 90,
+        "cond": "f.alt_ft > 6500",
+        "check": "w.check_alt(7000, 150) + '\\n' + w.check_vs()"
+      },
+      {
+        "text": "Nearly there! The ring moves back to the middle: follow it, then let go. The plane levels off at 7000.",
+        "highlight": "yoke",
+        "fd_hdg": 90,
+        "cond": "abs(f.alt_ft - 7000) < 150 and abs(f.vs_fpm) < 300",
+        "check": "w.check_alt(7000, 150)",
+        "eta": "w.eta_alt(7000)"
+      },
+      {
+        "text": "Hold 7000 ft for 10 seconds.",
+        "highlight": "yoke",
+        "fd_hdg": 90,
+        "coach_hints": true,
+        "cond": "w.held('s2', abs(f.alt_ft - 7000) < 150) > 10",
+        "eta": "10.0 - w.held_peek('s2')",
+        "timer_label": "Keep it",
+        "check": "w.check_alt(7000, 150)"
+      },
+      {
+        "text": "Climb, then level off: you've got it!",
+        "say": "Nice climb."
+      }
+    ],
+    "fd_hdg": 90
+  },
+  {
+    "id": "S3_turn",
+    "title": "7. Turns",
+    "school": true,
+    "start": "airborne_level",
+    "start_alt": 5000,
+    "speed_helper": true,
+    "summary": "Flying School 3. Bank to turn, roll out on the heading you want.",
+    "steps": [
+      {
+        "text": "Turning: move the stick LEFT or RIGHT to tilt the wings - the plane turns that way. Stick in the middle: the wings go level and the turn stops. Tap NEXT.",
+        "highlight": "yoke",
+        "why": "Planes turn by tilting (banking) the wings. SkyCadet never lets you tilt more than 25 degrees in Easy stick, which is what airliners use."
+      },
+      {
+        "text": "Turn RIGHT to heading 180 (the number at the bottom of the left screen). Move the handle RIGHT into the green ring.",
+        "highlight": "yoke",
+        "fd_hdg": 180,
+        "gesture": {
+          "type": "drag",
+          "dir": "right",
+          "amount": 0.5
+        },
+        "cond": "w.hdg_off(180) < 15",
+        "eta": "w.eta_heading(180)",
+        "check": "w.check_hdg(180, 10)"
+      },
+      {
+        "text": "Now let go: the wings level out and the turn stops at 180.",
+        "highlight": "yoke",
+        "fd_hdg": 180,
+        "cond": "w.hdg_off(180) < 10 and abs(f.roll_deg) < 5",
+        "hold": 1.5,
+        "check": "w.check_hdg(180, 10)"
+      },
+      {
+        "text": "Now turn LEFT, back to heading 090. Follow the green ring.",
+        "highlight": "yoke",
+        "fd_hdg": 90,
+        "gesture": {
+          "type": "drag",
+          "dir": "left",
+          "amount": 0.5
+        },
+        "cond": "w.hdg_off(90) < 10 and abs(f.roll_deg) < 5",
+        "hold": 1.5,
+        "eta": "w.eta_heading(90)",
+        "check": "w.check_hdg(90, 10)"
+      },
+      {
+        "text": "Smooth turns! Tilt to turn, middle to stop.",
+        "say": "Smooth turns."
+      }
+    ],
+    "fd_hdg": 90
+  },
+  {
+    "id": "S4_speed",
+    "title": "8. Speed Control",
+    "school": true,
+    "start": "airborne_level",
+    "start_alt": 5000,
+    "athr": false,
+    "start_thrust": 0.8,
+    "speed_helper": false,
+    "summary": "Flying School 4. Thrust makes you faster or slower. Keep 250 kt, then slow down to 210.",
+    "steps": [
+      {
+        "text": "Speed comes from THRUST (the lever on the right). More thrust = faster, less = slower. The speed helper is OFF in this lesson, so it's up to you. Tap NEXT.",
+        "highlight": "throttle",
+        "why": "Too fast can damage the plane (red band at the top of the speed tape); too slow and the wing stops lifting (stall). Watch the yellow arrow on the speed tape: it shows where the speed will be in 10 seconds."
+      },
+      {
+        "text": "The thrust is high and you're speeding up. Slide THRUST down to the green mark and keep the speed between 235 and 265 knots for 20 seconds.",
+        "highlight": "throttle",
+        "target": 0.48,
+        "gesture": {
+          "type": "drag",
+          "dir": "down",
+          "amount": 0.3
+        },
+        "cond": "w.held('s4a', abs(f.ias_kt - 250) < 15) > 20",
+        "eta": "20.0 - w.held_peek('s4a')",
+        "timer_label": "Keep it",
+        "check": "w.check_spd(250, 15)"
+      },
+      {
+        "text": "Now slow down to 210 knots: THRUST to idle (all the way down).",
+        "highlight": "throttle",
+        "target": 0.0,
+        "gesture": {
+          "type": "drag",
+          "dir": "down"
+        },
+        "cond": "s.throttle < 0.05",
+        "check": "w.check_spd(210, 10)"
+      },
+      {
+        "text": "Help it: drag the SPEED BRAKE out to the green mark. It makes drag, like opening your hand out of a car window.",
+        "highlight": "speedbrake",
+        "target": 0.5,
+        "gesture": {
+          "type": "drag",
+          "dir": "down",
+          "amount": 0.5
+        },
+        "cond": "f.ias_kt < 215",
+        "check": "w.check_spd(210, 10)",
+        "eta": "w.eta_speed(210)"
+      },
+      {
+        "text": "Speed brake back in: drag it to 0.",
+        "highlight": "speedbrake",
+        "target": 0.0,
+        "gesture": {
+          "type": "drag",
+          "dir": "up"
+        },
+        "cond": "s.speedbrake < 0.05",
+        "check": "w.check_spd(210, 15)"
+      },
+      {
+        "text": "Now add THRUST up to the green mark and keep the speed near 210 knots for 8 seconds.",
+        "highlight": "throttle",
+        "target": 0.42,
+        "gesture": {
+          "type": "drag",
+          "dir": "up",
+          "amount": 0.4
+        },
+        "cond": "w.held('s4b', abs(f.ias_kt - 210) < 15) > 8",
+        "eta": "8.0 - w.held_peek('s4b')",
+        "timer_label": "Keep it",
+        "check": "w.check_spd(210, 15)"
+      },
+      {
+        "text": "You control the speed! In missions the SPEED HELPER does this for you after takeoff.",
+        "say": "Good speed control."
+      }
+    ],
+    "fd_hdg": 90
+  },
+  {
+    "id": "S5_lane",
+    "title": "9. Follow the Pink Line",
+    "school": true,
+    "start": "airborne_route",
+    "start_alt": 6000,
+    "start_off_m": 2500,
+    "start_hdg_off": -30,
+    "speed_helper": true,
+    "summary": "Flying School 5. Get onto the route on the map and stay on it - your 'lane' in the sky.",
+    "steps": [
+      {
+        "text": "The PINK LINE on the map (middle screen) is your route - your lane in the sky. You are off to the side of it and pointing away. Tap NEXT.",
+        "highlight": "nd",
+        "on_start": "set_alt:6000",
+        "why": "The map turns with the plane: up on the map is where the nose points. The pink line goes from waypoint to waypoint, all the way to the runway."
+      },
+      {
+        "text": "Turn toward the pink line: move the handle into the green ring. The words under this box say how far you are from it.",
+        "highlight": "yoke",
+        "coach_hints": true,
+        "cond": "abs(w.xtk_m) < 500",
+        "check": "w.check_lane()"
+      },
+      {
+        "text": "On the line! Stay within half a kilometre of it for 30 seconds. Small moves only.",
+        "highlight": "nd",
+        "coach_hints": true,
+        "cond": "w.held('s5', abs(w.xtk_m) < 500) > 30",
+        "eta": "30.0 - w.held_peek('s5')",
+        "timer_label": "Keep it",
+        "check": "w.check_lane()"
+      },
+      {
+        "text": "Keep following the line until you pass the next waypoint (the white diamond on the map).",
+        "highlight": "yoke",
+        "coach_hints": true,
+        "cond": "w.wpt_passed >= 1",
+        "check": "w.check_lane()"
+      },
+      {
+        "text": "You can follow a route! That's how you get from one airport to the other.",
+        "say": "Great navigating."
+      }
+    ],
+    "to": "HBF"
+  },
+  {
+    "id": "S6_descend",
+    "title": "10. Go Down and Level Off",
+    "school": true,
+    "start": "airborne_level",
+    "start_alt": 7000,
+    "speed_helper": true,
+    "summary": "Flying School 6. Descend gently with the green ring and level off at 3000 ft.",
+    "steps": [
+      {
+        "text": "Going down works like climbing, the other way: the target height is now 3000 ft (blue number on the right tape). Tap NEXT.",
+        "highlight": "pfd",
+        "on_start": "set_alt:3000",
+        "why": "A gentle descent is about 1000 to 1500 feet per minute: comfortable for passengers and easy to stop."
+      },
+      {
+        "text": "Move the handle {nose_down} into the green ring and keep it there. You'll go down about 1500 feet per minute.",
+        "highlight": "yoke",
+        "gesture": {
+          "type": "drag",
+          "dir": "nose_down",
+          "amount": 0.3
+        },
+        "fd_hdg": 90,
+        "cond": "f.alt_ft < 3600",
+        "check": "w.check_alt(3000, 150) + '\\n' + w.check_vs()"
+      },
+      {
+        "text": "Getting close: follow the ring back to the middle and let go. The plane levels off at 3000.",
+        "highlight": "yoke",
+        "fd_hdg": 90,
+        "cond": "abs(f.alt_ft - 3000) < 150 and abs(f.vs_fpm) < 300",
+        "check": "w.check_alt(3000, 150)",
+        "eta": "w.eta_alt(3000)"
+      },
+      {
+        "text": "Hold 3000 ft for 10 seconds.",
+        "highlight": "yoke",
+        "fd_hdg": 90,
+        "coach_hints": true,
+        "cond": "w.held('s6', abs(f.alt_ft - 3000) < 150) > 10",
+        "eta": "10.0 - w.held_peek('s6')",
+        "timer_label": "Keep it",
+        "check": "w.check_alt(3000, 150)"
+      },
+      {
+        "text": "Smooth descent and a perfect level-off!",
+        "say": "Nicely done."
+      }
+    ],
+    "fd_hdg": 90
+  },
+  {
     "id": "L5_cruise",
-    "title": "5. Climb, Cruise & Autopilot",
+    "title": "11. Climb, Cruise & Autopilot",
     "summary": "Use the FCU: speed, heading and altitude selectors, autothrust and autopilot. Then hand-fly level.",
     "start": "airborne_climb",
     "steps": [
@@ -625,7 +971,7 @@
   },
   {
     "id": "L6_approach",
-    "title": "6. ILS Approach",
+    "title": "12. ILS Approach",
     "summary": "Slow down, configure flaps and gear on schedule, capture the localizer and glideslope.",
     "start": "approach",
     "steps": [
@@ -753,8 +1099,72 @@
     ]
   },
   {
+    "id": "S7_lineup",
+    "title": "13. Line Up with the Runway",
+    "school": true,
+    "start": "approach_hand",
+    "speed_helper": true,
+    "summary": "Flying School 7. Turn onto the runway's centre line far out, before going down.",
+    "steps": [
+      {
+        "text": "Landing starts with lining up. The runway's centre line reaches out into the sky. The pink diamond at the bottom of the left screen shows where it is. Tap NEXT.",
+        "highlight": "pfd",
+        "why": "Pilots line up 10 or more kilometres before the runway, so the last part is just a straight, gentle slide down."
+      },
+      {
+        "text": "Follow the green ring to turn onto the centre line. Watch the words below: they say where the runway is.",
+        "highlight": "yoke",
+        "coach_hints": true,
+        "cond": "abs(w.loc_dev) < 0.8 and w.hdg_off(90) < 15",
+        "check": "w.check_loc()"
+      },
+      {
+        "text": "Lined up! Keep the pink diamond in the middle for 20 seconds.",
+        "highlight": "pfd",
+        "coach_hints": true,
+        "cond": "w.held('s7', abs(w.loc_dev) < 0.8) > 20",
+        "eta": "20.0 - w.held_peek('s7')",
+        "timer_label": "Keep it",
+        "check": "w.check_loc()"
+      },
+      {
+        "text": "Perfectly lined up with the runway. Next: the glide path down to it.",
+        "say": "Lined up."
+      }
+    ]
+  },
+  {
+    "id": "S8_glide",
+    "title": "14. Follow the Glide Path",
+    "school": true,
+    "start": "final_far",
+    "speed_helper": true,
+    "summary": "Flying School 8. Judge the landing: slide down the 3-degree glide path to 500 ft.",
+    "steps": [
+      {
+        "text": "The glide path is a gentle slope down to the runway. The left screen tells you: TOO HIGH, ON PATH or TOO LOW. The green rings in the sky show it too. Tap NEXT.",
+        "highlight": "pfd",
+        "why": "Following the 3-degree glide path brings you to the runway at the right spot and speed. The red/white lights beside the runway (PAPI) show it too: 2 red + 2 white = on path."
+      },
+      {
+        "text": "Keep the handle in the green ring (about 700 feet per minute down) and stay ON PATH down to 500 feet.",
+        "highlight": "yoke",
+        "coach_hints": true,
+        "cond": "f.agl_ft < 500",
+        "check": "w.check_gs()"
+      },
+      {
+        "text": "500 feet: steady and on the glide path. In the Landing lesson you'll finish with the flare and touchdown.",
+        "say": "Five hundred, stable.",
+        "cond": "f.agl_ft < 2000",
+        "min_time": 3.0,
+        "eta": "3.0"
+      }
+    ]
+  },
+  {
     "id": "L7_landing",
-    "title": "7. Landing",
+    "title": "15. Landing",
     "summary": "Hand-fly the final approach, flare at 30 ft, touch down in the zone, reverse and brake.",
     "start": "final",
     "steps": [

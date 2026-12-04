@@ -488,6 +488,17 @@ func _build_instructor() -> void:
 	instr_text.custom_minimum_size = Vector2(760, 0)
 	instr_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(instr_text)
+	# Live "how am I doing" line (Flying School).
+	check_label = RichTextLabel.new()
+	check_label.bbcode_enabled = true
+	check_label.fit_content = true
+	check_label.scroll_active = false
+	check_label.add_theme_font_size_override("normal_font_size", 26)
+	check_label.add_theme_font_size_override("bold_font_size", 26)
+	check_label.add_theme_color_override("default_color", Color(0.55, 0.9, 1.0))
+	check_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	check_label.visible = false
+	vb.add_child(check_label)
 	# Wait timer: countdown text + bar.
 	timer_box = HBoxContainer.new()
 	timer_box.add_theme_constant_override("separation", 12)
@@ -631,7 +642,7 @@ func set_live_highlight(id: String) -> void:
 
 
 ## Countdown for waits: seconds < 0 hides it.
-func set_timer(seconds: float, fraction: float) -> void:
+func set_timer(seconds: float, fraction: float, label := "Wait") -> void:
 	if seconds < 0.0 or browse_index >= 0:
 		if timer_box.visible:
 			timer_box.visible = false
@@ -639,10 +650,25 @@ func set_timer(seconds: float, fraction: float) -> void:
 			call_deferred("_layout")
 		return
 	var s := int(ceil(seconds))
-	timer_label.text = "Wait  %d:%02d" % [s / 60, s % 60] if s > 0 else "Almost done..."
+	timer_label.text = "%s  %d:%02d" % [label, s / 60, s % 60] if s > 0 else "Almost done..."
 	timer_bar.value = clampf(fraction, 0.0, 1.0)
 	if not timer_box.visible:
 		timer_box.visible = true
+		instructor.reset_size()
+		call_deferred("_layout")
+
+
+var check_label: RichTextLabel
+
+
+## Live check line under the instruction ("" hides it).
+func set_check(text: String) -> void:
+	var on := text != "" and browse_index < 0
+	if on:
+		if check_label.text != text:
+			check_label.text = text
+	if check_label.visible != on:
+		check_label.visible = on
 		instructor.reset_size()
 		call_deferred("_layout")
 

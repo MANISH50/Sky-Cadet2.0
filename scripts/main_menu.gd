@@ -222,9 +222,19 @@ func show_home() -> void:
 
 
 func show_lessons() -> void:
-	_clear("Flight School", "Seven lessons take you from a cold, dark aircraft to a smooth touchdown. Each unlocks the next.")
+	_clear("Flight School", "Lessons take you from a cold, dark aircraft to a smooth touchdown. The FLYING SCHOOL lessons (green) teach one skill at a time between takeoff and landing - short, and you can repeat them as often as you like.")
+	var school_header := false
 	for i in GameState.lessons.size():
 		var l: Dictionary = GameState.lessons[i]
+		if l.get("school", false) and not school_header:
+			school_header = true
+			var h := Label.new()
+			h.text = "FLYING SCHOOL  ·  one skill at a time, after takeoff and before landing"
+			h.add_theme_font_size_override("font_size", 26)
+			h.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55))
+			_content.add_child(h)
+		elif not l.get("school", false):
+			school_header = false
 		var stars := int(GameState.progress.lessons.get(l.id, 0))
 		var id: String = l.id
 		_card(l.title, l.summary, stars, not GameState.lesson_unlocked(i), func(): GameState.start_lesson(id), "START")

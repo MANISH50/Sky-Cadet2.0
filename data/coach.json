@@ -878,6 +878,14 @@
   "do": "flare"
  },
  {
+  "id": "s_stable_500",
+  "kind": "hint",
+  "when": "not f.on_ground and w.landing_phase and f.agl_ft < 500 and f.agl_ft > 120 and w.unstable_reason != ''",
+  "text": "500 ft check: not steady - {unstable}. {unstable_fix}",
+  "highlight": "pfd",
+  "why": "Pilots check at 500 ft that speed, height, wheels and flaps are all right. If not, a real crew would GO AROUND (full thrust, climb) and try again. Fixing it early makes the landing easy."
+ },
+ {
   "id": "a_low",
   "kind": "step",
   "when": "w.hand_flying and w.landing_phase and w.height_hint == 1",

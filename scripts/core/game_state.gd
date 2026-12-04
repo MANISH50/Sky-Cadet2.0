@@ -153,9 +153,18 @@ func award_badge(id: String) -> bool:
 
 
 func lesson_unlocked(index: int) -> bool:
-	if index == 0:
+	if index == 0 or progress.lessons.has(lessons[index].id):
 		return true
-	return progress.lessons.has(lessons[index - 1].id)
+	if progress.lessons.has(lessons[index - 1].id):
+		return true
+	# Flying School lessons open together once the Takeoff lesson is done; the main course
+	# lessons need the previous main lesson (the school lessons in between are optional).
+	if lessons[index].get("school", false):
+		return progress.lessons.has("L4_takeoff")
+	for j in range(index - 1, -1, -1):
+		if not lessons[j].get("school", false):
+			return progress.lessons.has(lessons[j].id)
+	return false
 
 
 func mission_unlocked(index: int) -> bool:

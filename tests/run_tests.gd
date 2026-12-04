@@ -79,6 +79,9 @@ func _ready() -> void:
 	await test_history_and_timer()
 	await test_steady_stick()
 	await test_hand_fly_hints()
+	await test_servicing()
+	await test_easy_stick()
+	await test_flying_school()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -284,7 +287,7 @@ func test_lesson_conditions_parse() -> void:
 			if e.parse(c, ["s", "f", "w", "ap"]) != OK:
 				bad += 1
 				print("    bad condition in ", l.id, ": ", c, " -> ", e.get_error_text())
-	check(GameState.lessons.size() == 7, "7 lessons loaded")
+	check(GameState.lessons.size() == 15, "15 lessons loaded (7 + 8 Flying School)")
 	check(GameState.missions.size() >= 5, "missions loaded", str(GameState.missions.size()))
 	check(bad == 0, "all %d lesson conditions parse" % count)
 
@@ -1154,4 +1157,209 @@ func test_hand_fly_hints() -> void:
 	var tt: String = g.trip_text()
 	check("km to" in tt and "going down" in tt, "trip line shows distance and when to go down", tt)
 	g.queue_free()
+	await get_tree().process_frame
+
+
+# ============================================================ v4.4
+## A beginner who only keeps the handle in the green ring, sets the levers to the green marks
+## and taps NEXT can finish every Flying School lesson.
+func test_flying_school() -> void:
+	print("Flying School: a ring-following beginner completes every school lesson")
+	GameState.settings.assist = 0
+	for l in GameState.lessons:
+		if not l.get("school", false) or (OS.has_environment("ONLY_LESSON") and l.id != OS.get_environment("ONLY_LESSON")):
+			continue
+		var f = await _spawn({"mode": "lesson", "id": l.id})
+		f.set_physics_process(false)
+		f.audio.enabled = false
+		f.audio.voice_enabled = false
+		var dt := 1.0 / 60.0
+		var t := 0.0
+		var max_dev := 0.0
+		while t < 420.0 and not f.lesson.done and f.monitor.crash_reason == "":
+			var step: Dictionary = f.lesson.current()
+			if f.lesson.needs_next_button():
+				if f.lesson.step_time > 0.5:
+					f.lesson_next()
+			var h := str(step.get("highlight", ""))
+			if step.has("target") and f.lesson.step_time > 1.0:
+				if h == "throttle" and absf(f.sys.throttle - float(step.target)) > 0.01:
+					f.on_throttle_moved(float(step.target))
+				elif h == "speedbrake":
+					f.sys.speedbrake = float(step.target)
+			var ring: Vector2 = f._stick_target()
+			if ring == Vector2.INF:
+				ring = Vector2.ZERO
+			var e := YokePad._shape(ring.y)
+			var ai := YokePad._shape(ring.x)
+			# A step that asks for a stick move (and the ring says "let go"): do what the hand shows.
+			var gd := str(step.get("gesture", {}).get("dir", ""))
+			if ring == Vector2.ZERO and h == "yoke" and f.lesson.step_time > 2.0:
+				if gd == "nose_up":
+					e = 0.35
+				elif gd == "nose_down":
+					e = -0.35
+			_stick(f, e, ai)
+			f._sim_step(dt)
+			if int(t * 60.0) % 6 == 0:
+				f._update_help(0.1)
+			if OS.has_environment("SKY_DEBUG") and int(t * 60.0) % 300 == 0:
+				print("    t=%3.0f step=%d alt=%5.0f vs=%5.0f hdg=%3.0f ias=%3.0f thr=%.2f xtk=%5.0f loc=%.2f gs=%d ring=%s cmd=%.0f/%.0f" % [t, f.lesson.index, f.fm.alt_ft, f.fm.vs_fpm, f.fm.heading_deg, f.fm.ias_kt, f.sys.throttle, f.xtk_m, f.loc_dev, f.glide_state, ring, f.guidance.vs_cmd_fpm, f.guidance.bank_cmd])
+			t += dt
+		check(f.lesson.done and f.monitor.crash_reason == "", "Flying School '%s' completed by following the ring" % l.title, "step %d/%d after %.0f s %s" % [f.lesson.index, f.lesson.steps.size(), t, f.monitor.crash_reason])
+		get_tree().paused = false
+		f.queue_free()
+		await get_tree().process_frame
+	GameState.settings.assist = 1
+
+
+## Easy stick: the stick position is a climb rate / bank command; no over-climb, no porpoising.
+func test_easy_stick() -> void:
+	print("Easy stick: stick position = climb rate and bank")
+	var f = await _cruise_8000(0)
+	_stick(f, 1.0)
+	var max_pitch := 0.0
+	for i in 60 * 20:
+		f._sim_step(1.0 / 60.0)
+		max_pitch = maxf(max_pitch, f.fm.pitch_deg)
+	check(absf(f.fm.vs_fpm - 2000.0) < 300.0, "full stick held: climbs at about 2000 ft/min (not more and more)", "%.0f fpm" % f.fm.vs_fpm)
+	check(max_pitch < 18.0, "nose stays below 18 degrees", "%.1f" % max_pitch)
+	_stick(f, 0.0)
+	var alt_release: float = f.fm.alt_ft
+	_sim(f, 25.0)
+	check(absf(f.fm.vs_fpm) < 150.0 and f.fm.alt_ft - alt_release < 400.0, "let go: levels off smoothly", "%.0f fpm, +%.0f ft" % [f.fm.vs_fpm, f.fm.alt_ft - alt_release])
+	_stick(f, 0.0, 1.0)
+	_sim(f, 10.0)
+	check(absf(f.fm.roll_deg - 25.0) < 4.0, "full right stick: 25 degree bank, no more", "%.1f" % f.fm.roll_deg)
+	_stick(f, 0.0, 0.0)
+	_sim(f, 8.0)
+	check(absf(f.fm.roll_deg) < 3.0, "let go: wings level", "%.1f" % f.fm.roll_deg)
+	# The green ring is a command: it doesn't move when the handle moves.
+	f.ap.alt_sel = 10000
+	_sim(f, 1.0)
+	var r0: Vector2 = f._stick_target()
+	_stick(f, 0.3)
+	_sim(f, 0.5)
+	var r1: Vector2 = f._stick_target()
+	check(r0 != Vector2.INF and r0.y > 0.2 and r0.distance_to(r1) < 0.03, "the green ring stays still while the handle moves", "%s -> %s" % [r0, r1])
+	# A pilot who keeps the handle in the ring captures the new height.
+	for i in 60 * 120:
+		var g: Vector2 = f._stick_target()
+		if g == Vector2.INF:
+			g = Vector2.ZERO
+		_stick(f, YokePad._shape(g.y), YokePad._shape(g.x))
+		f._sim_step(1.0 / 60.0)
+	check(absf(f.fm.alt_ft - 10000.0) < 150.0 and absf(f.fm.vs_fpm) < 300.0, "following the ring climbs to 10000 ft and levels off", "%.0f ft, %.0f fpm" % [f.fm.alt_ft, f.fm.vs_fpm])
+	# Overspeed protection.
+	f.sys.throttle = 1.0
+	f.ap.athr_on = false
+	_stick(f, -1.0)
+	var max_kt := 0.0
+	for i in 60 * 40:
+		f._sim_step(1.0 / 60.0)
+		max_kt = maxf(max_kt, f.fm.ias_kt)
+	check(max_kt < f.fm.vmo_kt + 4.0, "full thrust and full dive: speed stays under the limit", "%.0f kt (VMO %d)" % [max_kt, int(f.fm.vmo_kt)])
+	check(f.monitor.crash_reason == "", "no crash")
+	f.queue_free()
+	await get_tree().process_frame
+	GameState.settings.assist = 1
+
+
+## Servicing checks (from the mechanical audit).
+func test_servicing() -> void:
+	print("servicing: engines, reverse, trim, takeoff guidance, autothrust, route")
+	# Climb thrust in level flight no longer runs away past the maximum speed.
+	var fm := new_fm()
+	var sys := AircraftSystems.new()
+	sys.set_airborne(0, false)
+	sys.throttle = 0.82
+	fm.gear_pos = 0.0
+	fm.place_in_air(Vector3(0, 1500, 0), 90.0, 250.0, 0.0)
+	var ap := Autopilot.new()
+	ap.alt_sel = 1500 * FlightModel.M_TO_FT
+	ap.engage(fm)
+	for i in 60 * 240:
+		var o := ap.update(1.0 / 60.0, fm, sys)
+		fm.elevator = o.get("elevator", 0.0)
+		fm.aileron = o.get("aileron", 0.0)
+		sys.update(1.0 / 60.0, fm)
+		fm.step(1.0 / 60.0)
+	check(fm.ias_kt < fm.vmo_kt, "climb thrust, level flight at 5000 ft settles below VMO", "%.0f kt" % fm.ias_kt)
+	# Auto-trim: after a pull and release the nose doesn't keep rising (Pro-style raw aircraft with auto-trim).
+	var fm2 := new_fm()
+	fm2.gear_pos = 0.0
+	fm2.place_in_air(Vector3(0, 2000, 0), 90.0, 250.0, 0.0)
+	var sys2 := AircraftSystems.new()
+	sys2.set_airborne(0, false)
+	sys2.throttle = 0.6
+	fm2.elevator = 0.6
+	for i in 90:
+		sys2.update(1.0 / 60.0, fm2)
+		fm2.step(1.0 / 60.0)
+	fm2.elevator = 0.0
+	var p0 := fm2.pitch_deg
+	var pmax := p0
+	for i in 60 * 10:
+		sys2.update(1.0 / 60.0, fm2)
+		fm2.step(1.0 / 60.0)
+		pmax = maxf(pmax, fm2.pitch_deg)
+	check(pmax - p0 < 3.0, "after a pull and release the nose doesn't keep rising", "%.1f -> max %.1f" % [p0, pmax])
+	# Reverse thrust: ground spoilers and autobrake stay working; reverse stows by itself.
+	var fm3 := new_fm()
+	var sys3 := AircraftSystems.new()
+	sys3.set_engines_running()
+	sys3.parking_brake = false
+	sys3.spoilers_armed = true
+	sys3.autobrake = 2
+	fm3.place_on_ground(Vector3.ZERO, 90.0)
+	fm3.vel = Vector3(65, 0, 0)
+	sys3.reverse = true
+	sys3.throttle = 0.0
+	var spoilers_ok := true
+	for i in 60 * 30:
+		sys3.update(1.0 / 60.0, fm3)
+		fm3.step(1.0 / 60.0)
+		if fm3.gs_kt > 45.0 and not sys3.ground_spoilers_deployed:
+			spoilers_ok = false
+	check(spoilers_ok, "reverse keeps the ground spoilers / autobrake working")
+	check(not sys3.reverse and fm3.gs_kt < 30.0, "reverse stows itself when slow (never drives backwards)", "%s %.0f kt" % [sys3.reverse, fm3.gs_kt])
+	check(fm3.vel.dot(Vector3(1, 0, 0)) >= 0.0, "the plane never rolls backwards")
+	# Failed engine: fuel off secures it, then it can be restarted.
+	var sys4 := AircraftSystems.new()
+	sys4.set_engines_running()
+	sys4.fail_engine(0)
+	sys4.engines[0].fuel = false
+	sys4.update(1.0 / 60.0, new_fm())
+	check(sys4.engines[0].state == AircraftSystems.Eng.OFF, "failed engine: fuel off -> off, ready for a restart")
+	# Takeoff guidance never asks for a tail strike.
+	var f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f._apply_start("runway")
+	f.atc.set_state(ATC.S.TAKEOFF)
+	f.sys.parking_brake = false
+	f.sys.throttle = 1.0
+	var max_fd := 0.0
+	var max_pitch := 0.0
+	var max_kt := 0.0
+	var vs: Dictionary = f.fm.v_speeds()
+	for i in 60 * 70:
+		var fmx: FlightModel = f.fm
+		if fmx.ias_kt > vs.vr - 3:
+			var e := clampf((f.guidance.fd_pitch - fmx.pitch_deg) * 0.12 - rad_to_deg(fmx.q) * 0.05, -0.6, 0.6) if f.guidance.valid else 0.0
+			_stick(f, e)
+		if fmx.agl_ft > 50:
+			f.sys.gear_down = false
+		f._sim_step(1.0 / 60.0)
+		if f.guidance.valid:
+			max_fd = maxf(max_fd, f.guidance.fd_pitch)
+		if fmx.on_ground:
+			max_pitch = maxf(max_pitch, fmx.pitch_deg)
+		if fmx.flaps_deg > 0.5 and not fmx.on_ground:
+			max_kt = maxf(max_kt, fmx.ias_kt)
+	check(max_fd <= 15.01, "takeoff guidance never asks for more than 15 degrees", "%.1f" % max_fd)
+	check(not f.fm.tail_strike, "following the guidance on the runway: no tail strike", "max %.1f deg on the ground" % max_pitch)
+	check(max_kt < f.fm.flap_limit_kt(5.0), "takeoff climb with flaps out stays below the flap speed", "%.0f kt" % max_kt)
+	check(f.ap.athr_on and f.speed_helper_engaged, "speed helper switched autothrust on after takeoff (Normal)")
+	f.queue_free()
 	await get_tree().process_frame

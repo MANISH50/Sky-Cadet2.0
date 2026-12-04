@@ -320,6 +320,9 @@ func place_in_air(position: Vector3, hdg_deg: float, speed_kt: float, flight_pat
 	basis = Basis.from_euler(Vector3(gam + a, -deg_to_rad(hdg_deg), 0.0), EULER_ORDER_YXZ)
 	q = 0.0; p = 0.0; r = 0.0
 	on_ground = false
+	tas = spd
+	var gh: float = ground_height.call(pos.x, pos.z)
+	agl = pos.y - gear_height - gh
 
 
 # ======================================================================= simulation step

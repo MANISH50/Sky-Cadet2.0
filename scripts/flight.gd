@@ -98,6 +98,8 @@ func _ready() -> void:
 	if mode == "lesson":
 		data = GameState.lesson_by_id(session.id)
 		start = data.get("start", "gate_cold")
+		from = str(data.get("from", "SKC"))
+		to = str(data.get("to", "SKC"))
 		passengers = 0
 	elif mode == "mission":
 		data = GameState.mission_by_id(session.id)
@@ -202,7 +204,7 @@ func _ready() -> void:
 		dest_ap.set_bridge(false, true)
 	fuel_start = fm.fuel_kg
 	_build_route()
-	if start == "approach" or start == "final":
+	if start in ["approach", "final", "approach_hand", "final_far"]:
 		route_index = route.size() - 1   # already being vectored to the runway
 	_set_approach(dest)
 	_prev_ias = fm.ias_kt
@@ -244,7 +246,7 @@ func _apply_start(start: String) -> void:
 			origin_ap.set_bridge(false, true)
 			pushback_state = "done"
 			atc.set_state(ATC.S.STARTUP)
-		"runway_hold", "runway", "airborne_climb", "approach", "final":
+		"runway_hold", "runway", "airborne_climb", "approach", "final", "airborne_level", "airborne_route", "approach_hand", "final_far":
 			origin_ap.set_bridge(false, true)
 	match start:
 		"runway_hold":
@@ -315,6 +317,74 @@ func _apply_start(start: String) -> void:
 			var h := tan(deg_to_rad(3.0)) * (dist + 300.0) + fm.gear_height
 			fm.place_in_air(thr + Vector3(-dist, h, 0), 90.0, vs.vapp, -3.0)
 			ap.spd_sel = vs.vapp
+			ap.athr_on = true
+			ap.alt_sel = 3000
+			atc.set_state(ATC.S.LANDING)
+			monitor.took_off = true
+		"airborne_level", "airborne_route":
+			# Flying School: cruising, clean, autothrust holding the speed.
+			var alt := float(data.get("start_alt", 5000.0))
+			var kt := float(data.get("start_kt", minf(250.0, fm.vmo_kt - 40.0)))
+			var hdg := float(data.get("start_hdg", 90.0))
+			sys.set_airborne(0, false)
+			sys.throttle = 0.55
+			sys.seatbelt_sign = true
+			fm.flaps_deg = 0.0
+			fm.gear_pos = 0.0
+			var p: Vector3 = origin.origin + Vector3(18000, alt / FlightModel.M_TO_FT, 0)
+			if start == "airborne_route":
+				# Off to the side of the route leg (the pink line), pointing away from it.
+				var a: Vector3 = origin.threshold + FlightModel.heading_vector(deg_to_rad(float(origin.heading))) * (float(origin.length) + 7000.0)
+				var b: Vector3 = dest.threshold - FlightModel.heading_vector(deg_to_rad(float(dest.heading))) * 18000.0
+				var leg := Vector3(b.x - a.x, 0, b.z - a.z)
+				var to_mid := leg.length() * 0.5     # the CRUISE waypoint is half-way
+				leg = leg.normalized()
+				var left := Vector3(leg.z, 0, -leg.x)
+				p = a + leg * maxf(to_mid - 16000.0, 3000.0) + left * float(data.get("start_off_m", 2000.0))
+				p.y = alt / FlightModel.M_TO_FT
+				hdg = fposmod(rad_to_deg(atan2(leg.x, -leg.z)) + float(data.get("start_hdg_off", -30.0)), 360.0)
+			fm.place_in_air(p, hdg, kt, 0.0)
+			atc.set_state(ATC.S.DEPARTURE)
+			ap.alt_sel = roundf(alt)
+			ap.spd_sel = roundf(kt)
+			ap.hdg_sel = roundf(hdg)
+			ap.athr_on = bool(data.get("athr", true))
+			if not ap.athr_on:
+				sys.throttle = float(data.get("start_thrust", 0.55))
+			monitor.took_off = true
+		"approach_hand":
+			# Flying School: 16 km out at 3000 ft, left of the runway centre line, 30 degrees to it.
+			sys.set_airborne(1, false)
+			sys.seatbelt_sign = true
+			sys.landing_lights = true
+			fm.flaps_deg = 1.0
+			fm.gear_pos = 0.0
+			var thr2: Vector3 = dest.threshold
+			var dir2 := FlightModel.heading_vector(deg_to_rad(float(dest.heading)))
+			var left2 := Vector3(dir2.z, 0, -dir2.x)
+			var p2: Vector3 = thr2 - dir2 * 16000.0 + left2 * 3500.0
+			p2.y = 914.0
+			fm.place_in_air(p2, float(dest.heading) + 30.0, minf(200.0, fm.vmo_kt - 50.0), 0.0)
+			ap.alt_sel = 3000
+			ap.spd_sel = roundf(minf(200.0, fm.vmo_kt - 50.0))
+			ap.hdg_sel = roundf(float(dest.heading) + 30.0)
+			ap.athr_on = true
+			atc.set_state(ATC.S.APPROACH)
+			monitor.took_off = true
+		"final_far":
+			# Flying School: 12 km out on the centre line and the glide path, ready to land.
+			sys.set_airborne(4, true)
+			sys.spoilers_armed = true
+			sys.autobrake = 2
+			sys.seatbelt_sign = true
+			fm.flaps_deg = 30.0
+			fm.gear_pos = 1.0
+			var vs3 := fm.v_speeds()
+			var thr3: Vector3 = dest.threshold
+			var dist3 := 12000.0
+			var h3 := tan(deg_to_rad(3.0)) * (dist3 + 300.0) + fm.gear_height
+			fm.place_in_air(thr3 + Vector3(-dist3, h3, 0), float(dest.heading), vs3.vapp, -3.0)
+			ap.spd_sel = vs3.vapp
 			ap.athr_on = true
 			ap.alt_sel = 3000
 			atc.set_state(ATC.S.LANDING)
@@ -500,6 +570,7 @@ func _update_route() -> void:
 	# Passed when close, or once abeam (no circling back to a missed waypoint).
 	if (d.length() < 3000.0 or along_to_go < 0.0) and route_index < route.size() - 1:
 		route_index += 1
+		wpt_passed += 1
 		_post_message("WPT " + route[route_index].name, 0)
 		_update_route()
 		return
@@ -942,6 +1013,72 @@ func _update_fly_hints() -> void:
 		turn_hint = 3
 
 
+## Plain words for the PFD command line: what the green guide wants right now.
+func command_text() -> String:
+	if not guidance_on or not guidance.valid or fm.on_ground or ap.ap_on or not monitor.took_off or guidance.mode == "TAKEOFF":
+		return ""
+	var parts := []
+	var vs := guidance.vs_cmd_fpm
+	var appr := guidance.mode == "APPROACH"
+	if vs > 300.0:
+		parts.append("CLIMB %d" % int(roundf(vs / 100.0) * 100.0))
+	elif vs < -300.0:
+		parts.append(("GLIDE DOWN %d" if appr else "GO DOWN %d") % int(roundf(-vs / 100.0) * 100.0))
+	else:
+		parts.append("HOLD HEIGHT")
+	var b := guidance.bank_cmd
+	if b > 5.0:
+		parts.append("TURN RIGHT")
+	elif b < -5.0:
+		parts.append("TURN LEFT")
+	else:
+		parts.append("STRAIGHT")
+	return "  ·  ".join(parts)
+
+
+## Landing judgment on the approach: -1 too low, 0 on the glide path, 1 too high, 2 = not on approach.
+var glide_state: int:
+	get:
+		if guidance.mode != "APPROACH" or fm.on_ground:
+			return 2
+		var e := guidance.vertical_error_m * FlightModel.M_TO_FT
+		var tol := clampf(fm.agl_ft * 0.06, 25.0, 120.0)
+		if e > tol:
+			return 1
+		if e < -tol:
+			return -1
+		return 0
+
+
+## Stable-approach check (500 ft): "" when everything is right, otherwise what is wrong.
+var unstable_reason: String:
+	get:
+		if fm.on_ground or not landing_phase:
+			return ""
+		if not sys.gear_down:
+			return "the wheels are not down"
+		if sys.flaps_lever < 3:
+			return "flaps are not set for landing"
+		if fm.ias_kt > vapp + 20.0:
+			return "too fast"
+		if fm.ias_kt < vapp - 8.0:
+			return "too slow"
+		if guidance.mode == "APPROACH" and absf(guidance.vertical_error_m * FlightModel.M_TO_FT) > 120.0:
+			return "too high" if guidance.vertical_error_m > 0.0 else "too low"
+		return ""
+
+var unstable_fix: String:
+	get:
+		match unstable_reason:
+			"the wheels are not down": return "Tap GEAR now."
+			"flaps are not set for landing": return "Drag FLAPS down to 30."
+			"too fast": return "Slide THRUST down a little."
+			"too slow": return "Slide THRUST up a little."
+			"too high": return "Move the handle into the green ring to go down a bit faster."
+			"too low": return "Move the handle into the green ring to level off a little."
+		return ""
+
+
 ## Distance (km) until it is time to start going down; 0 once the descent has started.
 var tod_km: float:
 	get:
@@ -1019,6 +1156,7 @@ func _update_help(delta: float) -> void:
 	_help_idle += delta
 	_help_since_demo += delta
 	_update_timer(step)
+	_update_check(step, delta)
 	var rg := _recovery_ghost(step)
 	ui.yoke.live = false
 	if step.get("kind", "") != "recover":
@@ -1086,11 +1224,11 @@ func _update_timer(step: Dictionary) -> void:
 		ui.set_timer(-1.0, 0.0)
 		return
 	# A countdown should never jump back up: keep it moving down smoothly.
-	if _eta_last >= 0.0 and eta > _eta_last:
+	if _eta_last >= 0.0 and eta > _eta_last and not step.has("timer_label"):
 		eta = _eta_last
 	_eta_last = maxf(eta - get_physics_process_delta_time() * 0.0, 0.0)
 	_eta_start = maxf(_eta_start, eta)
-	ui.set_timer(eta, 1.0 - eta / maxf(_eta_start, 0.1))
+	ui.set_timer(eta, 1.0 - eta / maxf(_eta_start, 0.1), str(step.get("timer_label", "Wait")))
 
 
 ## Where the stick should go to recover (shown as a target ring on the stick pad).
@@ -1687,12 +1825,131 @@ func _on_crash(reason: String) -> void:
 
 
 func _on_lesson_step(index: int, step: Dictionary) -> void:
+	if step.has("on_start") and not _started_steps.has(index):
+		_started_steps[index] = true
+		for a in str(step.on_start).split(";"):
+			coach_do(a.strip_edges())
 	var text := LessonRunner.format_text(str(step.get("text", "")), lesson_tokens())
 	ui.show_instruction(str(data.title), text, index + 1, lesson.steps.size(), lesson.needs_next_button(), str(step.get("why", "")), "FLIGHT INSTRUCTOR", false, str(step.get("highlight", "")))
 	var say := str(step.get("say", ""))
 	if say != "":
 		audio.say(say)
 	audio.chime("click")
+
+
+var _started_steps := {}
+var _check_expr: Expression
+var _check_src := ""
+var _check_t := 0.0
+
+
+## Live "how am I doing" line for lesson steps with a "check" expression (returns a String).
+func _update_check(step: Dictionary, delta: float) -> void:
+	var src: String = str(step.get("check", "")) if _help_key.begins_with("l:") or lesson_hand_hints else ""
+	if src == "":
+		ui.set_check("")
+		_check_src = ""
+		return
+	_check_t -= delta
+	if src == _check_src and _check_t > 0.0:
+		return
+	_check_t = 0.25
+	if src != _check_src:
+		_check_src = src
+		_check_expr = Expression.new()
+		if _check_expr.parse(src, ["s", "f", "w", "ap"]) != OK:
+			_check_expr = null
+	if _check_expr == null:
+		return
+	var v = _check_expr.execute([sys, fm, self, ap], null, false)
+	ui.set_check("" if _check_expr.has_execute_failed() else str(v))
+
+
+# ---- Flying School helpers for lesson conditions and live check lines
+var _held := {}
+var wpt_passed := 0
+
+## Seconds that a condition has been true without a break (call once per sim step from a lesson condition).
+func held(key: String, cond: bool) -> float:
+	_held[key] = float(_held.get(key, 0.0)) + _last_dt if cond else 0.0
+	return _held[key]
+
+
+func held_peek(key: String) -> float:
+	return float(_held.get(key, 0.0))
+
+
+## How far the heading is from a wanted heading, degrees (always positive).
+func hdg_off(target: float) -> float:
+	return absf(wrapf(target - fm.heading_deg, -180.0, 180.0))
+
+
+## Heading the current lesson step wants the green guide to fly (-1 = follow the route).
+var lesson_hdg: float:
+	get: return float(lesson.current().get("fd_hdg", data.get("fd_hdg", -1.0))) if lesson else -1.0
+
+var stick_free: bool:
+	get: return absf(ui.elevator) < 0.05 and absf(ui.aileron) < 0.05
+
+
+static func _ok(good: bool) -> String:
+	return "  [color=#7dff9a]✓ good[/color]" if good else ""
+
+
+func check_alt(target: float, tol: float) -> String:
+	var d := fm.alt_ft - target
+	var hint := ""
+	if d < -tol:
+		hint = "  - go UP"
+	elif d > tol:
+		hint = "  - go DOWN"
+	return "Height [b]%d[/b] ft  (want %d)%s%s" % [int(roundf(fm.alt_ft / 10.0) * 10.0), int(target), hint, _ok(absf(d) <= tol)]
+
+
+func check_hdg(target: float, tol: float) -> String:
+	var e := wrapf(target - fm.heading_deg, -180.0, 180.0)
+	var hint := ""
+	if e > tol:
+		hint = "  - turn RIGHT"
+	elif e < -tol:
+		hint = "  - turn LEFT"
+	return "Heading [b]%03d[/b]  (want %03d)%s%s" % [int(roundf(fm.heading_deg)) % 360, int(target), hint, _ok(absf(e) <= tol)]
+
+
+func check_spd(target: float, tol: float) -> String:
+	var d := fm.ias_kt - target
+	var hint := ""
+	if d < -tol:
+		hint = "  - more THRUST"
+	elif d > tol:
+		hint = "  - less THRUST"
+	return "Speed [b]%d[/b] kt  (want %d)%s%s" % [int(roundf(fm.ias_kt)), int(target), hint, _ok(absf(d) <= tol)]
+
+
+func check_vs() -> String:
+	return "Climbing [b]%d[/b] ft/min" % int(roundf(fm.vs_fpm / 50.0) * 50.0) if fm.vs_fpm >= 0.0 else "Going down [b]%d[/b] ft/min" % int(roundf(-fm.vs_fpm / 50.0) * 50.0)
+
+
+func check_lane() -> String:
+	var km := absf(xtk_m) / 1000.0
+	if km < 0.5:
+		return "On the pink line (%.1f km)%s" % [km, _ok(true)]
+	return "[b]%.1f km %s[/b] of the pink line  - turn %s" % [km, "RIGHT" if xtk_m > 0.0 else "LEFT", "LEFT" if xtk_m > 0.0 else "RIGHT"]
+
+
+func check_loc() -> String:
+	var dots := float(ils.get("loc_deg", 0.0)) / 0.8
+	if absf(dots) < 1.0:
+		return "Lined up with the runway%s" % _ok(true)
+	return "Runway is to the [b]%s[/b]  (%.1f dots)" % ["LEFT" if dots > 0.0 else "RIGHT", absf(dots)]
+
+
+func check_gs() -> String:
+	match glide_state:
+		0: return "ON the glide path%s   %d ft" % [_ok(true), int(fm.agl_ft)]
+		1: return "[b]TOO HIGH[/b] - go down a bit faster   %d ft" % int(fm.agl_ft)
+		-1: return "[b]TOO LOW[/b] - go down slower   %d ft" % int(fm.agl_ft)
+	return ""
 
 
 func lesson_tokens() -> Dictionary:
@@ -1702,7 +1959,9 @@ func lesson_tokens() -> Dictionary:
 		"target_alt": int(ap.alt_sel), "turn": "RIGHT" if turn_hint > 0 else "LEFT",
 		"level": "RIGHT" if fm.roll_deg < 0.0 else "LEFT", "dest": str(dest.get("name", "")) if dest else "",
 		"nose_up": "UP" if GameState.settings.get("invert_pitch", false) else "DOWN",
-		"nose_down": "DOWN" if GameState.settings.get("invert_pitch", false) else "UP"}
+		"nose_down": "DOWN" if GameState.settings.get("invert_pitch", false) else "UP",
+		"unstable": unstable_reason, "unstable_fix": unstable_fix,
+		"plane": fm.type_name}
 
 
 # ===================================================================== UI actions

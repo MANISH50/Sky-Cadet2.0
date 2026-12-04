@@ -71,10 +71,12 @@ func _approach(fm: FlightModel, dev: Dictionary) -> void:
 	var target_alt := gs_alt
 	if gs_alt > fm.pos.y + 40.0:
 		target_alt = fm.pos.y          # below the glide path: hold level until it comes down to us
+	elif absf(float(dev.cross_m)) > 600.0 and fm.pos.y - gs_alt < 150.0:
+		target_alt = fm.pos.y          # line up first, then go down (unless far too high)
 	var cross: float = dev.cross_m
 	var target_hdg: float = float(w.dest.heading) - clampf(cross * 0.03, -30.0, 30.0)
 	var vs_t := -fm.gs_kt / FlightModel.MS_TO_KT * GS_TAN + clampf((target_alt - fm.pos.y) * 0.12, -4.0, 4.0)
-	if gs_alt > fm.pos.y + 40.0:
+	if target_alt == fm.pos.y:
 		vs_t = clampf((target_alt - fm.pos.y) * 0.1, -3.0, 3.0)
 	_commands(fm, target_hdg, vs_t)
 	lateral_error_m = cross
@@ -100,6 +102,10 @@ func _nav(fm: FlightModel) -> void:
 	var target_hdg := fposmod(rad_to_deg(atan2(to.x, -to.y)), 360.0)
 	if float(w.nav_course) >= 0.0:
 		target_hdg = float(w.nav_course)     # follow the pink line, not just point at the waypoint
+	var lh: float = float(w.lesson_hdg)
+	if lh >= 0.0:
+		target_hdg = lh                      # a Flying School step asks for a heading
+		to = Vector2(sin(deg_to_rad(lh)), -cos(deg_to_rad(lh))) * 4500.0
 	var target_alt: float = float(w.ap.alt_sel) / FlightModel.M_TO_FT
 	var vs_t := clampf((target_alt - fm.pos.y) * 0.08, -9.0, 10.0)
 	# Initial climb with takeoff thrust and flaps out: climb steeply enough to hold about V2 + 15

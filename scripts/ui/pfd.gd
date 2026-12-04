@@ -50,6 +50,7 @@ func _draw() -> void:
 	_draw_heading(fm, Rect2(Vector2(att_r.position.x, size.y - 42 * s), Vector2(att_r.size.x, 38 * s)), s)
 	_draw_fma(fm, s)
 	_draw_ils(fm, att_c, att_r, s)
+	_draw_guide(fm, att_c, att_r, s)
 	draw_rect(r, Color(0.25, 0.25, 0.25), false, 2)
 
 
@@ -204,8 +205,8 @@ func _draw_speed(fm: FlightModel, sys: AircraftSystems, r: Rect2, s: float) -> v
 			var y := cy - (float(item[1]) - ias) * ppk
 			if y > r.position.y and y < r.end.y:
 				_txt(Vector2(r.end.x + 1 * s, y + 6 * s), item[0], item[2], int(16 * s))
-	# Selected speed bug.
-	if w.ap.athr_on or w.ap.ap_on:
+	# Selected speed bug (also shown to beginners as the "target speed").
+	if w.ap.athr_on or w.ap.ap_on or w.assist_level == 0:
 		var sel: float = w.ap.spd_sel
 		var y := clampf(cy - (sel - ias) * ppk, r.position.y, r.end.y)
 		draw_colored_polygon(PackedVector2Array([Vector2(r.end.x, y), Vector2(r.end.x + 10 * s, y - 7 * s), Vector2(r.end.x + 10 * s, y + 7 * s)]), MAGENTA)
@@ -220,7 +221,7 @@ func _draw_speed(fm: FlightModel, sys: AircraftSystems, r: Rect2, s: float) -> v
 	_txt(Vector2(r.position.x, cy + 8 * s), str(int(roundf(ias))), WHITE, int(20 * s), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	if fm.mach > 0.45:
 		_txt(Vector2(r.position.x, r.end.y + 18 * s), ".%02d" % int(fm.mach * 100), GREEN, int(16 * s))
-	if w.ap.athr_on or w.ap.ap_on:
+	if w.ap.athr_on or w.ap.ap_on or w.assist_level == 0:
 		_txt(Vector2(r.position.x, r.position.y - 4 * s), str(int(w.ap.spd_sel)), MAGENTA, int(16 * s), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 
@@ -261,6 +262,10 @@ func _draw_vs(fm: FlightModel, r: Rect2, s: float) -> void:
 	for v in [-6000, -2000, -1000, 0, 1000, 2000, 6000]:
 		var y := cy - _vs_scale(v) * h
 		draw_line(Vector2(r.position.x, y), Vector2(r.position.x + 6 * s, y), WHITE, 1)
+	# Wanted climb/descent (beginner guide): cyan mark - bring the needle to it.
+	if w.guidance_on and w.guidance.valid and not fm.on_ground and not w.ap.ap_on and w.assist_level == 0:
+		var yt := cy - _vs_scale(w.guidance.vs_cmd_fpm) * h
+		draw_colored_polygon(PackedVector2Array([Vector2(r.position.x, yt), Vector2(r.position.x - 9 * s, yt - 6 * s), Vector2(r.position.x - 9 * s, yt + 6 * s)]), CYAN)
 	var vs := fm.vs_fpm
 	var y := cy - _vs_scale(vs) * h
 	var col := GREEN if absf(vs) < 6000 else AMBER
@@ -349,3 +354,22 @@ func _draw_ils(fm: FlightModel, c: Vector2, rect: Rect2, s: float) -> void:
 	for i in [-2, -1, 1, 2]:
 		draw_arc(Vector2(gx, c.y + i * dot), 3 * s, 0, TAU, 8, WHITE, 1.5)
 	draw_colored_polygon(PackedVector2Array([Vector2(gx - 6 * s, gy), Vector2(gx, gy - 7 * s), Vector2(gx + 6 * s, gy), Vector2(gx, gy + 7 * s)]), MAGENTA)
+
+
+## Beginner guide: one line of plain words (what the green guide wants) and, on the landing
+## approach, a big TOO HIGH / ON PATH / TOO LOW judgment.
+func _draw_guide(fm: FlightModel, c: Vector2, rect: Rect2, s: float) -> void:
+	if w.assist_level == 2:
+		return
+	var t: String = w.command_text() if w.assist_level == 0 else ""
+	if t != "":
+		var box := Rect2(Vector2(rect.position.x - 20 * s, rect.position.y + 2 * s), Vector2(rect.size.x + 40 * s, 22 * s))
+		draw_rect(box, Color(0, 0, 0, 0.55))
+		_txt(Vector2(box.position.x, box.position.y + 17 * s), t, GREEN, int(15 * s), HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
+	var gs: int = w.glide_state
+	if gs != 2 and w.guidance_on and fm.agl_ft > 60.0:
+		var words: String = ["TOO LOW", "ON PATH", "TOO HIGH"][gs + 1]
+		var col: Color = [AMBER, GREEN, AMBER][gs + 1]
+		var y := rect.position.y + 48 * s
+		draw_rect(Rect2(Vector2(c.x - 60 * s, y - 18 * s), Vector2(120 * s, 24 * s)), Color(0, 0, 0, 0.6))
+		_txt(Vector2(c.x - 60 * s, y), words, col, int(18 * s), HORIZONTAL_ALIGNMENT_CENTER, 120 * s)
