@@ -6,6 +6,8 @@ extends Node3D
 const AIRPORTS := {
 	"SKC": {"name": "Cadet International", "origin": Vector3(0, 0, 0)},
 	"HBF": {"name": "Harbor Field", "origin": Vector3(92000, 0, -6000)},
+	# A short island strip out at sea (Prop 72 and Jet 190 only).
+	"GUL": {"name": "Gull Island", "origin": Vector3(40500, 0, 31800), "runway_length": 1600.0, "island": true},
 }
 const MIN_X := -45000.0
 const MAX_X := 135000.0
@@ -53,6 +55,12 @@ func ground_height(x: float, z: float) -> float:
 		var dx := x - o.x
 		var dz := z - o.z
 		var d := sqrt(dx * dx + dz * dz)
+		if AIRPORTS[code].get("island", false):
+			# Island: a flat airfield with shallow water round it, open sea beyond.
+			if d < 9000.0:
+				h = maxf(h, lerpf(-30.0, h, smoothstep(5000.0, 9000.0, d)))
+				h = lerpf(h, 0.0, 1.0 - smoothstep(2300.0, 3400.0, d))
+			continue
 		var flat := 1.0 - smoothstep(3500.0, 7500.0, d)
 		# Approach/departure corridor along the runway (east-west).
 		var corridor := (1.0 - smoothstep(1500.0, 4000.0, absf(dz))) * (1.0 - smoothstep(14000.0, 26000.0, absf(dx)))
@@ -91,6 +99,8 @@ func build(p_time_h: float, p_visibility: float) -> void:
 	for code in AIRPORTS:
 		var ap := Airport.new()
 		ap.setup(code, AIRPORTS[code].name, AIRPORTS[code].origin)
+		ap.runway_length = float(AIRPORTS[code].get("runway_length", ap.runway_length))
+		ap.island = bool(AIRPORTS[code].get("island", false))
 		add_child(ap)
 		ap.build(night)
 		airports[code] = ap
@@ -343,6 +353,8 @@ func _build_scenery(night: float) -> void:
 	var roofs := []
 	var bcols := []
 	for code in AIRPORTS:
+		if AIRPORTS[code].get("island", false):
+			continue
 		var o: Vector3 = AIRPORTS[code].origin
 		var center := o + Vector3(2500, 0, 5200)
 		for k in int(Quality.pick(220, 520, 850)):

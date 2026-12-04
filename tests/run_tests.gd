@@ -87,6 +87,7 @@ func _ready() -> void:
 	await test_aircraft_beginner_flights()
 	await test_v45_planes()
 	await test_v45_goaround_route()
+	await test_v45_places()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -775,13 +776,13 @@ func test_obedient_beginner() -> void:
 	await _obedient_flight("")
 
 
-func _obedient_flight(plane: String) -> void:
-	print("integration: obedient beginner - only does what the Coach shows (DO IT FOR ME), cold & dark SKC -> gate at HBF ", plane)
-	var sess := {"mode": "mission", "id": "M1_first_revenue"}
+func _obedient_flight(plane: String, mission := "M1_first_revenue") -> void:
+	print("integration: obedient beginner - only does what the Coach shows (DO IT FOR ME), %s " % mission, plane)
+	var sess := {"mode": "mission", "id": mission}
 	if plane != "":
 		sess["aircraft"] = plane
 	var f = await _spawn(sess)
-	var tag: String = "" if plane == "" else "[%s] " % plane
+	var tag: String = ("" if plane == "" else "[%s] " % plane) + ("" if mission == "M1_first_revenue" else "[%s] " % mission)
 	var max_over := 0.0
 	var tail := false
 	f.set_physics_process(false)
@@ -795,6 +796,7 @@ func _obedient_flight(plane: String) -> void:
 	var act_t := 0.0
 	var phases := []
 	var phase_t := 0.0
+	var dbg_fr := 0
 	while t < 3600.0 and not f.finished:
 		f._sim_step(dt)
 		f._update_help(dt)
@@ -808,8 +810,9 @@ func _obedient_flight(plane: String) -> void:
 				print("    t=%5.0f %-14s alt=%5.0f gs=%3.0f ias=%3.0f atc=%s" % [t, id, f.fm.alt_ft, f.fm.gs_kt, f.fm.ias_kt, f.atc.state_name])
 		if OS.has_environment("TAXI_DBG") and t > float(OS.get_environment("TAXI_DBG")) and t < float(OS.get_environment("TAXI_DBG")) + 35.0 and int(t * 60.0) % 60 == 0:
 			print("    taxi t=%.0f pos=(%.0f,%.0f) hdg=%.0f gs=%.0f rud=%.2f steer=%.0f surf=%s cross=%.1f lu=%s" % [t, f.fm.pos.x, f.fm.pos.z, f.fm.heading_deg, f.fm.gs_kt, f.fm.rudder, rad_to_deg(f.fm.steer_angle), f.surface, f.runway_position().cross_m, f.lined_up])
-		if OS.has_environment("LAND_DBG") and f.landing_phase and not f.fm.on_ground and int(t * 60.0) % 300 == 0:
-			print("    land agl=%.0f vs=%.0f ias=%.0f pitch=%.1f thr=%.2f athr=%s sel=%.0f flap=%d gear=%s spdbrk=%.1f step=%s" % [f.fm.agl_ft, f.fm.vs_fpm, f.fm.ias_kt, f.fm.pitch_deg, f.sys.throttle, f.ap.athr_on, f.ap.spd_sel, f.sys.flaps_lever, f.sys.gear_down, f.fm.spoilers, id])
+		dbg_fr += 1
+		if OS.has_environment("LAND_DBG") and (f.landing_phase or OS.has_environment("ALL_DBG")) and not f.fm.on_ground and dbg_fr % 300 == 0:
+			print("    land t=%.0f agl=%.0f vs=%.0f ias=%.0f pitch=%.1f thr=%.2f athr=%s sel=%.0f flap=%d gear=%s spdbrk=%.1f step=%s ap=%s/%s gm=%s ga=%s ils=%s rel=%s ri=%d" % [t, f.fm.agl_ft, f.fm.vs_fpm, f.fm.ias_kt, f.fm.pitch_deg, f.sys.throttle, f.ap.athr_on, f.ap.spd_sel, f.sys.flaps_lever, f.sys.gear_down, f.fm.spoilers, id, f.ap.ap_on, f.ap.lateral_mode, f.guidance.mode, f.go_around_active, "" if f.ils.is_empty() else "%.0f/%.0f/%s" % [f.ils.dist_m, f.ils.cross_m, f.ils.ahead], f.fm.pos - f.dest.threshold, f.route_index])
 		if not f.fm.on_ground:
 			max_over = maxf(max_over, f.fm.ias_kt - f.fm.vmo_kt)
 		if f.fm.on_ground and f.fm.pitch_deg > rad_to_deg(f.fm.tail_strike_pitch):
@@ -835,7 +838,7 @@ func _obedient_flight(plane: String) -> void:
 	check(not f.monitor.penalties.any(func(p): return "paved" in str(p.text)), tag + "taxi stays on the paved surface")
 	check(f.landed, tag + "the beginner landed", "%.0f s, last step %s" % [t, last_id])
 	check(f.monitor.crash_reason == "", tag + "no crash", f.monitor.crash_reason)
-	check(f.finished and f.atc.state == ATC.S.DONE, tag + "parked at the gate at Harbor Field - mission complete", "atc %s, %d steps shown" % [f.atc.state_name, ids.size()])
+	check(f.finished and f.atc.state == ATC.S.DONE, tag + "parked at the gate at %s - mission complete" % f.dest.name, "atc %s, %d steps shown" % [f.atc.state_name, ids.size()])
 	if not f.monitor.landing.is_empty():
 		check(f.monitor.landing.on_runway, tag + "touched down on the runway", "%d fpm" % int(f.monitor.landing.fpm))
 	var order_ok := true
@@ -855,7 +858,7 @@ func _obedient_flight(plane: String) -> void:
 	check(f.flight_log.samples.size() > 300 and names.has("TAKEOFF") and names.has("GLIDE") and names.has("LAND") and sane,
 		tag + "flight review: track logged and per-phase scores", "%d samples, %s overall %d" % [f.flight_log.samples.size(), " ".join(rv.scores.map(func(p): return "%s=%d" % [p.name, p.score])), rv.overall])
 	check(str(rv.tip.text) != "" and f.flight_log.events.any(func(e): return e.kind == "touchdown"), tag + "review has a tip and the touchdown marker", str(rv.tip))
-	if plane == "":
+	if plane == "" and mission == "M1_first_revenue":
 		f.ui.open_review()
 		await get_tree().process_frame
 		check(f.ui.review_panel.visible and GameState.best_review("M1_first_revenue") >= 0, "review panel opens; best review saved for the menu")
@@ -1597,3 +1600,51 @@ func test_v45_goaround_route() -> void:
 	check(absf(xw.cross_kt + 13.0) < 0.5 and xw.side == "left", "crosswind component: 15 kt from 030 on runway 09 = 13 kt from the left", "%.1f %s" % [xw.cross_kt, xw.side])
 	f.queue_free()
 	await get_tree().process_frame
+
+
+func test_v45_places() -> void:
+	print("v4.5: Gull Island, routes per plane, wet runway, time and weather")
+	var f = await _spawn({"mode": "free", "id": "free", "start": "runway", "airport": "GUL", "time": "sunset", "weather": "low_cloud", "aircraft": "SC-T72"})
+	f.set_physics_process(false)
+	var gul: Airport = f.world.airports["GUL"]
+	var o := gul.global_position
+	check(is_equal_approx(gul.runway_length, 1600.0) and f.origin.code == "GUL", "Gull Island: 1600 m runway, free flight starts there")
+	check(absf(f.world.ground_height(o.x, o.z)) < 1.0 and absf(f.world.ground_height(o.x + 750, o.z)) < 1.0, "island airfield is flat land")
+	check(f.world.ground_height(o.x, o.z + 6000) < -1.0 and f.world.ground_height(o.x - 7000, o.z) < -1.0, "sea all around the island")
+	check(f.world.surface_type(o.x, o.z) == "paved", "island runway is paved")
+	check(f.world.time_h > 18.0 and f.clouds.cover >= 1.0 and f.clouds.base_m < 300.0, "free flight: sunset and low cloud picked on the menu", "%.1f h, base %.0f m" % [f.world.time_h, f.clouds.base_m])
+	check(f.fm.on_ground and f.fm.pos.distance_to(f.origin.threshold) < 200.0, "lined up on the island runway")
+	f.queue_free()
+	await get_tree().process_frame
+	# Missions made for a plane.
+	var saved := str(GameState.settings.aircraft)
+	GameState.settings.aircraft = "SC-350"
+	check(not load("res://scripts/main_menu.gd").plane_fits(GameState.mission_by_id("M7_island_hop")), "the Heavy 350 can't fly to the island strip")
+	GameState.settings.aircraft = "SC-T72"
+	check(load("res://scripts/main_menu.gd").plane_fits(GameState.mission_by_id("M7_island_hop")) and load("res://scripts/main_menu.gd").plane_fits(GameState.mission_by_id("M1_first_revenue")), "the Prop 72 can")
+	GameState.settings.aircraft = saved
+	for mid in ["M9_heavy_night", "M10_low_cloud"]:
+		var m = await _spawn({"mode": "mission", "id": mid})
+		m.set_physics_process(false)
+		var ok: bool = m.world.night_factor() > 0.9 if mid == "M9_heavy_night" else (m.clouds.base_m < 300.0 and m.fm.wet)
+		check(ok and m.passengers <= int(m.spec.seats), "%s loads with its time and weather" % mid, "%d pax" % m.passengers)
+		m.queue_free()
+		await get_tree().process_frame
+	# Wet runway: longer stop.
+	var dist := []
+	for wet in [false, true]:
+		var fm := new_fm()
+		fm.wet = wet
+		fm.surface_type = func(_x: float, _z: float) -> String: return "paved"
+		fm.place_on_ground(Vector3.ZERO, 90.0)
+		fm.vel = FlightModel.heading_vector(deg_to_rad(90.0)) * 60.0
+		fm.brake = 1.0
+		var p0 := fm.pos
+		for i in 60 * 60:
+			fm.step(1.0 / 60.0)
+			if fm.gs_kt < 1.0:
+				break
+		dist.append(fm.pos.distance_to(p0))
+	check(dist[1] > dist[0] * 1.2, "wet runway: braking takes longer", "dry %.0f m, wet %.0f m" % [dist[0], dist[1]])
+	# A beginner flies the Prop 72 out to the island.
+	await _obedient_flight("SC-T72", "M7_island_hop")

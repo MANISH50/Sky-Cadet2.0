@@ -135,6 +135,14 @@ func _ready() -> void:
 				weather[k] = float(data[k])
 	else:
 		passengers = 120
+		# Free flight: airport, time of day and weather picked on the menu.
+		from = str(session.get("airport", "SKC"))
+		to = from
+		var fw := free_weather(str(session.get("time", "day")), str(session.get("weather", "clear")))
+		for k in weather:
+			if fw.has(k):
+				weather[k] = float(fw[k])
+		data = fw
 
 	Quality.apply_viewport(get_viewport())
 	world = World.new()
@@ -152,10 +160,12 @@ func _ready() -> void:
 		if mode == "lesson" and data.has("aircraft"):
 			plane_id = str(data.aircraft)
 	spec = GameState.aircraft_spec(plane_id)
-	if mode != "lesson" and spec.get("id", "SC-320") != "SC-320":
+	if mode != "lesson" and spec.get("id", "SC-320") != "SC-320" and not data.has("planes"):
 		# Missions are written for the 180-seat SC-320: scale passengers and fuel to this plane.
 		passengers = int(round(passengers * float(spec.get("seats", 180)) / 180.0))
 		fuel = minf(fuel * float(spec.engines.get("fuel_flow", 1.0)) * 1.1, float(spec.get("fuel_capacity_kg", 19000)))
+	passengers = mini(passengers, int(spec.get("seats", 180)))
+	fuel = minf(fuel, float(spec.get("fuel_capacity_kg", 19000)))
 	fm = FlightModel.new()
 	fm.ground_height = func(x: float, z: float) -> float: return maxf(world.ground_height(x, z), -2.5)
 	fm.surface_type = func(x: float, z: float) -> String: return world.surface_type(x, z)
@@ -200,6 +210,7 @@ func _ready() -> void:
 	cloud_cfg["storm"] = data.get("storm", false)
 	clouds.setup(self, cloud_cfg)
 	effects.wet = bool(cloud_cfg.rain)
+	fm.wet = bool(cloud_cfg.rain)
 	effects.humid = bool(cloud_cfg.rain) or weather.visibility_m < 8000.0 or float(cloud_cfg.get("cover", 0.0)) > 0.5
 	guidance = Guidance.new()
 	guidance.w = self
@@ -257,7 +268,7 @@ func _ready() -> void:
 	elif mode == "challenge":
 		ui.show_instruction(str(data.title), "%s\n\n[color=#ffd35a][b]GOAL:[/b] %s[/color]" % [data.brief, data.goal_text], 1, 1, true)
 	else:
-		ui.show_instruction("Free Flight", "Fly anywhere you like. Cadet International (SKC) is here; Harbor Field (HBF) is 50 nm east. The magenta route on the ND leads back to the ILS for runway 09.", 1, 1, true)
+		ui.show_instruction("Free Flight", "Fly anywhere you like. You start at %s (%s). Cadet International (SKC), Harbor Field (HBF, 50 nm east) and Gull Island (GUL, out at sea to the south-east) are all open. The magenta route on the ND leads back to the ILS for runway 09." % [origin.name, origin.code], 1, 1, true)
 
 
 func _apply_start(start: String) -> void:
@@ -2448,6 +2459,23 @@ func _award_badges(ok: bool) -> void:
 	for b in want:
 		if GameState.award_badge(b):
 			new_badges.append(b)
+
+
+## Free-flight weather presets: time of day x weather.
+static func free_weather(time_key: String, weather_key: String) -> Dictionary:
+	var d := {"time_h": {"day": 10.0, "sunset": 18.6, "night": 23.0}.get(time_key, 10.0)}
+	match weather_key:
+		"rain":
+			d.merge({"wind_from": 110, "wind_kt": 10, "gust_kt": 5, "turbulence": 0.25, "visibility_m": 6000,
+				"clouds": {"base_ft": 1800, "top_ft": 6000, "cover": 0.8}, "rain": true})
+		"low_cloud":
+			d.merge({"wind_from": 100, "wind_kt": 8, "gust_kt": 3, "turbulence": 0.15, "visibility_m": 5000,
+				"clouds": {"base_ft": 800, "top_ft": 2500, "cover": 1.0}})
+		"crosswind":
+			d.merge({"wind_from": 20, "wind_kt": 18, "gust_kt": 6, "turbulence": 0.3})
+		_:
+			d.merge({"wind_from": 90, "wind_kt": 5})
+	return d
 
 
 ## After-flight review: {scores, overall, tip}.

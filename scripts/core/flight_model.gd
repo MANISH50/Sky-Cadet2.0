@@ -71,6 +71,7 @@ var elevator := 0.0   # -1 push .. +1 pull
 var aileron := 0.0    # -1 left .. +1 right
 var rudder := 0.0     # -1 left .. +1 right (also nosewheel tiller on the ground)
 var brake := 0.0      # 0..1 toe brakes
+var wet := false      # rain on the runway: the brakes grip less
 var auto_trim := true
 
 # ---------------------------------------------------------------- environment
@@ -428,7 +429,7 @@ func step(dt: float) -> void:
 		var normal := maxf(0.0, m * G - lift_force * up.y)
 		var surf: String = surface_type.call(pos.x, pos.z)
 		var mu_roll := 0.015 if surf == "paved" else 0.07
-		var mu_brake := 0.45 * clampf(brake, 0.0, 1.0)
+		var mu_brake := 0.45 * clampf(brake, 0.0, 1.0) * (0.6 if wet and surf == "paved" else 1.0)
 		var speed_fwd := horiz.dot(fwd_h)
 		var fric := (mu_roll + mu_brake) * normal
 		var fric_acc := fric / m

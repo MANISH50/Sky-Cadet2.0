@@ -139,5 +139,94 @@
       "cover": 0.7
     },
     "rain": true
+  },
+  {
+    "id": "M7_island_hop",
+    "title": "Island Hop",
+    "brief": "Out to Gull Island: a short 1600 m runway with the sea all around. A job for a small plane - land early on the runway and brake firmly.",
+    "from": "SKC",
+    "to": "GUL",
+    "passengers": 60,
+    "fuel_kg": 3000,
+    "time_h": 9.0,
+    "wind_from": 90,
+    "wind_kt": 10,
+    "gust_kt": 0,
+    "turbulence": 0.1,
+    "visibility_m": 40000,
+    "start": "gate_engines_running",
+    "cruise_fl": 60,
+    "planes": [
+      "SC-T72",
+      "SC-190"
+    ],
+    "extra": true
+  },
+  {
+    "id": "M8_island_sunset",
+    "title": "Sunset over the Sea",
+    "brief": "From Gull Island to Harbor Field as the sun goes down. The runway lights come on as you arrive.",
+    "from": "GUL",
+    "to": "HBF",
+    "passengers": 70,
+    "fuel_kg": 3500,
+    "time_h": 18.7,
+    "wind_from": 120,
+    "wind_kt": 8,
+    "gust_kt": 0,
+    "turbulence": 0.1,
+    "visibility_m": 30000,
+    "start": "gate_engines_running",
+    "cruise_fl": 90,
+    "planes": [
+      "SC-T72",
+      "SC-190"
+    ],
+    "extra": true
+  },
+  {
+    "id": "M9_heavy_night",
+    "title": "Heavy Night Run",
+    "brief": "The big one: a full Heavy 350 at night from Cadet International to Harbor Field, high and fast. Use 4x time in the cruise.",
+    "from": "SKC",
+    "to": "HBF",
+    "passengers": 300,
+    "fuel_kg": 30000,
+    "time_h": 23.3,
+    "wind_from": 80,
+    "wind_kt": 6,
+    "gust_kt": 0,
+    "turbulence": 0.05,
+    "visibility_m": 25000,
+    "start": "gate_cold",
+    "cruise_fl": 200,
+    "planes": [
+      "SC-350"
+    ],
+    "extra": true
+  },
+  {
+    "id": "M10_low_cloud",
+    "title": "Break Out of the Cloud",
+    "brief": "Low grey cloud from 800 to 2500 ft and light rain at Cadet International. Fly the glide path in the cloud - the runway appears when you break out below 800 ft.",
+    "from": "HBF",
+    "to": "SKC",
+    "passengers": 140,
+    "fuel_kg": 6500,
+    "time_h": 13.0,
+    "wind_from": 100,
+    "wind_kt": 10,
+    "gust_kt": 4,
+    "turbulence": 0.2,
+    "visibility_m": 5000,
+    "start": "gate_engines_running",
+    "cruise_fl": 100,
+    "clouds": {
+      "base_ft": 800,
+      "top_ft": 2500,
+      "cover": 1.0
+    },
+    "rain": true,
+    "extra": true
   }
 ]

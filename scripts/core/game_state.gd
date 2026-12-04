@@ -36,7 +36,10 @@ var settings := {
 	"speed_helper": true,       # Beginner/Normal: autothrust looks after the speed after takeoff
 	"aircraft": "SC-320",       # chosen plane (data/aircraft.json)
 	"unlock_all_planes": false, # skip the plane unlock rules
-	"surprises": false,         # passenger flights: a random go-around or engine failure
+	"surprises": false,
+	"free_airport": "SKC",      # free flight: where to start
+	"free_time": "day",         # day, sunset, night
+	"free_weather": "clear",    # clear, rain, low_cloud, crosswind         # passenger flights: a random go-around or engine failure
 	"show_guidance": true,      # green taxi chevrons
 	"flight_guidance": true,    # flight director bars + sky-path hoops
 	"assist": 0,                # 0 Beginner, 1 Normal, 2 Pro
@@ -223,6 +226,8 @@ func lesson_unlocked(index: int) -> bool:
 func mission_unlocked(index: int) -> bool:
 	if index == 0:
 		return true
+	if missions[index].get("extra", false):
+		return progress.missions.has(missions[0].id) or settings.get("unlock_all_planes", false)
 	return progress.missions.has(missions[index - 1].id)
 
 
@@ -293,7 +298,8 @@ func start_challenge(id: String, daily := false) -> void:
 
 
 func start_free_flight(start: String) -> void:
-	session = {"mode": "free", "id": "free", "start": start}
+	session = {"mode": "free", "id": "free", "start": start, "airport": str(settings.get("free_airport", "SKC")),
+		"time": str(settings.get("free_time", "day")), "weather": str(settings.get("free_weather", "clear"))}
 	get_tree().change_scene_to_file("res://scenes/flight.tscn")
 
 

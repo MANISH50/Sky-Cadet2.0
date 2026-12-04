@@ -46,6 +46,9 @@ func build(p_world, night: float) -> void:
 	_rng.seed = 314
 	for code in world.airports:
 		var ap: Airport = world.airports[code]
+		if ap.island:
+			_fence(ap)
+			continue
 		_airport_roads(ap)
 		_city_streets(ap)
 		_fence(ap)

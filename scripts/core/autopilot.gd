@@ -85,7 +85,8 @@ func update(dt: float, fm: FlightModel, sys: AircraftSystems) -> Dictionary:
 			var cross_m: float = dev.cross_m
 			target_hdg = course - clampf(cross_m * 0.035, -25.0, 25.0)
 			# The glideslope is usable inside ~15 nm and is captured once on the localizer.
-			if not gs_captured and absf(dev.gs_deg) < 0.2 and dev.dist_m > 600.0 and dev.dist_m < 28000.0 and absf(dev.loc_deg) < 1.0:
+			# From below as usual, or from above (a late turn onto final): then it dives gently onto the path.
+			if not gs_captured and dev.gs_deg > -0.2 and dev.gs_deg < 1.6 and dev.dist_m > 3000.0 * clampf(dev.gs_deg, 0.2, 1.6) and dev.dist_m < 28000.0 and absf(dev.loc_deg) < 1.0:
 				gs_captured = true
 				vertical_mode = "GS"
 	# NAV and LOC steer the track over the ground (so wind can't push the plane off the line).

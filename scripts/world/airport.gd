@@ -9,6 +9,7 @@ var airport_name := "Cadet International"
 var runway_length := 3000.0
 var runway_width := 45.0
 var runway_heading := 90.0
+var island := false          # small island strip: no city, short runway
 var taxi_offset := 160.0     # taxiway A centreline, south of the runway (+Z)
 var apron_center := Vector3(-700, 0, 330)
 var stand_name := "3"

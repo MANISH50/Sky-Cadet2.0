@@ -295,7 +295,19 @@ func show_missions() -> void:
 		var stars := int(GameState.progress.missions.get(m.id, 0))
 		var id: String = m.id
 		var info := "%s → %s  ·  %d pax  ·  wind %03d/%d%s  ·  %s\n%s" % [m.from, m.to, int(m.passengers), int(m.wind_from), int(m.wind_kt), (" G%d" % int(m.wind_kt + m.gust_kt)) if m.gust_kt > 0 else "", _time_str(m.time_h), m.brief]
-		_card(m.title, info + _best_str(id), stars, not GameState.mission_unlocked(i), func(): GameState.start_mission(id))
+		var fits := plane_fits(m)
+		if not fits:
+			info += "\n✈ Needs the %s - change plane in the HANGAR." % " or ".join(m.planes.map(func(p): return str(GameState.aircraft_spec(p).name)))
+		elif m.has("planes"):
+			info += "\n✈ Made for: %s" % ", ".join(m.planes.map(func(p): return str(GameState.aircraft_spec(p).name)))
+		_card(m.title, info + _best_str(id), stars, not GameState.mission_unlocked(i) or not fits, func(): GameState.start_mission(id))
+
+
+## Can the chosen plane fly this mission (short island runway, heavy-only routes)?
+static func plane_fits(m: Dictionary) -> bool:
+	if not m.has("planes"):
+		return true
+	return m.planes.has(str(GameState.settings.get("aircraft", "SC-320")))
 
 
 ## "Best review 87/100" line for a lesson or flight card.
@@ -320,13 +332,49 @@ func show_challenges() -> void:
 
 
 func show_free() -> void:
-	_clear("Free Flight", "Practise anything, no score.")
-	_card("Cold & Dark at the Gate", "Start from a completely powered-down aircraft at Cadet International.", -1, false, func(): GameState.start_free_flight("gate_cold"))
+	_clear("Free Flight", "Practise anything, no score. Pick the airport, the time of day and the weather first.")
+	var ap_id := str(GameState.settings.get("free_airport", "SKC"))
+	if ap_id == "GUL" and str(GameState.settings.get("aircraft", "SC-320")) in ["SC-320", "SC-350"]:
+		ap_id = "SKC"   # the island runway is too short for the big jets
+	_choice_row("Airport", [["SKC", "Cadet Intl"], ["HBF", "Harbor Field"], ["GUL", "Gull Island"]], "free_airport")
+	_choice_row("Time", [["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]], "free_time")
+	_choice_row("Weather", [["clear", "Clear"], ["rain", "Rain"], ["low_cloud", "Low cloud"], ["crosswind", "Crosswind"]], "free_weather")
+	if ap_id != str(GameState.settings.get("free_airport", "SKC")):
+		var warn := Label.new()
+		warn.text = "Gull Island's 1600 m runway is too short for the %s - starting at Cadet International. Pick the Prop 72 or Jet 190 in the HANGAR." % str(GameState.aircraft_spec().name)
+		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		warn.add_theme_color_override("font_color", Color(1.0, 0.7, 0.35))
+		_content.add_child(warn)
+		GameState.settings["free_airport"] = ap_id
+	var ap_name: String = World.AIRPORTS[ap_id].name
+	_card("Cold & Dark at the Gate", "Start from a completely powered-down aircraft at %s." % ap_name, -1, false, func(): GameState.start_free_flight("gate_cold"))
 	_card("Engines Running at the Gate", "Ready to taxi.", -1, false, func(): GameState.start_free_flight("gate_engines_running"))
 	_card("Lined Up on Runway 09", "Cleared for takeoff - just push the thrust levers.", -1, false, func(): GameState.start_free_flight("runway"))
 	_card("ILS Approach", "12 nm out, autopilot on, practise approaches and landings.", -1, false, func(): GameState.start_free_flight("approach"))
 	_card("Short Final", "4 nm final, fully configured - landing practice.", -1, false, func(): GameState.start_free_flight("final"))
 
+
+## A row of choice buttons that store a string setting (free flight pickers).
+func _choice_row(title: String, opts: Array, key: String) -> void:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	var l := Label.new()
+	l.text = title
+	l.custom_minimum_size = Vector2(200, 0)
+	hb.add_child(l)
+	for o in opts:
+		var b := Button.new()
+		b.text = o[1]
+		b.toggle_mode = true
+		b.button_pressed = str(GameState.settings.get(key, "")) == o[0]
+		b.custom_minimum_size = Vector2(190, 64)
+		var v: String = o[0]
+		b.pressed.connect(func():
+			GameState.settings[key] = v
+			GameState.save_progress()
+			show_free())
+		hb.add_child(b)
+	_content.add_child(hb)
 
 func show_logbook() -> void:
 	var p: Dictionary = GameState.progress
