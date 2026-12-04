@@ -100,15 +100,16 @@
  {
   "id": "r_overspeed",
   "kind": "recover",
-  "when": "not f.on_ground and f.ias_kt > 330",
-  "text": "Too fast! Slide THRUST DOWN.",
+  "when": "not f.on_ground and f.ias_kt > f.max_speed_kt() - 6",
+  "text": "Too fast! Slide THRUST down to the green mark.",
   "highlight": "throttle",
   "gesture": {
    "type": "drag",
    "dir": "down"
   },
-  "do": "throttle_idle",
-  "target": 0.6
+  "do": "thrust_low",
+  "target": 0.3,
+  "why": "Every plane has a top speed (red band on the speed tape). Less thrust slows you down; the speed helper keeps it right for you."
  },
  {
   "id": "r_gear_land",
@@ -563,7 +564,7 @@
  {
   "id": "s_climb_thr",
   "kind": "step",
-  "when": "not f.on_ground and f.agl_ft > 1200 and s.throttle > 0.9 and not ap.athr_on and not w.landing_phase",
+  "when": "not f.on_ground and w.took_off and (f.agl_ft > 800 or f.ias_kt > w.v2 + 40) and s.throttle > 0.9 and not ap.athr_on and not w.landing_phase",
   "text": "Slide THRUST down to CL (climb).",
   "highlight": "throttle",
   "gesture": {
@@ -586,6 +587,21 @@
   },
   "do": "flaps0",
   "target": 0.0
+ },
+ {
+  "id": "s_thrust_back",
+  "kind": "step",
+  "when": "not f.on_ground and w.took_off and not w.landing_phase and not ap.athr_on and s.throttle < 0.35 and f.ias_kt < f.max_speed_kt() - 50 and ap.alt_sel > f.alt_ft - 300",
+  "text": "Speed is fine again. Slide THRUST up to CL (the green mark).",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "up",
+   "amount": 0.5
+  },
+  "do": "climb_thrust",
+  "target": 0.82,
+  "why": "With the thrust at idle the plane slows down and sinks. Climb thrust (CL) keeps it flying."
  },
  {
   "id": "h_low",

@@ -63,15 +63,15 @@ func update(dt: float) -> void:
 	_set_alert("stall", fm.stall_warning, "STALL", 2, "Stall, stall")
 	if fm.stalled:
 		penalize("stall", "Aerodynamic stall", 15)
-	_set_alert("overspeed", fm.ias_kt > FlightModel.VMO_KT + 4.0, "OVERSPEED", 2, "Overspeed")
-	if fm.ias_kt > FlightModel.VMO_KT + 4.0:
+	_set_alert("overspeed", fm.ias_kt > fm.vmo_kt + 4.0, "OVERSPEED", 2, "Overspeed")
+	if fm.ias_kt > fm.vmo_kt + 4.0:
 		penalize("vmo", "Exceeded maximum operating speed", 10)
-	var flap_lim := FlightModel.flap_limit_kt(fm.flaps_deg)
+	var flap_lim := fm.flap_limit_kt(fm.flaps_deg)
 	var flap_os := fm.flaps_deg > 0.5 and fm.ias_kt > flap_lim + 4.0
 	_set_alert("flapspd", flap_os, "FLAPS OVERSPEED", 2, "Overspeed")
 	if flap_os:
 		penalize("flapspd", "Flap placard speed exceeded", 8)
-	var gear_os := fm.gear_pos > 0.05 and fm.ias_kt > FlightModel.GEAR_LIMIT_KT + 4.0 and not fm.on_ground
+	var gear_os := fm.gear_pos > 0.05 and fm.ias_kt > fm.gear_limit_kt + 4.0 and not fm.on_ground
 	_set_alert("gearspd", gear_os, "GEAR OVERSPEED", 2, "Overspeed")
 	if gear_os:
 		penalize("gearspd", "Gear extended above limit speed", 8)
@@ -211,7 +211,7 @@ func tips() -> Array:
 		"belts": "Seat-belt sign ON for takeoff, landing and turbulence.",
 		"lights": "Landing lights ON below 10 000 ft.",
 		"xpdr": "Set the transponder to TA/RA before entering the runway.",
-		"tail": "Tail strike: rotate smoothly at about 3 degrees per second and stop at 15 degrees.",
+		"tail": "Tail strike: rotate smoothly at about 3 degrees per second and stop at 10 degrees (follow the green ring).",
 		"excursion": "Stay on the paved surface: slow down before turns and follow the yellow line.",
 		"hot": "Hot start: wait until N2 passes 20% before moving the fuel lever to RUN.",
 	}

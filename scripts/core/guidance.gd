@@ -15,6 +15,8 @@ var flare_cue := false
 var lateral_error_m := 0.0
 var vertical_error_m := 0.0
 var target_hdg := -1.0     # where the plane should point now, degrees (-1 = none)
+var vs_cmd_fpm := 0.0      # wanted climb (+) / descent (-) right now, feet per minute
+var bank_cmd := 0.0        # wanted bank right now, degrees (+ = right)
 
 const GS_TAN := 0.0524078   # tan(3 degrees)
 
@@ -47,8 +49,10 @@ func _takeoff(fm: FlightModel) -> void:
 	mode = "TAKEOFF"
 	valid = true
 	fd_roll = 0.0
-	fd_pitch = 15.0 if fm.ias_kt >= w.vr - 3.0 else 0.0
-	var dir := FlightModel.heading_vector(deg_to_rad(90.0))
+	fd_pitch = float(w.rotate_pitch) if fm.ias_kt >= w.vr - 3.0 else 0.0
+	vs_cmd_fpm = 0.0
+	bank_cmd = 0.0
+	var dir := FlightModel.heading_vector(deg_to_rad(float(w.rwy_hdg)))
 	var start := fm.pos
 	start.y = fm.pos.y - fm.agl - fm.gear_height
 	for i in 9:
@@ -94,10 +98,18 @@ func _nav(fm: FlightModel) -> void:
 	var wp: Vector3 = w.route[clampi(w.route_index, 0, w.route.size() - 1)].pos
 	var to := Vector2(wp.x - fm.pos.x, wp.z - fm.pos.z)
 	var target_hdg := fposmod(rad_to_deg(atan2(to.x, -to.y)), 360.0)
+	if float(w.nav_course) >= 0.0:
+		target_hdg = float(w.nav_course)     # follow the pink line, not just point at the waypoint
 	var target_alt: float = float(w.ap.alt_sel) / FlightModel.M_TO_FT
 	var vs_t := clampf((target_alt - fm.pos.y) * 0.08, -9.0, 10.0)
+	# Initial climb with takeoff thrust and flaps out: climb steeply enough to hold about V2 + 15
+	# (speed on pitch), so the speed doesn't run away past the flap limit.
+	if vs_t > 0.0 and fm.flaps_deg > 0.5 and w.sys.throttle > 0.86:
+		var vs: Dictionary = fm.v_speeds()
+		var tgt := minf(float(vs.v2) + 15.0, fm.flap_limit_kt(fm.flaps_deg) - 15.0)
+		vs_t = clampf(fm.vel.y + (fm.ias_kt - tgt) * 0.3, 2.0, 15.0)
 	_commands(fm, target_hdg, vs_t)
-	var hdg_err := wrapf(target_hdg - fm.heading_deg, -180.0, 180.0)
+	var hdg_err := wrapf(target_hdg - _cur_dir(fm), -180.0, 180.0)
 	vertical_error_m = fm.pos.y - target_alt
 	on_path = absf(hdg_err) < 12.0 and (absf(vertical_error_m) < 90.0 or signf(fm.vel.y) == signf(-vertical_error_m))
 	# Hoops: a smooth path toward the waypoint, climbing/descending at a comfortable gradient.
@@ -113,10 +125,18 @@ func _nav(fm: FlightModel) -> void:
 		path.append(Vector3(fm.pos.x, 0.0, fm.pos.z) + dir * d + Vector3.UP * a)
 
 
+## Direction the plane is really going: the track over the ground once flying (wind-corrected).
+func _cur_dir(fm: FlightModel) -> float:
+	return fm.track_deg if fm.gs_kt > 60.0 else fm.heading_deg
+
+
 func _commands(fm: FlightModel, target_hdg: float, vs_t: float) -> void:
 	self.target_hdg = target_hdg
-	var hdg_err := wrapf(target_hdg - fm.heading_deg, -180.0, 180.0)
+	var hdg_err := wrapf(target_hdg - _cur_dir(fm), -180.0, 180.0)
 	fd_roll = clampf(hdg_err * 1.6, -25.0, 25.0)
+	bank_cmd = fd_roll
+	vs_cmd_fpm = vs_t * FlightModel.M_TO_FT * 60.0
 	var v := maxf(fm.tas, 30.0)
 	var gamma_t := asin(clampf(vs_t / v, -0.3, 0.3))
-	fd_pitch = clampf(rad_to_deg(gamma_t + fm.alpha), -10.0, 20.0)
+	# Pitch = wanted climb angle + the angle of attack for 1 g (steady, not the twitchy current AoA).
+	fd_pitch = clampf(rad_to_deg(gamma_t + fm.alpha_1g()), -10.0, 15.0)

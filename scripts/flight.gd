@@ -392,10 +392,14 @@ func _sim_step(dt: float) -> void:
 	# ---------------------------------------------------------------- pilot + autopilot
 	var pilot_e := ui.elevator
 	var pilot_a := ui.aileron
-	if ap.ap_on and (absf(pilot_e) > 0.55 or absf(pilot_a) > 0.55):
+	if ap.ap_on and (absf(pilot_e) > 0.3 or absf(pilot_a) > 0.3):
 		ap.disengage()
 		audio.chime("ap_off")
 		_post_message("AP OFF - PILOT OVERRIDE", 1)
+		ui.toast("Autopilot off - you have control")
+	var eng_out: bool = sys.engines[0].state == AircraftSystems.Eng.FAILED or sys.engines[1].state == AircraftSystems.Eng.FAILED
+	ap.thr_limit = 1.0 if eng_out else 0.82
+	_auto_retard()
 	var out := ap.update(dt, fm, sys) if (ap.ap_on or ap.athr_on) else {}
 	fm.elevator = out.get("elevator", pilot_e)
 	fm.aileron = out.get("aileron", pilot_a)
@@ -423,7 +427,7 @@ func _sim_step(dt: float) -> void:
 	var target_apt := dest
 	if not monitor.took_off and not landed:
 		target_apt = origin
-	ils = Autopilot.ils_deviation_for({"threshold": target_apt.threshold, "heading": target_apt.heading, "length": target_apt.length}, fm.pos)
+	ils = Autopilot.ils_deviation_for({"threshold": target_apt.threshold, "heading": target_apt.heading, "length": target_apt.length}, fm.pos, fm.gear_height)
 	if _approach_set_for != dest.code:
 		_set_approach(dest)
 	# ---------------------------------------------------------------- events
@@ -466,17 +470,70 @@ func _sim_step(dt: float) -> void:
 		finish_flight(true)
 
 
+## Cross-track distance from the pink line (m, + = right of it) and the course to steer.
+var xtk_m := 0.0
+var leg_course := -1.0
+var nav_course := -1.0
+
+## Start of the current route leg (the previous waypoint, or the runway end for the first one).
+func leg_start() -> Vector3:
+	if route_index > 0:
+		return route[route_index - 1].pos
+	return origin.threshold + FlightModel.heading_vector(deg_to_rad(rwy_hdg)) * float(origin.length)
+
+
 func _update_route() -> void:
 	if route.is_empty() or fm.on_ground:
 		ap.nav_bearing = -1.0
+		nav_course = -1.0
+		xtk_m = 0.0
 		return
 	route_index = clampi(route_index, 0, route.size() - 1)
 	var wp: Vector3 = route[route_index].pos
+	var a := leg_start()
+	var leg := Vector2(wp.x - a.x, wp.z - a.z)
 	var d := Vector2(wp.x - fm.pos.x, wp.z - fm.pos.z)
-	if d.length() < 2500.0 and route_index < route.size() - 1:
+	if leg.length() < 100.0:
+		leg = d
+	var ld := leg.normalized()
+	var along_to_go := d.dot(ld)
+	# Passed when close, or once abeam (no circling back to a missed waypoint).
+	if (d.length() < 3000.0 or along_to_go < 0.0) and route_index < route.size() - 1:
 		route_index += 1
 		_post_message("WPT " + route[route_index].name, 0)
-	ap.nav_bearing = fposmod(rad_to_deg(atan2(d.x, -d.y)), 360.0)
+		_update_route()
+		return
+	# Follow the line between the waypoints: cross-track error turns into an intercept angle (max 30).
+	xtk_m = d.x * ld.y - d.y * ld.x
+	leg_course = fposmod(rad_to_deg(atan2(ld.x, -ld.y)), 360.0)
+	var brg := fposmod(rad_to_deg(atan2(d.x, -d.y)), 360.0)
+	if d.length() < 6000.0 and absf(xtk_m) < 1500.0:
+		nav_course = brg
+	else:
+		nav_course = fposmod(leg_course - clampf(xtk_m * 0.02, -30.0, 30.0), 360.0)
+	ap.nav_bearing = nav_course
+
+
+## Autothrust "RETARD": thrust to idle in the flare and autothrust off, so the plane doesn't
+## float and the ground spoilers / reversers can work after touchdown.
+var _low_since_callouts := false
+var _auto_retarded := false
+
+func _auto_retard() -> void:
+	if fm.on_ground:
+		return
+	if ap.athr_on and monitor.took_off and fm.agl_ft < 30.0 and fm.vs_fpm < 0.0 and near_runway_approach:
+		_auto_retarded = true
+		ap.athr_on = false
+		sys.throttle = 0.0
+		ui.show_callout("Retard")
+		audio.say("Retard", true)
+	# After a go-around, the height callouts work again on the next approach.
+	if fm.agl_ft < 600.0 and monitor.took_off:
+		_low_since_callouts = true
+	elif fm.agl_ft > 1500.0 and _low_since_callouts:
+		_low_since_callouts = false
+		monitor.reset_callouts()
 
 
 func _update_taxi() -> void:
@@ -619,7 +676,10 @@ func _vibrate(ms: int) -> void:
 ## a gentle flare. Normal and Pro fly the raw aircraft.
 func _apply_assists() -> void:
 	monitor.tolerance = [1.3, 1.0, 0.85][assist_level]
-	_path_hold()
+	_speed_helper()
+	if not _easy_stick():
+		_path_hold()
+	_protections()
 	if assist_level != 0 or (ap.ap_on and not fm.on_ground):
 		return
 	if not fm.on_ground:
@@ -635,8 +695,151 @@ func _apply_assists() -> void:
 			fm.elevator = minf(1.0, fm.elevator + 0.2)
 	elif on_runway and fm.gs_kt > 30.0 and absf(ui.rudder) < 0.08:
 		var rp := runway_position()
-		var hdg_err := wrapf(fm.heading_deg - 90.0, -180.0, 180.0)
+		var hdg_err := wrapf(fm.heading_deg - rwy_hdg, -180.0, 180.0)
 		fm.rudder = clampf(-float(rp.cross_m) * 0.03 - hdg_err * 0.12, -0.6, 0.6)
+
+
+# ===================================================================== Easy stick (Beginner)
+## The stick position IS the command: up/down = how fast to climb or descend (full = 2000 ft/min),
+## left/right = how much to bank (full = 25 degrees). Stick in the middle = hold this height with
+## the wings level (on a landing approach: keep the current descent). Holding the stick can no
+## longer make the nose keep rising, so over-climbing and porpoising are gone.
+const EASY_VS_FPM := 2000.0
+const EASY_BANK := 25.0
+var easy_active := false
+var easy_vs_cmd := 0.0       # commanded vertical speed, fpm
+var easy_bank_cmd := 0.0     # commanded bank, degrees
+var _easy_alt := INF         # height held with the stick centred
+var _easy_vs_hold := INF     # descent held with the stick centred on approach
+
+var easy_stick_on: bool:
+	get: return assist_level == 0 and GameState.settings.get("easy_stick", true)
+
+
+func _easy_stick() -> bool:
+	easy_active = false
+	if not easy_stick_on or fm.on_ground or ap.ap_on or not monitor.took_off or fm.agl_ft < 50.0 or fm.stalled:
+		_easy_alt = INF
+		_easy_vs_hold = INF
+		return false
+	easy_active = true
+	path_hold_active = false
+	var on_approach := sys.gear_down and fm.flaps_deg > 10.0
+	# Vertical.
+	if absf(ui.elevator) >= 0.05:
+		easy_vs_cmd = clampf(ui.elevator, -1.0, 1.0) * EASY_VS_FPM
+		_easy_alt = INF
+		_easy_vs_hold = INF
+	else:
+		if on_approach:
+			if _easy_vs_hold == INF:
+				_easy_vs_hold = clampf(fm.vs_fpm, -1200.0, 0.0)
+			easy_vs_cmd = _easy_vs_hold
+		else:
+			if _easy_alt != INF and absf(_easy_alt - fm.alt_ft) > 1500.0:
+				_easy_alt = INF     # stale (after a rewind or a jump): take the height we have now
+			if _easy_alt == INF:
+				# Let go: level off smoothly a little above/below where we are now.
+				_easy_alt = fm.alt_ft + fm.vs_fpm * 0.08
+				if ap.alt_sel > 0.0 and absf(ap.alt_sel - _easy_alt) < 300.0:
+					_easy_alt = ap.alt_sel
+			easy_vs_cmd = clampf((_easy_alt - fm.alt_ft) * 3.0, -1500.0, 1500.0)
+			path_hold_active = true
+	# Lateral.
+	if absf(ui.aileron) >= 0.05:
+		easy_bank_cmd = clampf(ui.aileron, -1.0, 1.0) * EASY_BANK
+	else:
+		easy_bank_cmd = 0.0
+	# Protections: no climbing when too slow, nose up when too fast.
+	var slow := float(fm.v_speeds().vs_clean) * 1.2 + fm.flaps_deg
+	if fm.ias_kt < slow:
+		easy_vs_cmd = minf(easy_vs_cmd, -300.0 * clampf((slow - fm.ias_kt) / 10.0, 0.0, 1.0))
+	var over := fm.ias_kt - (fm.max_speed_kt() - 8.0)
+	if over > 0.0:
+		easy_vs_cmd = maxf(easy_vs_cmd, over * 150.0)
+	easy_vs_cmd = clampf(easy_vs_cmd, -2500.0, 2500.0)
+	# Fly it (same laws as the autopilot).
+	var v := maxf(fm.tas, 30.0)
+	var gamma_t := asin(clampf(easy_vs_cmd / 196.85 / v, -0.3, 0.3))
+	var gam := asin(clampf(fm.vel.y / v, -0.9, 0.9))
+	fm.elevator = clampf((gamma_t - gam) * 14.0 - fm.q * 2.5, -0.8, 0.8)
+	fm.aileron = clampf((easy_bank_cmd - fm.roll_deg) * 0.07 - rad_to_deg(fm.p) * 0.03, -0.8, 0.8)
+	return true
+
+
+## Pitch and speed protections (Beginner and Normal): keep the nose between +20 and -15 degrees
+## and lift it gently when going too fast.
+func _protections() -> void:
+	if assist_level == 2 or fm.on_ground or ap.ap_on:
+		return
+	if fm.pitch_deg > 20.0 and fm.elevator > 0.0:
+		fm.elevator = minf(fm.elevator, (20.0 - fm.pitch_deg) * 0.15)
+	elif fm.pitch_deg < -15.0 and fm.elevator < 0.0:
+		fm.elevator = maxf(fm.elevator, (-15.0 - fm.pitch_deg) * 0.15)
+	if not easy_active and monitor.took_off and fm.agl_ft > 100.0:
+		var over := fm.ias_kt - (fm.max_speed_kt() - 4.0)
+		if over > 0.0:
+			fm.elevator = maxf(fm.elevator, clampf(over * 0.03, 0.0, 0.3))
+
+
+# ===================================================================== speed helper
+## After takeoff (gear up, 400 ft) the autothrust is switched on and set to a sensible speed for
+## each part of the flight, so the plane can't run away into an overspeed. Moving the thrust
+## lever turns it off.
+var speed_helper_off := false
+var speed_helper_engaged := false
+var _helper_flaps := -1.0
+var _helper_landing := false
+
+var speed_helper_on: bool:
+	get:
+		if assist_level == 2 or speed_helper_off or not GameState.settings.get("speed_helper", true):
+			return false
+		if lesson != null:
+			return bool(data.get("speed_helper", false))
+		return true
+
+
+## Cruise speed the helper uses: 250 kt, or less for slower planes.
+var helper_cruise_kt: float:
+	get: return minf(250.0, fm.vmo_kt - 40.0)
+
+
+func _speed_helper() -> void:
+	if not speed_helper_on:
+		speed_helper_engaged = false
+		return
+	if not speed_helper_engaged:
+		if fm.on_ground or not monitor.took_off or fm.agl_ft < 400.0 or sys.gear_down or ap.athr_on:
+			return
+		speed_helper_engaged = true
+		ap.athr_on = true
+		ap.spd_sel = minf(helper_cruise_kt, fm.flap_limit_kt(fm.flaps_deg) - 10.0)
+		_helper_flaps = fm.flaps_deg
+		_helper_landing = landing_phase
+		ui.toast("Speed helper ON - it sets the thrust for you")
+		_post_message("A/THR ON - SPEED HELPER", 0)
+		return
+	if not ap.athr_on:
+		# Switched off with the A/THR button (moving the thrust lever is handled in on_throttle_moved).
+		if not fm.on_ground and not _auto_retarded:
+			speed_helper_off = true
+		speed_helper_engaged = false
+		return
+	# Adjust the speed only when the situation changes (the coach / FCU can still set it).
+	var lim := fm.flap_limit_kt(sys.flaps_deg_target) - 10.0
+	if absf(sys.flaps_deg_target - _helper_flaps) > 0.5:
+		_helper_flaps = sys.flaps_deg_target
+		if sys.flaps_deg_target >= 29.0:
+			ap.spd_sel = roundf(vapp)
+		elif sys.flaps_deg_target < 0.5 and not landing_phase:
+			ap.spd_sel = helper_cruise_kt
+		else:
+			ap.spd_sel = minf(ap.spd_sel, lim)
+	if landing_phase and not _helper_landing:
+		_helper_landing = true
+		ap.spd_sel = minf(ap.spd_sel, minf(210.0, helper_cruise_kt))
+	ap.spd_sel = minf(ap.spd_sel, minf(lim, fm.vmo_kt - 20.0))
 
 
 ## Steady stick (Beginner and Normal): like a fly-by-wire airliner, when the stick is let go
@@ -825,6 +1028,9 @@ func _update_help(delta: float) -> void:
 			ui.yoke.live = true
 	ui.yoke.ghost = rg
 	ui.yoke.steady = path_hold_active
+	ui.yoke.easy = easy_active
+	ui.yoke.easy_vs = easy_vs_cmd
+	ui.yoke.easy_bank = easy_bank_cmd
 	_update_lever_targets(step)
 	if step.is_empty() or not GameState.settings.get("hand_hints", true) or ui.browse_index >= 0:
 		return
@@ -919,21 +1125,34 @@ func _stick_target() -> Vector2:
 	var rotating: bool = fm.on_ground and guidance.mode == "TAKEOFF" and fm.ias_kt >= vr - 3.0
 	if not (hand_flying or rotating or (not fm.on_ground and fm.agl_ft > 20.0 and not ap.ap_on and monitor.took_off)):
 		return Vector2.INF
+	var py := -1.0 if GameState.settings.get("invert_pitch", false) else 1.0
+	if easy_active and not fm.on_ground:
+		# Easy stick: the ring shows the COMMAND (how fast to climb / how much to bank), not the
+		# error, so it stays still while the handle moves to it. Middle = let go.
+		var vs := guidance.vs_cmd_fpm
+		var appr := sys.gear_down and fm.flaps_deg > 10.0
+		if not appr and absf(vs) < 250.0:
+			vs = 0.0
+		var bank := guidance.bank_cmd
+		if absf(bank) < 4.0:
+			bank = 0.0
+		return Vector2(_unshape(bank / EASY_BANK), _unshape(vs / EASY_VS_FPM) * py)
 	var e := clampf((guidance.fd_pitch - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.04, -0.7, 0.7)
 	var a := clampf((guidance.fd_roll - fm.roll_deg) * 0.04 - rad_to_deg(fm.p) * 0.02, -0.7, 0.7)
 	if fm.on_ground:
 		a = 0.0
-	var py := -1.0 if GameState.settings.get("invert_pitch", false) else 1.0
 	return Vector2(_unshape(a), _unshape(e) * py)
 
 
-## Inverse of the stick pad's response curve (YokePad._shape): stick position for a wanted output.
+## Inverse of the stick pad's response curve (YokePad._shape and its sensitivity): where to hold
+## the handle to get a wanted output.
 static func _unshape(v: float) -> float:
-	var x := absf(v)
-	if x < 0.05:
+	var sens := maxf(float(GameState.settings.get("sensitivity", 1.0)), 0.2)
+	var x := clampf(absf(v) / sens, 0.0, 1.0)
+	if x < 0.01:
 		return 0.0
 	var a := (-0.45 + sqrt(0.2025 + 2.2 * x)) / 1.1
-	return signf(v) * clampf(0.04 + 0.96 * a, 0.0, 0.85)
+	return signf(v) * clampf(0.04 + 0.96 * a, 0.0, 0.9)
 
 
 ## Green "go here" mark on the THRUST / FLAPS / STEER levers for the current step.
@@ -1077,6 +1296,10 @@ func coach_do(action: String) -> void:
 			_help.erase("lineup")
 		"climb_thrust":
 			sys.throttle = 0.82
+		"thrust_low":
+			ap.athr_on = false
+			sys.reverse = false
+			sys.throttle = 0.3
 		"brake":
 			_help["brake"] = 3.0
 		"keep_straight":
@@ -1172,7 +1395,8 @@ func coach_do(action: String) -> void:
 		"rev_on":
 			if fm.on_ground:
 				sys.reverse = true
-				sys.throttle = 0.85
+				sys.rev_amount = 0.85
+				sys.throttle = 0.0
 				ap.athr_on = false
 		"rev_off":
 			sys.reverse = false
@@ -1199,7 +1423,7 @@ func _coach_assist(dt: float) -> void:
 	if _help.has("brake"):
 		fm.brake = 1.0
 	if _help.has("straight") and fm.on_ground:
-		var hdg_err := wrapf(fm.heading_deg - 90.0, -180.0, 180.0)
+		var hdg_err := wrapf(fm.heading_deg - rwy_hdg, -180.0, 180.0)
 		fm.rudder = clampf(-runway_cross * 0.03 - hdg_err * 0.12, -0.6, 0.6)
 	if _help.has("taxi") or _help.has("lineup"):
 		_auto_taxi(_help.has("lineup"))
@@ -1213,7 +1437,7 @@ func _coach_assist(dt: float) -> void:
 		fm.aileron = level
 		fm.elevator = clampf((tgt - fm.pitch_deg) * 0.1 - rad_to_deg(fm.q) * 0.05, -0.6, 0.6)
 	if _help.has("rotate"):
-		fm.elevator = clampf((12.0 - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.05, -0.2, 0.7)
+		fm.elevator = clampf((rotate_pitch - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.05, -0.2, 0.7)
 	if _help.has("fly") and guidance.valid and not fm.on_ground:
 		fm.elevator = clampf((guidance.fd_pitch - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.05, -0.6, 0.6)
 		fm.aileron = clampf((guidance.fd_roll - fm.roll_deg) * 0.05, -0.6, 0.6)
@@ -1274,7 +1498,7 @@ func _auto_taxi(lineup: bool) -> void:
 		if fm.gs_kt < 0.5:
 			_help.erase("taxi")
 			_help.erase("lineup")
-	if lineup and lined_up and absf(runway_position().cross_m) < 1.5 and absf(wrapf(fm.heading_deg - 90.0, -180, 180)) < 1.5 and last:
+	if lineup and lined_up and absf(runway_position().cross_m) < 1.5 and absf(wrapf(fm.heading_deg - rwy_hdg, -180, 180)) < 1.5 and last:
 		_help.erase("lineup")
 		fm.rudder = 0.0
 
@@ -1290,7 +1514,7 @@ func _steer_path(lineup: bool) -> Array:
 		while _lineup_i < pts.size() - 1 and Vector2(pts[_lineup_i].x - fm.pos.x, pts[_lineup_i].z - fm.pos.z).length() < 14.0:
 			_lineup_i += 1
 		# Already on the runway heading east: only the last point is left.
-		if on_runway and absf(wrapf(fm.heading_deg - 90.0, -180, 180)) < 45.0:
+		if on_runway and absf(wrapf(fm.heading_deg - rwy_hdg, -180, 180)) < 45.0:
 			_lineup_i = pts.size() - 1
 		return pts.slice(_lineup_i)
 	if taxi_route.is_empty():
@@ -1381,6 +1605,13 @@ func rewind(seconds := 10.0) -> void:
 		ui.hide_debrief()
 	sim_rate = 1
 	_messages.clear()
+	# Forget what the assists and the coach were holding before the jump back in time.
+	_hold_gamma = INF
+	_hold_alt = INF
+	_easy_alt = INF
+	_help.clear()
+	_help_key = "-"
+	monitor.reset_callouts()
 	_post_message("REWOUND %d SECONDS" % int(seconds), 0)
 	visual.update_from(fm, sys, 0.0)
 	audio.chime("click")
@@ -1501,9 +1732,10 @@ func on_throttle_moved(v: float) -> void:
 		ap.athr_on = false
 		audio.chime("caution")
 		_post_message("A/THR OFF", 1)
+		if speed_helper_on:
+			speed_helper_off = true
+			ui.toast("Speed helper off - you set the thrust now")
 	sys.throttle = v
-	if v > 0.1 and sys.reverse:
-		pass
 
 
 func toggle_gear() -> void:
@@ -1519,11 +1751,10 @@ func toggle_reverse() -> void:
 		_post_message("REV: ON GROUND, THRUST IDLE ONLY", 1)
 		return
 	sys.reverse = not sys.reverse
+	sys.throttle = 0.0
 	if sys.reverse:
-		sys.throttle = 0.85
+		sys.rev_amount = 0.85
 		ap.athr_on = false
-	else:
-		sys.throttle = 0.0
 
 
 func toggle_ap() -> void:
@@ -1532,8 +1763,6 @@ func toggle_ap() -> void:
 		audio.chime("ap_off")
 	elif not fm.on_ground:
 		ap.engage(fm)
-		if ap.lateral_mode == "NAV":
-			pass
 	else:
 		_post_message("AP NOT AVAILABLE ON GROUND", 1)
 
@@ -1882,6 +2111,14 @@ var taxiing: bool:
 var at_target: bool:
 	get: return at_hold_point or (landed and at_gate)
 
+## Nose-up angle to rotate to on the runway: safely below the tail-strike angle.
+var rotate_pitch: float:
+	get: return minf(10.0, rad_to_deg(fm.tail_strike_pitch) - 2.0)
+
+## Heading of the runway in use (departure runway before landing, arrival runway after).
+var rwy_hdg: float:
+	get: return float((dest if landed else origin).get("heading", 90.0))
+
 var runway_cross: float:
 	get: return float(runway_position().cross_m)
 
@@ -1889,7 +2126,7 @@ var runway_cross: float:
 var steer_hint: int:
 	get:
 		if fm.on_ground and on_runway and fm.gs_kt > 15.0 and (sys.throttle > 0.7 or landed):
-			var desired := 90.0 - clampf(runway_cross * 1.5, -15.0, 15.0)
+			var desired := rwy_hdg - clampf(runway_cross * 1.5, -15.0, 15.0)
 			var e := wrapf(desired - fm.heading_deg, -180.0, 180.0)
 			if absf(e) < 1.0:
 				return 0
@@ -1934,7 +2171,7 @@ var on_runway: bool:
 var lined_up: bool:
 	get:
 		var l := origin_ap.to_local(fm.pos)
-		return origin_ap.is_on_runway_local(l.x, l.z) and absf(l.z) < 6.0 and absf(wrapf(fm.heading_deg - 90.0, -180, 180)) < 6.0
+		return origin_ap.is_on_runway_local(l.x, l.z) and absf(l.z) < 6.0 and absf(wrapf(fm.heading_deg - rwy_hdg, -180, 180)) < 6.0
 
 var dist_hold_m: float:
 	get:

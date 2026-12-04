@@ -176,9 +176,9 @@ func _draw_speed(fm: FlightModel, sys: AircraftSystems, r: Rect2, s: float) -> v
 				_txt(Vector2(r.position.x + 2 * s, y + 6 * s), str(k), WHITE, int(15 * s))
 		k += 10
 	# Max speed barber pole and low speed (stall) band.
-	var vmax := minf(FlightModel.VMO_KT, FlightModel.flap_limit_kt(fm.flaps_deg))
+	var vmax := minf(fm.vmo_kt, fm.flap_limit_kt(fm.flaps_deg))
 	if fm.gear_pos > 0.05:
-		vmax = minf(vmax, FlightModel.GEAR_LIMIT_KT)
+		vmax = minf(vmax, fm.gear_limit_kt)
 	var y_max := cy - (vmax - ias) * ppk
 	if y_max > r.position.y:
 		var top := r.position.y

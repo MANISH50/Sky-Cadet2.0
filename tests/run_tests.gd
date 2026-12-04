@@ -17,6 +17,14 @@ func check(cond: bool, name: String, detail := "") -> void:
 
 
 func _ready() -> void:
+	if OS.has_environment("ONLY"):
+		GameState.persist = false
+		GameState.settings.assist = 1
+		for n in OS.get_environment("ONLY").split(","):
+			await call(n)
+		print("== %d passed, %d failed ==" % [passes, failures])
+		get_tree().quit(1 if failures > 0 else 0)
+		return
 	if OS.has_environment("ONLY_STEADY"):
 		GameState.persist = false
 		GameState.settings.assist = 1
@@ -986,6 +994,7 @@ func _cruise_8000(assist: int):
 	f.ap.alt_sel = 8000
 	f._hold_gamma = INF
 	f._hold_alt = INF
+	f._easy_alt = INF
 	return f
 
 
@@ -1005,7 +1014,7 @@ func test_steady_stick() -> void:
 		for i in 60 * 60:
 			f._sim_step(1.0 / 60.0)
 			if OS.has_environment("SKY_DEBUG") and i % 120 == 0:
-				print("t=%d alt=%.0f vs=%.0f hold=%s e=%.2f ias=%.0f ap=%s holdalt=%s g=%s" % [i / 60, f.fm.alt_ft, f.fm.vs_fpm, f.path_hold_active, f.fm.elevator, f.fm.ias_kt, f.ap.ap_on, f._hold_alt, f._hold_gamma])
+				print("t=%d alt=%.0f vs=%.0f hold=%s e=%.2f ias=%.0f ap=%s holdalt=%s g=%s easy=%s cmd=%.0f ealt=%s pitch=%.1f a=%.1f" % [i / 60, f.fm.alt_ft, f.fm.vs_fpm, f.path_hold_active, f.fm.elevator, f.fm.ias_kt, f.ap.ap_on, f._hold_alt, f._hold_gamma, f.easy_active, f.easy_vs_cmd, f._easy_alt, f.fm.pitch_deg, f.fm.alpha_deg])
 			if i > 60 * 5:
 				lo = minf(lo, f.fm.alt_ft)
 				hi = maxf(hi, f.fm.alt_ft)
@@ -1026,7 +1035,11 @@ func test_steady_stick() -> void:
 			if sg != last and absf(f.fm.vs_fpm) > 50.0:
 				flips += 1
 				last = sg
-		check(flips <= 1 and f.fm.vs_fpm > 200.0, "after a short pull the climb stays steady", "vs %.0f -> %.0f, flips %d" % [vs0, f.fm.vs_fpm, flips])
+		if assist == 0:
+			# Easy stick: let go = hold the height, so it levels off smoothly instead.
+			check(flips <= 1 and absf(f.fm.vs_fpm) < 150.0, "Easy stick: after a short pull it levels off smoothly", "vs %.0f -> %.0f, flips %d" % [vs0, f.fm.vs_fpm, flips])
+		else:
+			check(flips <= 1 and f.fm.vs_fpm > 200.0, "after a short pull the climb stays steady", "vs %.0f -> %.0f, flips %d" % [vs0, f.fm.vs_fpm, flips])
 		f.queue_free()
 		await get_tree().process_frame
 	# Pro: raw aircraft, no steady stick.
@@ -1126,7 +1139,7 @@ func test_hand_fly_hints() -> void:
 	g._update_lever_targets({"highlight": "flaps"})
 	check(g.ui.controls["throttle"].target == -INF, "the mark goes away when the step is done")
 	# A pilot who only keeps the handle in the green ring turns onto the route and holds the height.
-	for i in 60 * 70:
+	for i in 60 * 110:
 		g._sim_step(1.0 / 60.0)
 		if i % 6 == 0:
 			g._update_help(0.1)
@@ -1134,7 +1147,7 @@ func test_hand_fly_hints() -> void:
 		if gh == Vector2.INF:
 			gh = Vector2.ZERO
 		_stick(g, YokePad._shape(gh.y), YokePad._shape(gh.x))
-	var herr := wrapf(g.guidance.target_hdg - g.fm.heading_deg, -180.0, 180.0)
+	var herr := wrapf(g.guidance.target_hdg - g.fm.track_deg, -180.0, 180.0)
 	check(absf(herr) < 6.0 and absf(g.fm.alt_ft - 8000.0) < 300.0 and absf(g.fm.roll_deg) < 8.0,
 		"following only the green ring: on the route, height held, wings level",
 		"hdg err %.0f, alt %.0f, bank %.0f" % [herr, g.fm.alt_ft, g.fm.roll_deg])

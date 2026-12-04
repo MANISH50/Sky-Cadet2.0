@@ -474,11 +474,11 @@
         "do": "gear_up"
       },
       {
-        "text": "Keep climbing. Wait until you are 1200 feet above the ground.",
+        "text": "Keep climbing. Wait until you are 800 feet above the ground.",
         "why": "Reducing to climb thrust saves the engines and fuel once you are safely away from the ground.",
         "highlight": "pfd",
-        "cond": "f.agl_ft > 1200",
-        "eta": "w.eta_agl(1200)",
+        "cond": "f.agl_ft > 800",
+        "eta": "w.eta_agl(800)",
         "do": "fly"
       },
       {

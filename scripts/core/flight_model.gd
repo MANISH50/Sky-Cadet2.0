@@ -33,6 +33,20 @@ var cl0 := 0.2
 var cl_alpha := 5.5                    # per radian
 var cd0 := 0.022
 var k_induced := 0.045
+# Type data (see data/aircraft.json and load_type()). Defaults are the SC-320.
+var type_id := "SC-320"
+var type_name := "Cadet 320"
+var engine_kind := "jet"               # jet or turboprop
+var vmo_kt := 350.0
+var gear_limit_kt := 250.0
+var flap_limits := [350.0, 230.0, 215.0, 200.0, 185.0]   # per flap detent, knots
+var pitch_rate_deg := 4.5              # full-stick pitch rate (deg/s) at full authority
+var roll_rate_deg := 16.0              # full-stick roll rate (deg/s)
+var pitch_lag := 3.0                   # how quickly the pitch rate follows the stick (1/s)
+var roll_lag := 2.5
+var thrust_speed_lapse := 0.0022       # thrust loss per m/s of airspeed
+var cruise_fl := 100
+var eye_height := 0.0                  # cockpit eye offset vs the SC-320 (m)
 
 # ---------------------------------------------------------------- state
 var pos := Vector3(0, 3.3, 0)
@@ -50,6 +64,7 @@ var gear_pos := 1.0       # 1 = down and locked, 0 = up
 var spoilers := 0.0       # 0..1 deployed
 var steer_angle := 0.0
 var _prev_flap_dcl := -1.0
+var _trim_goal := INF
 
 # ---------------------------------------------------------------- pilot inputs
 var elevator := 0.0   # -1 push .. +1 pull
@@ -204,20 +219,65 @@ func v_speeds() -> Dictionary:
 
 
 ## Maximum speed allowed for each flap setting (placard speeds, knots).
-static func flap_limit_kt(flap_deg: float) -> float:
-	if flap_deg <= 0.5:
-		return 350.0
-	if flap_deg <= 1.5:
-		return 230.0
-	if flap_deg <= 5.5:
-		return 215.0
-	if flap_deg <= 15.5:
-		return 200.0
-	return 185.0
+func flap_limit_kt(flap_deg: float) -> float:
+	var i := 0
+	for d in FLAP_DETENTS:
+		if flap_deg > float(d) + 0.5:
+			i += 1
+	return float(flap_limits[clampi(i, 0, flap_limits.size() - 1)])
 
 
-const GEAR_LIMIT_KT := 250.0
-const VMO_KT := 350.0
+## Highest speed allowed right now (VMO, flap and gear limits), knots.
+func max_speed_kt() -> float:
+	var v := minf(vmo_kt, flap_limit_kt(flaps_deg))
+	if gear_pos > 0.05:
+		v = minf(v, gear_limit_kt)
+	return v
+
+
+## Angle of attack that gives exactly 1 g (along the flight path) at the current speed.
+func alpha_1g() -> float:
+	var qbar := 0.5 * density(pos.y) * tas * tas
+	var gam := asin(clampf(vel.y / maxf(tas, 1.0), -0.9, 0.9))
+	var cl_needed := mass * G * cos(gam) / maxf(qbar * wing_area, 1.0)
+	return clampf((cl_needed - cl0 - flap_dcl()) / cl_alpha, deg_to_rad(-4.0), critical_alpha() - deg_to_rad(1.0))
+
+
+## Loads an aircraft type from data/aircraft.json. Missing keys keep the SC-320 values.
+func load_type(spec: Dictionary) -> void:
+	if spec.is_empty():
+		return
+	type_id = str(spec.get("id", type_id))
+	type_name = str(spec.get("name", type_name))
+	var a: Dictionary = spec.get("airframe", {})
+	wing_area = float(a.get("wing_area", wing_area))
+	wing_span = float(a.get("wing_span", wing_span))
+	empty_mass = float(a.get("empty_mass", empty_mass))
+	max_thrust_per_engine = float(a.get("thrust_per_engine", max_thrust_per_engine))
+	wheelbase = float(a.get("wheelbase", wheelbase))
+	gear_height = float(a.get("gear_height", gear_height))
+	tail_strike_pitch = deg_to_rad(float(a.get("tail_strike_deg", rad_to_deg(tail_strike_pitch))))
+	cl0 = float(a.get("cl0", cl0))
+	cl_alpha = float(a.get("cl_alpha", cl_alpha))
+	cd0 = float(a.get("cd0", cd0))
+	k_induced = float(a.get("k_induced", k_induced))
+	var l: Dictionary = spec.get("limits", {})
+	vmo_kt = float(l.get("vmo_kt", vmo_kt))
+	gear_limit_kt = float(l.get("gear_kt", gear_limit_kt))
+	if l.has("flaps_kt"):
+		flap_limits = l.flaps_kt.duplicate()
+	var h: Dictionary = spec.get("handling", {})
+	pitch_rate_deg = float(h.get("pitch_rate", pitch_rate_deg))
+	roll_rate_deg = float(h.get("roll_rate", roll_rate_deg))
+	pitch_lag = float(h.get("pitch_lag", pitch_lag))
+	roll_lag = float(h.get("roll_lag", roll_lag))
+	var e: Dictionary = spec.get("engines", {})
+	engine_kind = str(e.get("kind", engine_kind))
+	thrust_speed_lapse = float(e.get("speed_lapse", thrust_speed_lapse))
+	cruise_fl = int(spec.get("cruise_fl", cruise_fl))
+	eye_height = float(spec.get("visual", {}).get("eye_height", 0.0))
+	gear_height = float(a.get("gear_height", gear_height))
+	pos.y = maxf(pos.y, gear_height)
 
 
 func wind_vector() -> Vector3:
@@ -298,7 +358,9 @@ func step(dt: float) -> void:
 	# angle of attack changes so the wing keeps the same lift instead of ballooning.
 	var fdcl := flap_dcl()
 	if _prev_flap_dcl >= 0.0 and auto_trim and not on_ground:
-		alpha_trim -= (fdcl - _prev_flap_dcl) / cl_alpha
+		alpha_trim = clampf(alpha_trim - (fdcl - _prev_flap_dcl) / cl_alpha, deg_to_rad(-4.0), deg_to_rad(13.0))
+		if _trim_goal != INF:
+			_trim_goal = clampf(_trim_goal - (fdcl - _prev_flap_dcl) / cl_alpha, deg_to_rad(-4.0), deg_to_rad(13.0))
 	_prev_flap_dcl = fdcl
 	var a_crit := critical_alpha()
 	var cl := cl0 + flap_dcl() + cl_alpha * alpha
@@ -322,6 +384,11 @@ func step(dt: float) -> void:
 		cd += 0.12
 	if mach > 0.78:
 		cd += 2.0 * pow(mach - 0.78, 2.0)
+	# Airframe drag rises steeply near the maximum operating speed (a soft "speed wall"), so
+	# climb thrust in level flight settles just below VMO instead of running away.
+	var over := ias * MS_TO_KT - (vmo_kt - 40.0)
+	if over > 0.0:
+		cd += 0.028 * pow(over / 30.0, 2.0)
 
 	lift_force = cl * qbar * wing_area
 	drag_force = cd * qbar * wing_area
@@ -333,7 +400,7 @@ func step(dt: float) -> void:
 		force += -right * beta * qbar * wing_area * 0.55
 
 	# ---------------------------------------------------- thrust
-	var lapse := pow(rho / RHO0, 0.75) * clampf(1.0 - 0.0022 * v, 0.55, 1.0)
+	var lapse := pow(rho / RHO0, 0.75) * clampf(1.0 - thrust_speed_lapse * v, 0.3, 1.0)
 	var t0: float = engine_thrust_frac[0] * max_thrust_per_engine * lapse
 	var t1: float = engine_thrust_frac[1] * max_thrust_per_engine * lapse
 	thrust_total = t0 + t1
@@ -393,12 +460,12 @@ func step(dt: float) -> void:
 		if vel.y < 0.0:
 			vel.y = 0.0
 		on_ground = true
-	elif on_ground and pos.y > contact_y + 0.3:
+	elif on_ground and (pos.y > contact_y + 0.3 or vel.y > 0.2):
 		on_ground = false
 		liftoff_event = true
-	elif on_ground and vel.y > 0.2:
-		on_ground = false
-		liftoff_event = true
+		# Trim for the climb-out angle of attack so the nose doesn't drop after liftoff
+		# (also clears any trim left over from a touch-and-go).
+		alpha_trim = clampf(alpha, deg_to_rad(-3.0), deg_to_rad(12.0))
 	agl = pos.y - gear_height - gh
 	# Load factor felt by the occupants: real acceleration (including the ground reaction), filtered.
 	var felt := ((vel - v_before) / dt + Vector3.UP * G).dot(up) / G
@@ -408,22 +475,37 @@ func step(dt: float) -> void:
 
 
 func _air_rotation(dt: float, auth: float, stab: float, t0: float, t1: float) -> void:
-	if auto_trim and absf(elevator) > 0.04 and not stalled:
-		alpha_trim = lerpf(alpha_trim, clampf(alpha, deg_to_rad(-3.0), deg_to_rad(13.0)), dt * 0.6)
+	if auto_trim and not stalled:
+		# Auto-trim (like fly-by-wire "flight path stability"): while the stick is held, the trim
+		# follows the angle of attack, but never further than about 0.6 g from straight flight;
+		# when the stick is let go it settles on 1 g, so the flight path stays where it was put
+		# instead of the nose creeping up or down.
+		var a1 := alpha_1g()
+		var qs := maxf(0.5 * density(pos.y) * tas * tas * wing_area, 1.0)
+		var margin := 0.6 * mass * G / qs / cl_alpha
+		if absf(elevator) > 0.04:
+			alpha_trim = lerpf(alpha_trim, clampf(alpha, a1 - margin, a1 + margin), dt * 0.6)
+			_trim_goal = INF
+		else:
+			# Let go: trim for 1 g at the speed we have now, then keep that speed (a stable airliner).
+			if _trim_goal == INF:
+				_trim_goal = a1
+			alpha_trim = lerpf(alpha_trim, _trim_goal, dt * 0.8)
+		alpha_trim = clampf(alpha_trim, deg_to_rad(-4.0), deg_to_rad(13.0))
 	# Softer stick at high speed: the same drag gives a similar climb rate at any speed.
 	var spd_scale := clampf(200.0 / maxf(ias * MS_TO_KT, 1.0), 0.75, 1.0)
-	var q_target := elevator * deg_to_rad(4.5) * maxf(auth, 0.18) * spd_scale
+	var q_target := elevator * deg_to_rad(pitch_rate_deg) * maxf(auth, 0.18) * spd_scale
 	q_target += (alpha_trim - alpha) * 1.1 * stab
 	if stalled:
 		q_target -= deg_to_rad(2.5)   # nose drops in a stall
-	q = lerpf(q, q_target, minf(1.0, dt * 3.0))
+	q = lerpf(q, q_target, minf(1.0, dt * pitch_lag))
 
-	var p_target := aileron * deg_to_rad(16.0) * maxf(auth, 0.2)
+	var p_target := aileron * deg_to_rad(roll_rate_deg) * maxf(auth, 0.2)
 	# Slight roll stability toward wings level beyond 33 degrees of bank (spiral stability of an airliner).
 	var rl := roll
 	if absf(rl) > deg_to_rad(33.0):
 		p_target -= signf(rl) * deg_to_rad(3.0)
-	p = lerpf(p, p_target, minf(1.0, dt * 2.5))
+	p = lerpf(p, p_target, minf(1.0, dt * roll_lag))
 
 	var r_target := beta * 2.2 * stab + rudder * deg_to_rad(3.5) * auth
 	r_target += (t0 - t1) / max_thrust_per_engine * deg_to_rad(2.4)
@@ -439,13 +521,17 @@ func _ground_rotation(dt: float, auth: float, v: float, gh: float, t0: float, t1
 	var hdg := -e.y
 	# Nose wheel steering: large angle at taxi speed, small at takeoff speed, plus rudder at speed.
 	var gs := Vector2(vel.x, vel.z).length()
-	var max_steer := lerpf(deg_to_rad(70.0), deg_to_rad(6.0), clampf(gs / 30.0, 0.0, 1.0))
+	# The usable tiller angle shrinks quickly with speed (70 deg at walking pace, 8 deg by 40 kt).
+	var max_steer := lerpf(deg_to_rad(70.0), deg_to_rad(8.0), sqrt(clampf(gs / 20.0, 0.0, 1.0)))
 	# Progressive tiller: small deflections give fine control, full deflection a tight turn.
 	steer_angle = lerpf(steer_angle, rudder * absf(rudder) * max_steer, minf(1.0, dt * 4.0))
 	var fwd_speed := Vector3(vel.x, 0, vel.z).dot(heading_vector(hdg))
 	var yaw_rate := 0.0
 	if pit < deg_to_rad(1.0):
 		yaw_rate = fwd_speed * tan(steer_angle) / wheelbase
+		# The tyres can't turn harder than about 0.3 g sideways: beyond that they slide.
+		var max_rate := 0.3 * G / maxf(absf(fwd_speed), 0.5)
+		yaw_rate = clampf(yaw_rate, -max_rate, max_rate)
 	yaw_rate += rudder * deg_to_rad(3.0) * auth * 0.5
 	yaw_rate += (t0 - t1) / max_thrust_per_engine * deg_to_rad(1.2)
 	# Crosswind weathervaning at speed.

@@ -31,6 +31,9 @@ var settings := {
 	"sensitivity": 1.0,
 	"auto_trim": true,
 	"steady_stick": true,
+	"easy_stick": true,         # Beginner: stick position = climb rate and bank (centre = hold height, wings level)
+	"speed_helper": true,       # Beginner/Normal: autothrust looks after the speed after takeoff
+	"aircraft": "SC-320",       # chosen plane (data/aircraft.json)
 	"show_guidance": true,      # green taxi chevrons
 	"flight_guidance": true,    # flight director bars + sky-path hoops
 	"assist": 0,                # 0 Beginner, 1 Normal, 2 Pro

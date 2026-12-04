@@ -11,6 +11,10 @@ var sensitivity := 1.0
 var live := false           # ghost follows the green path: keep the handle in the ring
 var _ghost_drawn := Vector2.INF
 var steady := false         # steady stick active: letting go keeps the plane flying straight
+var easy := false           # Easy stick: the handle position sets the climb rate and bank
+var easy_vs := 0.0          # commanded climb (fpm), for the caption
+var easy_bank := 0.0
+var _drawn_easy := false
 var _touch := -1
 var _drawn_steady := false
 var _origin := Vector2.ZERO
@@ -21,8 +25,15 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
-func _process(_dt: float) -> void:
-	if alarm or ghost != Vector2.INF or steady != _drawn_steady:
+func _process(dt: float) -> void:
+	# The ring glides steadily to a new place (never a frame-rate dependent chase).
+	if ghost == Vector2.INF:
+		_ghost_drawn = Vector2.INF
+	elif _ghost_drawn == Vector2.INF or _ghost_drawn.distance_to(ghost) > 0.6:
+		_ghost_drawn = ghost
+	else:
+		_ghost_drawn = _ghost_drawn.move_toward(ghost, dt * 0.8)
+	if alarm or ghost != Vector2.INF or steady != _drawn_steady or easy != _drawn_easy or (easy and _touch >= 0):
 		queue_redraw()
 
 
@@ -61,6 +72,12 @@ func _set_from(p: Vector2) -> void:
 	queue_redraw()
 
 
+## Handle position (0..1) that gives a shaped output f (inverse of _shape, no sensitivity).
+static func _unshape_pos(f: float) -> float:
+	var a := (-0.45 + sqrt(0.2025 + 2.2 * clampf(f, 0.0, 1.0))) / 1.1
+	return 0.04 + 0.96 * a
+
+
 static func _shape(v: float) -> float:
 	var a := absf(v)
 	if a < 0.04:
@@ -74,6 +91,7 @@ func _draw() -> void:
 	var r := _radius()
 	var t := Time.get_ticks_msec() / 1000.0
 	_drawn_steady = steady
+	_drawn_easy = easy
 	draw_circle(c, r + 8.0, Color(0.08, 0.09, 0.1, 0.85))
 	if alarm:
 		# Out of control: the stick pad glows red so the eye goes straight to it.
@@ -84,6 +102,14 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var top := "NOSE DOWN" if not invert_pitch else "NOSE UP"
 	var bot := "NOSE UP" if not invert_pitch else "NOSE DOWN"
+	if easy:
+		top = "GO DOWN" if not invert_pitch else "CLIMB"
+		bot = "CLIMB" if not invert_pitch else "GO DOWN"
+		# Tick marks: 1000 and 2000 ft/min each way.
+		for f in [0.5, 1.0]:
+			for sgn in [-1.0, 1.0]:
+				var yy: float = c.y + sgn * r * _unshape_pos(f)
+				draw_line(Vector2(c.x - 10, yy), Vector2(c.x + 10, yy), Color(0.45, 0.47, 0.5), 2.0)
 	var lc := Color(0.78, 0.8, 0.84)
 	draw_string(font, c + Vector2(-70, -r + 26), top, HORIZONTAL_ALIGNMENT_CENTER, 140, 19, lc)
 	draw_string(font, c + Vector2(-70, r - 30), bot, HORIZONTAL_ALIGNMENT_CENTER, 140, 19, lc)
@@ -92,9 +118,7 @@ func _draw() -> void:
 	draw_string(font, c + Vector2(r - 60, 6), "TURN", HORIZONTAL_ALIGNMENT_RIGHT, 56, 16, lc)
 	draw_string(font, c + Vector2(r - 60, 24), "RIGHT", HORIZONTAL_ALIGNMENT_RIGHT, 56, 16, lc)
 	# Recovery target: "hold the stick here".
-	if ghost != Vector2.INF:
-		# Smooth the ring so it glides instead of jumping.
-		_ghost_drawn = ghost if _ghost_drawn == Vector2.INF else _ghost_drawn.lerp(ghost, 0.15)
+	if ghost != Vector2.INF and _ghost_drawn != Vector2.INF:
 		var gp := c + _ghost_drawn * r
 		var on := _knob.distance_to(_ghost_drawn) < 26.0 / r
 		var pulse := 0.5 + 0.5 * sin(t * 6.0)
@@ -106,8 +130,6 @@ func _draw() -> void:
 		if live:
 			tag = "LET GO" if _ghost_drawn.length() < 0.06 else ("GOOD!" if on and _touch >= 0 else "FOLLOW")
 		draw_string(font, gp + Vector2(-50, -32), tag, HORIZONTAL_ALIGNMENT_CENTER, 100, 16, Color(0.4, 1.0, 0.5))
-	else:
-		_ghost_drawn = Vector2.INF
 	# Yoke-shaped knob.
 	var k := c + _knob * r
 	var col := Color(0.85, 0.85, 0.88) if _touch >= 0 else Color(0.65, 0.66, 0.7)
@@ -117,16 +139,31 @@ func _draw() -> void:
 	draw_circle(k, 12, Color(0.25, 0.25, 0.28))
 	# Live caption: what this stick position does.
 	var parts := []
-	if value.y > 0.08:
+	if easy:
+		if absf(easy_vs) >= 100.0 and _touch >= 0:
+			parts.append(("climb %d ft/min" if easy_vs > 0 else "go down %d ft/min") % int(roundf(absf(easy_vs) / 100.0) * 100.0))
+		if absf(easy_bank) >= 2.0:
+			parts.append("turn %s %d°" % ["right" if easy_bank > 0 else "left", int(absf(easy_bank))])
+	elif value.y > 0.08:
 		parts.append("nose up")
 	elif value.y < -0.08:
 		parts.append("nose down")
-	if value.x > 0.08:
+	if value.x > 0.08 and not easy:
 		parts.append("turning right")
-	elif value.x < -0.08:
+	elif value.x < -0.08 and not easy:
 		parts.append("turning left")
-	var cap := "Let go = stick goes back to the middle" if parts.is_empty() and _touch >= 0 else " + ".join(parts).capitalize()
-	if live and ghost != Vector2.INF:
+	var joined := " + ".join(parts)
+	if joined != "":
+		joined = joined.substr(0, 1).to_upper() + joined.substr(1)
+	var cap := "Let go = stick goes back to the middle" if parts.is_empty() and _touch >= 0 else joined
+	if easy:
+		if _touch < 0 and parts.is_empty():
+			cap = "Let go = hold height, wings level"
+		elif _touch >= 0 and parts.is_empty():
+			cap = "Middle = hold height"
+		elif live and ghost != Vector2.INF and _touch < 0:
+			cap = "Keep the handle in the green ring"
+	elif live and ghost != Vector2.INF:
 		cap = "Keep the handle in the green ring"
 	elif _touch < 0 and parts.is_empty():
 		cap = "Let go = plane flies straight" if steady else "Drag the handle to fly"

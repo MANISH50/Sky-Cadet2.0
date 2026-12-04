@@ -30,6 +30,10 @@ var transponder := false     # STBY / TA-RA
 var engines := [_new_engine(), _new_engine()]
 var throttle := 0.0          # 0 idle .. 1 TOGA
 var reverse := false
+var rev_amount := 0.85       # reverse thrust setting while reverse is selected (the lever stays at idle)
+var engine_kind := "jet"     # jet or turboprop (set from the aircraft type)
+var spool_scale := 1.0       # engine spool speed vs the SC-320
+var fuel_flow_scale := 1.0
 
 # ---------------------------------------------------------------- flight controls & gear
 var flaps_lever := 0          # index into FlightModel.FLAP_DETENTS
@@ -51,7 +55,7 @@ const THROTTLE_DETENTS := {"IDLE": 0.0, "CL": 0.82, "FLX": 0.92, "TOGA": 1.0}
 
 
 static func _new_engine() -> Dictionary:
-	return {"state": Eng.OFF, "n1": 0.0, "n2": 0.0, "egt": 20.0, "start": false, "fuel": false, "hot_start": false}
+	return {"state": Eng.OFF, "n1": 0.0, "n2": 0.0, "egt": 20.0, "start": false, "fuel": false, "hot_start": false, "crank_t": 0.0}
 
 
 # ---------------------------------------------------------------- derived (used by lesson conditions)
@@ -92,10 +96,18 @@ var eng2_fuel: bool:
 	get: return engines[1].fuel
 
 var eng1_start: bool:
-	get: return engines[0].start or engines[0].state != Eng.OFF
+	get: return engines[0].start or (engines[0].state != Eng.OFF and engines[0].state != Eng.FAILED)
 
 var eng2_start: bool:
-	get: return engines[1].start or engines[1].state != Eng.OFF
+	get: return engines[1].start or (engines[1].state != Eng.OFF and engines[1].state != Eng.FAILED)
+
+
+## Applies the engine part of an aircraft type (data/aircraft.json).
+func load_type(spec: Dictionary) -> void:
+	var e: Dictionary = spec.get("engines", {})
+	engine_kind = str(e.get("kind", engine_kind))
+	spool_scale = float(e.get("spool", spool_scale))
+	fuel_flow_scale = float(e.get("fuel_flow", fuel_flow_scale))
 
 
 func engine_running(i: int) -> bool:
@@ -130,6 +142,12 @@ func set_airborne(flaps_index: int, gear: bool) -> void:
 
 # ---------------------------------------------------------------- update
 func update(dt: float, fm: FlightModel) -> void:
+	# Reversers stow by themselves in the air and once nearly stopped (no driving backwards).
+	if reverse and (not fm.on_ground or fm.gs_kt < 25.0):
+		reverse = false
+		message.emit("REVERSE STOWED", 0)
+	if reverse:
+		throttle = 0.0
 	_update_apu(dt)
 	for i in 2:
 		_update_engine(i, dt, fm)
@@ -142,13 +160,15 @@ func update(dt: float, fm: FlightModel) -> void:
 			frac = 0.06 + 0.94 * pow(n, 1.4)
 			if reverse and fm.on_ground:
 				frac = -0.45 * n - 0.03
+				if fm.gs_kt < 40.0:
+					frac *= clampf((fm.gs_kt - 20.0) / 20.0, 0.0, 1.0)
 		elif e.state == Eng.FAILED:
 			frac = 0.0
 		fm.engine_thrust_frac[i] = frac
 		fm.engine_fail_drag[i] = 0.004 if e.state == Eng.FAILED else 0.0
 		var ff := 0.0
 		if e.state == Eng.RUNNING or e.state == Eng.LIGHT_OFF:
-			ff = 280.0 + 2900.0 * pow(clampf((e.n1 - 20.0) / 80.0, 0.0, 1.0), 1.6)
+			ff = (280.0 + 2900.0 * pow(clampf((e.n1 - 20.0) / 80.0, 0.0, 1.0), 1.6)) * fuel_flow_scale
 			ff *= lerpf(1.0, 0.55, clampf(fm.pos.y / 10000.0, 0.0, 1.0))
 		fuel_flow_kgh[i] = ff
 		fm.fuel_kg = maxf(0.0, fm.fuel_kg - ff / 3600.0 * dt)
@@ -156,7 +176,7 @@ func update(dt: float, fm: FlightModel) -> void:
 		fm.fuel_kg = maxf(0.0, fm.fuel_kg - 120.0 / 3600.0 * dt)
 	if fm.fuel_kg <= 0.0:
 		for e in engines:
-			if e.state == Eng.RUNNING:
+			if e.state == Eng.RUNNING or e.state == Eng.LIGHT_OFF:
 				e.state = Eng.FAILED
 				message.emit("ENG FLAMEOUT - FUEL EXHAUSTED", 2)
 
@@ -171,7 +191,7 @@ func update(dt: float, fm: FlightModel) -> void:
 	# Ground spoilers deploy automatically on touchdown if armed and thrust at idle.
 	if spoilers_armed and fm.on_ground and throttle < 0.08 and fm.gs_kt > 40.0:
 		ground_spoilers_deployed = true
-	if throttle > 0.3 or fm.gs_kt < 20.0:
+	if (throttle > 0.3 and not reverse) or fm.gs_kt < 20.0:
 		ground_spoilers_deployed = false
 	var spoiler_target := 1.0 if ground_spoilers_deployed else speedbrake
 	fm.spoilers = move_toward(fm.spoilers, spoiler_target, dt * 1.2)
@@ -204,7 +224,7 @@ func _update_engine(i: int, dt: float, fm: FlightModel) -> void:
 	var e: Dictionary = engines[i]
 	var target_n1 := 20.0 + throttle * 80.0
 	if reverse and fm.on_ground:
-		target_n1 = 20.0 + throttle * 60.0
+		target_n1 = 20.0 + rev_amount * 60.0
 	match e.state:
 		Eng.OFF:
 			e.n1 = move_toward(e.n1, 0.0, 3.0 * dt)
@@ -212,19 +232,28 @@ func _update_engine(i: int, dt: float, fm: FlightModel) -> void:
 			e.egt = move_toward(e.egt, 20.0, 15.0 * dt)
 			if e.start and eng_mode_start and bleed_pressure and battery:
 				e.state = Eng.CRANKING
+				e.crank_t = 0.0
+				# Fuel already on when the starter engages: it lights too early (hot start).
+				e.hot_start = e.fuel
 				message.emit("ENG %d START - STARTER ENGAGED" % (i + 1), 0)
-			if e.fuel and e.n2 < 5.0 and battery:
-				pass
 		Eng.CRANKING:
 			if not (bleed_pressure and e.start):
 				e.state = Eng.OFF
 				message.emit("ENG %d START ABORTED - NO BLEED AIR" % (i + 1), 1)
 				return
+			e.crank_t += dt
+			if e.crank_t > 90.0 and not e.fuel:
+				# Starter time limit: give the starter motor a rest.
+				e.state = Eng.OFF
+				e.start = false
+				message.emit("ENG %d START ABORTED - STARTER TIME LIMIT" % (i + 1), 1)
+				return
 			e.n2 = move_toward(e.n2, 26.0, 4.0 * dt)
 			e.n1 = move_toward(e.n1, 5.0, 1.2 * dt)
 			if e.fuel:
-				if e.n2 < 16.0:
+				if e.n2 < 19.5:
 					e.hot_start = true
+				if e.hot_start:
 					message.emit("ENG %d HOT START - FUEL TOO EARLY" % (i + 1), 1)
 				e.state = Eng.LIGHT_OFF
 				message.emit("ENG %d LIGHT OFF" % (i + 1), 0)
@@ -246,11 +275,17 @@ func _update_engine(i: int, dt: float, fm: FlightModel) -> void:
 				message.emit("ENG %d SHUT DOWN" % (i + 1), 0)
 				return
 			# Spool-up is slow from idle, quicker once spooled (real turbofan behaviour).
-			var rate := 6.0 + 10.0 * clampf((e.n1 - 20.0) / 40.0, 0.0, 1.0)
+			var rate := (6.0 + 10.0 * clampf((e.n1 - 20.0) / 40.0, 0.0, 1.0)) * spool_scale
 			e.n1 = move_toward(e.n1, target_n1, rate * dt)
 			e.n2 = 60.0 + (e.n1 - 20.0) * 0.48
 			e.egt = move_toward(e.egt, 400.0 + (e.n1 - 20.0) * 5.2, 40.0 * dt)
 		Eng.FAILED:
+			# Fuel lever OFF secures the failed engine; it can then be restarted like a normal start.
+			if not e.fuel:
+				e.state = Eng.OFF
+				e.hot_start = false
+				message.emit("ENG %d SECURED - RESTART AVAILABLE" % (i + 1), 0)
+				return
 			e.n1 = move_toward(e.n1, 8.0, 5.0 * dt)
 			e.n2 = move_toward(e.n2, 12.0, 5.0 * dt)
 			e.egt = move_toward(e.egt, 150.0, 20.0 * dt)
