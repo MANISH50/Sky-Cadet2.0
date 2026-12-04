@@ -93,9 +93,15 @@ const CHECKLISTS := [
 	{"name": "LANDING", "items": [
 		["Gear", "DOWN - 3 GREEN", "f.gear_pos > 0.99"], ["Flaps", "30 (FULL)", "s.flaps_lever == 4"],
 		["Spoilers", "ARMED", "s.spoilers_armed"], ["Landing clearance", "RECEIVED", "w.atc_state == 'LANDING' or w.atc_state == 'LANDED'"]]},
-	{"name": "PARKING", "items": [
-		["Parking brake", "SET", "s.parking_brake"], ["Engine 1 fuel", "CUTOFF", "not s.eng1_fuel"], ["Engine 2 fuel", "CUTOFF", "not s.eng2_fuel"],
-		["Beacon", "OFF", "not s.beacon"], ["Seat belts", "OFF", "not s.seatbelt_sign"], ["Fuel pumps", "OFF", "not s.fuel_pumps"]]},
+	{"name": "AFTER LANDING", "items": [
+		["Spoilers", "DISARMED", "not s.spoilers_armed"], ["Flaps", "UP", "s.flaps_lever == 0"], ["Strobe", "OFF", "not s.strobe"],
+		["Landing lights", "OFF", "not s.landing_lights"], ["Taxi light", "ON", "s.taxi_lights or w.shutting_down"], ["Taxi to the gate", "CLEARED", "w.atc_state == 'TAXI_IN' or w.atc_state == 'DONE' or w.shutting_down"]]},
+	{"name": "PARKING & SHUTDOWN", "items": [
+		["Parking brake", "SET", "s.parking_brake"], ["APU", "STARTED", "s.apu_running or not s.any_engine_running"],
+		["Engine 1 fuel", "CUTOFF", "not s.eng1_fuel"], ["Engine 2 fuel", "CUTOFF", "not s.eng2_fuel"], ["Engines", "STOPPED", "s.engines_stopped"],
+		["Beacon", "OFF", "not s.beacon"], ["Seat belts", "OFF", "not s.seatbelt_sign"], ["Fuel pumps", "OFF", "not s.fuel_pumps"],
+		["Outside lights", "OFF", "not s.outside_lights_on"], ["Transponder", "STBY", "not s.transponder"],
+		["APU master", "OFF", "not s.apu_master"], ["Battery", "OFF (cold & dark)", "not s.battery"]]},
 ]
 
 
@@ -1079,6 +1085,13 @@ func show_debrief(data: Dictionary) -> void:
 		var nid: String = data.next_id
 		nxt.pressed.connect(func(): get_tree().paused = false; GameState.start_lesson(nid))
 		hb.add_child(nxt)
+	if data.get("after_id", "") != "":
+		var aft := Button.new()
+		aft.text = "Taxi In & Shut Down >"
+		aft.custom_minimum_size = Vector2(280, 70)
+		var aid: String = data.after_id
+		aft.pressed.connect(func(): get_tree().paused = false; GameState.start_lesson(aid))
+		hb.add_child(aft)
 	var menu := Button.new()
 	menu.text = "Main Menu"
 	menu.custom_minimum_size = Vector2(240, 70)
@@ -1208,6 +1221,14 @@ func refresh(dt: float) -> void:
 	mission_strip.text = w.status_text()
 	trip_label.text = w.phase_text()
 	finish_button.visible = w.can_finish() and not debrief.visible
+	if finish_button.visible:
+		finish_button.text = w.finish_label()
+	# Battery off after the shutdown: the screens go dark.
+	var dark: bool = w.shutting_down and not sys.battery
+	for id in ["pfd", "nd", "ewd"]:
+		var d: Control = controls.get(id)
+		if d:
+			d.modulate = Color(0.08, 0.08, 0.1) if dark else Color.WHITE
 
 
 func _lit(id: String, v: bool) -> void:

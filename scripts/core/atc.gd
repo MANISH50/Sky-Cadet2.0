@@ -6,8 +6,8 @@ extends RefCounted
 signal transmission(station: String, text: String, is_pilot: bool)
 signal violation(text: String, points: int)
 
-enum S { PARKED, CLEARANCE, STARTUP, TAXI, TAKEOFF, DEPARTURE, APPROACH, LANDING, LANDED, TAXI_IN, DONE }
-const STATE_NAMES := ["PARKED", "CLEARANCE", "STARTUP", "TAXI", "TAKEOFF", "DEPARTURE", "APPROACH", "LANDING", "LANDED", "TAXI_IN", "DONE"]
+enum S { PARKED, CLEARANCE, STARTUP, TAXI, TAKEOFF, DEPARTURE, APPROACH, LANDING, LANDED, TAXI_IN, DONE, SHUTDOWN, SECURED }
+const STATE_NAMES := ["PARKED", "CLEARANCE", "STARTUP", "TAXI", "TAKEOFF", "DEPARTURE", "APPROACH", "LANDING", "LANDED", "TAXI_IN", "DONE", "SHUTDOWN", "SECURED"]
 
 var state: int = S.PARKED
 var callsign := "SkyCadet 214"
@@ -162,8 +162,16 @@ func update(dt: float) -> void:
 				state = S.LANDED
 		S.TAXI_IN:
 			if w.at_gate and fm.gs_kt < 0.5:
-				_say(d.name + " Ground", "%s, parking approved. Thanks for flying with us." % callsign)
+				_say(d.name + " Ground", "%s, parking approved. Set the parking brake, then shut down." % callsign)
 				state = S.DONE
+		S.DONE:
+			if w.sys.parking_brake and fm.gs_kt < 0.5 and w.landed:
+				_say("Ground crew", "Chocks are in, Captain. You can shut down the engines.")
+				state = S.SHUTDOWN
+		S.SHUTDOWN:
+			if w.secured():
+				_say("Ground crew", "Engines off, bridge connected, plane secured. Thanks, see you next flight!")
+				state = S.SECURED
 
 	# ------------------------------------------------ violations
 	if fm.gs_kt > 4.0 and fm.on_ground and state in [S.PARKED, S.CLEARANCE, S.STARTUP] and not _warned.has("taxi"):

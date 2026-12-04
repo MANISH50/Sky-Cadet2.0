@@ -16,6 +16,8 @@
   "go_down_speed": "In the descent the speed got too high. Going down makes you faster: thrust to idle and use the speedbrake.",
   "line_up_line": "Line up with the runway earlier. When the ND shows the runway to one side, turn towards it while you are still far away.",
   "glide_glide": "On final you left the glide path. The PAPI lights help: 2 red + 2 white = on path.",
-  "glide_speed": "On final the speed was off. Flaps 30 and gear down early, then the speed helper holds the landing speed."
+  "glide_speed": "On final the speed was off. Flaps 30 and gear down early, then the speed helper holds the landing speed.",
+  "shutdown": "Finish the job at the gate: PARK BRK set, APU on, both ENG FUEL to CUTOFF, wait for N1 to reach 0, then BEACON off, seat belts off, pumps, lights and transponder off, APU off - and the BATTERY last.",
+  "shut_down_shutdown": "Finish the job at the gate: PARK BRK set, APU on, both ENG FUEL to CUTOFF, wait for N1 to reach 0, then BEACON off, seat belts off, pumps, lights and transponder off, APU off - and the BATTERY last."
  }
 }

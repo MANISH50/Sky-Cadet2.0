@@ -287,9 +287,30 @@ func _apply_start(start: String) -> void:
 			origin_ap.set_bridge(false, true)
 			pushback_state = "done"
 			atc.set_state(ATC.S.STARTUP)
-		"runway_hold", "runway", "airborne_climb", "approach", "final", "airborne_level", "airborne_route", "approach_hand", "final_far":
+		"runway_hold", "runway", "airborne_climb", "approach", "final", "airborne_level", "airborne_route", "approach_hand", "final_far", "rollout":
 			origin_ap.set_bridge(false, true)
 	match start:
+		"rollout":
+			# Just landed: rolling down the destination runway at taxi speed, everything still on.
+			dest_ap.set_bridge(false, true)
+			sys.set_cold_and_dark()
+			sys.set_engines_running()
+			sys.flaps_lever = 4
+			fm.flaps_deg = 30.0
+			sys.transponder = true
+			sys.strobe = true
+			sys.landing_lights = true
+			sys.seatbelt_sign = true
+			sys.spoilers_armed = true
+			sys.autobrake = 2
+			sys.parking_brake = false
+			var dir_r := FlightModel.heading_vector(deg_to_rad(float(dest.heading)))
+			var thr_r: Vector3 = dest.threshold
+			fm.place_on_ground(thr_r + dir_r * minf(1100.0, float(dest.length) * 0.5), float(dest.heading))
+			fm.vel = dir_r * (float(data.get("start_kt", 30.0)) / FlightModel.MS_TO_KT)
+			monitor.took_off = true
+			landed = true
+			atc.set_state(ATC.S.LANDED)
 		"runway_hold":
 			sys.set_cold_and_dark()
 			sys.set_engines_running()
@@ -664,14 +685,138 @@ func _sim_step(dt: float) -> void:
 	if mode == "challenge" and not finished and eval_condition(str(data.end)):
 		finish_flight(eval_condition(str(data.goal)))
 		return
-	if atc.state == ATC.S.DONE and landed:
-		dest_ap.set_bridge(true)
+	_shutdown_watch(dt)
 	for m in _messages:
 		m.t -= dt
 	_messages = _messages.filter(func(m): return m.t > 0.0)
 	_update_master_lights()
-	if mode == "mission" and atc.state == ATC.S.DONE and sys.parking_brake and fm.gs_kt < 0.5:
-		finish_flight(true)
+	if (mode == "mission" or mode == "free") and atc.state == ATC.S.SECURED and not finished:
+		_secured_t += dt
+		if _secured_t > 4.0:
+			finish_flight(true)
+
+
+# ===================================================================== park & shut down
+## After parking at the gate: the switches that make the plane "cold & dark", in order.
+const SHUTDOWN_ITEMS := [
+	["Parking brake", "SET", "s.parking_brake"],
+	["APU", "STARTED (power for the cabin)", "s.apu_running or not s.any_engine_running"],
+	["Engine 1 fuel", "CUTOFF", "not s.eng1_fuel"],
+	["Engine 2 fuel", "CUTOFF", "not s.eng2_fuel"],
+	["Engines", "STOPPED (N1 zero)", "s.engines_stopped"],
+	["Beacon", "OFF", "not s.beacon"],
+	["Seat belt sign", "OFF", "not s.seatbelt_sign"],
+	["Fuel pumps", "OFF", "not s.fuel_pumps"],
+	["Outside lights", "OFF", "not s.outside_lights_on"],
+	["Transponder", "STBY", "not s.transponder"],
+	["APU master", "OFF", "not s.apu_master"],
+	["Battery", "OFF", "not s.battery"],
+]
+const AFTER_PHASES := ["SLOW DOWN", "TAXI IN", "PARK", "SHUT DOWN", "SECURED"]
+var shutdown_faults: Array = []   # mistakes while shutting down (friendly warnings)
+var _sd_prev := {}
+var _secured_t := 0.0
+var _bridge_on := false
+var debrief_text := ""        # last debrief body (tests)
+
+
+## Parked at the gate and working through the shutdown (or already secured).
+var shutting_down: bool:
+	get: return atc.state >= ATC.S.SHUTDOWN
+
+
+## Parked at the gate with everything switched off.
+func secured() -> bool:
+	return landed and fm.on_ground and fm.gs_kt < 0.5 and sys.cold_and_dark
+
+
+## The next shutdown item still to do ("" when all done).
+func shutdown_next() -> String:
+	for it in SHUTDOWN_ITEMS:
+		if not eval_condition(it[2]):
+			return "%s %s" % [it[0], it[1]]
+	return ""
+
+
+## Shutdown items not done (for the debrief).
+func shutdown_missed() -> Array:
+	var out := []
+	for it in SHUTDOWN_ITEMS:
+		if it[0] != "APU" and not eval_condition(it[2]):
+			out.append("%s %s" % [it[0], it[1]])
+	return out
+
+
+## Watches the shutdown for mistakes and connects the jet bridge when the passengers can leave.
+func _shutdown_watch(_dt: float) -> void:
+	if not landed or not fm.on_ground:
+		_sd_prev = {}
+		return
+	if shutting_down and not _bridge_on and not sys.seatbelt_sign and sys.engines_stopped and dest_ap:
+		_bridge_on = true
+		dest_ap.set_bridge(true)
+		audio.chime("cabin")
+		ui.toast("The jet bridge is connecting - the passengers are leaving.")
+	var now := {"f0": sys.eng1_fuel, "f1": sys.eng2_fuel, "bcn": sys.beacon, "bat": sys.battery}
+	if not _sd_prev.is_empty():
+		for k in ["f0", "f1"]:
+			if _sd_prev[k] and not now[k]:
+				if fm.gs_kt > 2.0:
+					_sd_fault("moving", "Engine off while still rolling - stop and set the PARK BRK first.")
+				elif not sys.parking_brake:
+					_sd_fault("brake", "Set the PARK BRK before you switch the engines off.")
+		if _sd_prev.bcn and not now.bcn and sys.max_n1 >= 5.0:
+			_sd_fault("beacon", "Beacon off too early! The engines are still turning. Keep the red BEACON on until N1 shows 0, so the ground crew stays away.")
+		if _sd_prev.bat and not now.bat and (sys.apu_running or sys.any_engine_running):
+			_sd_fault("battery", "Battery off with %s still running. Switch the APU off first - the battery is always last." % ("an engine" if sys.any_engine_running else "the APU"))
+	_sd_prev = now
+
+
+func _sd_fault(key: String, text: String) -> void:
+	if key in shutdown_faults:
+		return
+	shutdown_faults.append(key)
+	ui.toast(text)
+	_post_message(text.get_slice(".", 0).to_upper(), 1)
+	audio.chime("caution")
+	flight_log.add_event(self, monitor.flight_time, "note", text.get_slice(" - ", 0).get_slice(".", 0))
+
+
+## Shutdown score for the after-flight review ({} when the plane never parked).
+func shutdown_score() -> Dictionary:
+	if not landed or atc.state < ATC.S.SHUTDOWN:
+		return {}
+	var sc := 100 - 25 * shutdown_faults.size()
+	if atc.state != ATC.S.SECURED:
+		sc -= 40
+	sc = clampi(sc, 0, 100)
+	return {"score": sc, "worst": "shutdown" if sc < 95 else ""}
+
+
+## Phase card after landing: slow down -> taxi in -> park -> shut down -> secured.
+func after_landing_goal() -> Dictionary:
+	if mode == "lesson" or dest.is_empty() or not landed or not fm.on_ground:
+		return {}
+	var i := 0
+	var goal := ""
+	if atc.state == ATC.S.SECURED:
+		i = 4
+		goal = "Cold & dark - the plane is secured. Well done, Captain!"
+	elif atc.state == ATC.S.SHUTDOWN:
+		i = 3
+		goal = "Shut down: " + shutdown_next()
+	elif atc.state == ATC.S.DONE or (at_gate and atc.state >= ATC.S.TAXI_IN):
+		i = 2
+		goal = "Stop at the gate and set PARK BRK" if fm.gs_kt > 0.5 or not sys.parking_brake else "Parked"
+	elif on_runway and fm.gs_kt > 25.0:
+		i = 0
+		goal = "Slow down: reverse thrust and brakes"
+	else:
+		i = 1
+		goal = "Taxi to stand %s - follow the green line" % str(dest.get("stand", ""))
+		if atc.state == ATC.S.LANDED:
+			goal = "Ask ATC for taxi to the gate"
+	return {"idx": i, "name": AFTER_PHASES[i], "goal": goal}
 
 
 ## Cross-track distance from the pink line (m, + = right of it) and the course to steer.
@@ -1315,6 +1460,12 @@ func phase_goal() -> Dictionary:
 ## Phase card text; toasts "Next: ..." when the phase moves on.
 func phase_text() -> String:
 	var g := phase_goal()
+	var n := PHASES.size()
+	var names: Array = PHASES
+	if g.is_empty():
+		g = after_landing_goal()
+		n = AFTER_PHASES.size()
+		names = AFTER_PHASES
 	if g.is_empty():
 		return trip_text()
 	if g.name != _last_phase:
@@ -1322,10 +1473,10 @@ func phase_text() -> String:
 			ui.toast("Next: " + g.goal.get_slice(" - ", 0))
 		_last_phase = g.name
 	var chips := ""
-	for k in PHASES.size():
-		chips += ("[%s]" % PHASES[k]) if k == g.idx else ("●" if k < g.idx else "○")
+	for k in n:
+		chips += ("[%s]" % names[k]) if k == g.idx else ("●" if k < g.idx else "○")
 		chips += " "
-	return "%s\n%d/8  %s" % [chips.strip_edges(), int(g.idx) + 1, g.goal]
+	return "%s\n%d/%d  %s" % [chips.strip_edges(), int(g.idx) + 1, n, g.goal]
 
 
 # ===================================================================== coach & hand hints
@@ -1756,6 +1907,36 @@ func coach_do(action: String) -> void:
 		"rev_off":
 			sys.reverse = false
 			sys.throttle = 0.0
+		"pbrake_on":
+			sys.parking_brake = true
+		"apu_master_on":
+			sys.battery = true
+			sys.apu_master = true
+		"apu_start":
+			sys.battery = true
+			sys.apu_master = true
+			sys.apu_start = true
+		"eng_off":
+			sys.engines[int(arg)].fuel = false
+		"beacon_off":
+			sys.beacon = false
+		"belts_off":
+			if sys.seatbelt_sign:
+				toggle_seatbelts()
+		"pumps_off":
+			sys.fuel_pumps = false
+		"light_off":
+			match arg:
+				"taxi": sys.taxi_lights = false
+				"land": sys.landing_lights = false
+				"strobe": sys.strobe = false
+				"nav": sys.nav_lights = false
+		"xpdr_off":
+			sys.transponder = false
+		"apu_off":
+			sys.apu_master = false
+		"battery_off":
+			sys.battery = false
 		"tap":
 			var c: Control = ui.controls.get(arg)
 			if c is TouchButton:
@@ -2315,6 +2496,13 @@ func can_finish() -> bool:
 	return not finished and mode != "lesson" and landed and fm.on_ground and fm.gs_kt < 5.0
 
 
+## Text for the finish button: finishing early skips the taxi-in or the shutdown.
+func finish_label() -> String:
+	if atc.state >= ATC.S.DONE:
+		return "SKIP SHUTDOWN"
+	return "FINISH HERE"
+
+
 func eval_condition(expr: String) -> bool:
 	var e := Expression.new()
 	if e.parse(expr, ["s", "f", "w", "ap"]) != OK:
@@ -2332,6 +2520,7 @@ func finish_flight(success: bool) -> void:
 	var score := monitor.score()
 	var title := ""
 	var next_id := ""
+	var after_id := ""
 	var lines: PackedStringArray = []
 	if mode == "lesson":
 		if crashed or not success:
@@ -2346,6 +2535,10 @@ func finish_flight(success: bool) -> void:
 			if idx >= 0 and idx + 1 < GameState.lessons.size():
 				next_id = GameState.lessons[idx + 1].id
 		lines.append("[b]%s[/b]" % data.title)
+		# Landing lessons end on the runway: offer the taxi-in & shutdown lesson next.
+		if title == "LESSON COMPLETE" and str(data.id) in ["L7_landing", "E1_circuit", "E2_goaround", "E4_crosswind"]:
+			after_id = "L8_shutdown"
+			lines.append("[color=#8fd3ff]» Next step after every landing: taxi to the gate, park and shut down. Try 'Taxi In, Park & Shut Down'.[/color]")
 	elif mode == "challenge":
 		var ok := success and not crashed
 		title = "CHALLENGE COMPLETE" if ok else "CHALLENGE FAILED"
@@ -2361,10 +2554,19 @@ func finish_flight(success: bool) -> void:
 			title = "FLIGHT ENDED"
 			score = 0
 		else:
-			title = "FLIGHT COMPLETE" if atc.state == ATC.S.DONE else "LANDED"
-			if atc.state != ATC.S.DONE:
+			title = "FLIGHT COMPLETE" if atc.state >= ATC.S.DONE else "LANDED"
+			if atc.state < ATC.S.DONE:
 				score = maxi(0, score - 5)
 				lines.append("[color=#ffb347]Did not taxi to the gate (-5)[/color]")
+			elif atc.state == ATC.S.SECURED:
+				score = mini(100, score + 5)
+				lines.append("[color=#7dff9a]Parked and shut down - the plane is cold & dark (+5)[/color]")
+			else:
+				score = maxi(0, score - 5)
+				lines.append("[color=#ffb347]Did not shut down the plane (-5). Still on: %s[/color]" % ", ".join(shutdown_missed()))
+			for k in shutdown_faults:
+				lines.append("[color=#ffb347]Shutdown: %s[/color]" % {"moving": "an engine was switched off while still rolling", "brake": "engines off before the parking brake was set",
+					"beacon": "beacon off while the engines were still turning", "battery": "battery off before the APU / engines"}.get(k, k))
 			if not at_dest and landed and fm.pos.distance_to(dest.threshold) > 6000.0:
 				score = maxi(0, score - 30)
 				lines.append("[color=#ff6b5b]Landed away from the destination (-30)[/color]")
@@ -2411,8 +2613,9 @@ func finish_flight(success: bool) -> void:
 			GameState.record_review(str(data.get("id", "")), int(rv.overall))
 	lines.append("")
 	lines.append("Pilot rank: [b]%s[/b]  ·  %d XP" % [GameState.rank_name(), GameState.progress.xp])
+	debrief_text = "\n".join(lines)
 	ui.show_debrief({"title": title, "failed": crashed or (score == 0), "score": score, "stars": stars, "xp": xp,
-		"body": "\n".join(lines), "next_id": next_id, "replay": landed and recorder.poses.size() > 60,
+		"body": "\n".join(lines), "next_id": next_id, "after_id": after_id if after_id != next_id else "", "replay": landed and recorder.poses.size() > 60,
 		"rewind": recorder.can_rewind() and (crashed or score == 0), "review": flight_log.samples.size() > 20})
 	audio.say("Flight complete." if not crashed else "")
 	get_tree().paused = true
@@ -2550,6 +2753,11 @@ var hold_eta: float:
 
 
 # ---- time-to-go estimates for the wait timers (seconds; 0 = done)
+## Seconds until the engine fans have spun down after the fuel is cut.
+func eta_spin() -> float:
+	return maxf(0.0, (sys.max_n1 - 5.0) / 3.0)
+
+
 func eta_apu() -> float:
 	return maxf(0.0, (95.0 - sys.apu_n) / 12.0)
 

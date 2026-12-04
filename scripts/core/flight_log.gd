@@ -3,7 +3,7 @@ extends RefCounted
 ## After-flight review: a sample every second (position, height, speed, climb, bank, phase,
 ## lane and glide-path errors) plus events, turned into per-phase scores and one tip.
 
-const PHASE_NAMES := ["TAKEOFF", "CLIMB", "JOIN ROUTE", "CRUISE", "GO DOWN", "LINE UP", "GLIDE", "LAND"]
+const PHASE_NAMES := ["TAKEOFF", "CLIMB", "JOIN ROUTE", "CRUISE", "GO DOWN", "LINE UP", "GLIDE", "LAND", "SHUT DOWN"]   # SHUT DOWN is scored, never a sample phase
 const MAX_SAMPLES := 3 * 3600      # about 3 hours at one sample per second
 
 var samples: Array = []    # {t, x, z, alt, agl, ias, vs, bank, pitch, ph, xtk, gs, loc, over, slow, gnd}
@@ -99,7 +99,7 @@ func phase_scores(w = null) -> Array:
 			_add(a.glide, int(s.gs) == 0)
 			_add(a.line, absf(float(s.loc)) < 1.0)
 	var out := []
-	for ph in range(8):
+	for ph in range(8):   # flown phases (8 = SHUT DOWN is added below)
 		if not acc.has(ph):
 			continue
 		var a: Dictionary = acc[ph]
@@ -125,6 +125,11 @@ func phase_scores(w = null) -> Array:
 				worst = td.key
 				worst_v = td.score / 100.0
 		out.append({"idx": ph, "name": PHASE_NAMES[ph], "score": score, "n": int(a.n), "worst": worst if worst_v < 0.95 else ""})
+	# Parking & shutdown at the gate.
+	if w != null and w.has_method("shutdown_score"):
+		var sd: Dictionary = w.shutdown_score()
+		if not sd.is_empty():
+			out.append({"idx": 8, "name": PHASE_NAMES[8], "score": int(sd.score), "n": 1, "worst": str(sd.worst)})
 	return out
 
 

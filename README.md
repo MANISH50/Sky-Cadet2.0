@@ -41,6 +41,34 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Park, shut down and secure the plane (v4.6)
+
+A flight now ends the way it does for real pilots: parked at the gate with everything switched off.
+
+- **After landing** the coach does the clean-up: flaps up, spoilers disarmed, strobe and landing lights off, taxi light on, then ask ATC for the gate and follow the green line.
+- **At the gate**, set the PARK BRK and the ground crew says "Chocks are in, you can shut down". The coach then walks you through, one switch at a time, each with a hand showing the tap and DO IT FOR ME:
+  1. APU on for power;
+  2. ENG 1 and ENG 2 FUEL to CUTOFF;
+  3. wait for N1 to reach 0, then BEACON off;
+  4. SEAT BELTS off (the jet bridge drives to the door and the passengers leave);
+  5. fuel pumps, lights and transponder off;
+  6. APU off and the BATTERY last.
+
+  The screens go dark: **cold & dark**.
+- **Phase card**: after landing it shows SLOW DOWN → TAXI IN → PARK → SHUT DOWN → SECURED, with the next switch to press.
+- **Missions and free flight** finish when the plane is secured.
+  - Securing the plane gives +5 points.
+  - **SKIP SHUTDOWN** is always there if you just want to stop; it costs 5 points.
+  - The debrief lists anything still switched on.
+- **Friendly warnings** for mistakes:
+  - an engine switched off while still rolling or before the parking brake is set;
+  - the beacon switched off while the engines still turn;
+  - the battery switched off before the APU.
+
+  The after-flight review gets a **SHUT DOWN** score and a tip.
+- **New lesson 16, "Taxi In, Park & Shut Down"**: it starts just after touchdown and ends cold & dark, in the plane you chose. The landing lessons (15, Circuit, Go Around, Crosswind) offer it at the end.
+- **Checklists**: new AFTER LANDING list; the PARKING list becomes PARKING & SHUTDOWN. Both tick themselves.
+
 ## Landing practice, emergencies, flight review and an island (v4.5)
 
 **The new planes, finished**

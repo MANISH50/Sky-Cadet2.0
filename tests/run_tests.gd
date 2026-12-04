@@ -88,6 +88,7 @@ func _ready() -> void:
 	await test_v45_planes()
 	await test_v45_goaround_route()
 	await test_v45_places()
+	await test_v46_shutdown()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -293,7 +294,7 @@ func test_lesson_conditions_parse() -> void:
 			if e.parse(c, ["s", "f", "w", "ap"]) != OK:
 				bad += 1
 				print("    bad condition in ", l.id, ": ", c, " -> ", e.get_error_text())
-	check(GameState.lessons.size() == 19, "19 lessons loaded (7 + 8 Flying School + 4 Landing & Emergencies)")
+	check(GameState.lessons.size() == 20, "20 lessons loaded (7 + 8 Flying School + park & shut down + 4 Landing & Emergencies)")
 	check(GameState.missions.size() >= 5, "missions loaded", str(GameState.missions.size()))
 	check(bad == 0, "all %d lesson conditions parse" % count)
 
@@ -838,7 +839,8 @@ func _obedient_flight(plane: String, mission := "M1_first_revenue") -> void:
 	check(not f.monitor.penalties.any(func(p): return "paved" in str(p.text)), tag + "taxi stays on the paved surface")
 	check(f.landed, tag + "the beginner landed", "%.0f s, last step %s" % [t, last_id])
 	check(f.monitor.crash_reason == "", tag + "no crash", f.monitor.crash_reason)
-	check(f.finished and f.atc.state == ATC.S.DONE, tag + "parked at the gate at %s - mission complete" % f.dest.name, "atc %s, %d steps shown" % [f.atc.state_name, ids.size()])
+	check(f.finished and f.atc.state == ATC.S.SECURED and f.sys.cold_and_dark, tag + "parked at the gate at %s and shut down (cold & dark) - mission complete" % f.dest.name, "atc %s, %d steps shown, next %s" % [f.atc.state_name, ids.size(), f.shutdown_next()])
+	check(ids.has("sd_eng1") and ids.has("sd_battery"), tag + "the coach walked through the shutdown (engines off ... battery off)")
 	if not f.monitor.landing.is_empty():
 		check(f.monitor.landing.on_runway, tag + "touched down on the runway", "%d fpm" % int(f.monitor.landing.fpm))
 	var order_ok := true
@@ -1288,6 +1290,7 @@ func test_flying_school() -> void:
 		var t := 0.0
 		var max_dev := 0.0
 		var emerg := str(l.get("section", "")) == "emergency"
+		var do_steps: bool = emerg or str(l.id) == "L8_shutdown"
 		var min_ias := 999.0
 		var max_hdg_err := 0.0
 		var last_do := -10.0
@@ -1297,10 +1300,10 @@ func test_flying_school() -> void:
 				if f.lesson.step_time > 0.5:
 					f.lesson_next()
 			var h := str(step.get("highlight", ""))
-			if h == "pbrake" and f.lesson.step_time > 1.0:
+			if h == "pbrake" and f.lesson.step_time > 1.0 and str(l.id) != "L8_shutdown":
 				f.sys.parking_brake = false
 			# Landing & Emergencies: the beginner also taps DO IT FOR ME on every step that has it.
-			if emerg and step.has("do") and f.lesson.step_time > 1.5 and t - last_do > 2.0:
+			if do_steps and step.has("do") and f.lesson.step_time > 1.5 and t - last_do > 2.0:
 				last_do = t
 				f.coach_do(str(step.do))
 			if emerg and f.monitor.took_off and not f.fm.on_ground and f.fm.agl_ft > 50.0:
@@ -1340,6 +1343,9 @@ func test_flying_school() -> void:
 			"E3_engfail":
 				check(f.sys.engines[0].state == AircraftSystems.Eng.FAILED, "engine failure happened")
 				check(min_ias > -5.0 and max_hdg_err < 15.0, "engine out: speed stayed above V2-5 and heading within 15 degrees", "min V2%+.0f kt, heading off %.0f" % [min_ias, max_hdg_err])
+			"L8_shutdown":
+				check(f.atc.state == ATC.S.SECURED and f.sys.cold_and_dark and f.at_gate, "park & shut down: at the gate, cold & dark", "atc %s next '%s'" % [f.atc.state_name, f.shutdown_next()])
+				check(f.shutdown_faults.is_empty(), "park & shut down: done in the right order (no warnings)", str(f.shutdown_faults))
 			"E4_crosswind":
 				check(f.touchdown_on_runway and absf(f.touchdown_cl) < 5.0, "crosswind: touched down within 5 m of the centre line", "%.1f m" % f.touchdown_cl)
 		get_tree().paused = false
@@ -1648,3 +1654,115 @@ func test_v45_places() -> void:
 	check(dist[1] > dist[0] * 1.2, "wet runway: braking takes longer", "dry %.0f m, wet %.0f m" % [dist[0], dist[1]])
 	# A beginner flies the Prop 72 out to the island.
 	await _obedient_flight("SC-T72", "M7_island_hop")
+
+
+# ============================================================ v4.6
+## Puts a flight at the destination gate, engines running, just arrived (ATC: taxi-in).
+func _at_dest_gate(f) -> void:
+	if f._brief_open:
+		f.lesson_next()   # close the mission briefing
+	f.sys.set_cold_and_dark()
+	f.sys.set_engines_running()
+	f.sys.taxi_lights = true
+	f.sys.transponder = true
+	f.sys.parking_brake = false
+	f.fm.place_on_ground(f.dest.gate, float(f.dest.get("gate_heading", 180.0)))
+	f.landed = true
+	f.monitor.took_off = true
+	f.atc.set_state(ATC.S.TAXI_IN)
+
+
+func test_v46_shutdown() -> void:
+	print("v4.6: park, shut down and secure the plane after landing")
+	# --- mission: parked is not the end any more; the coach walks through the shutdown.
+	var f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	_at_dest_gate(f)
+	_sim(f, 0.2)
+	check(f.atc.state == ATC.S.DONE, "at the gate and stopped: ATC gives parking", f.atc.state_name)
+	f.sys.parking_brake = true
+	_sim(f, 2.0)
+	check(f.atc.state == ATC.S.SHUTDOWN and not f.finished, "parking brake set: shutdown starts, the mission is NOT finished yet", f.atc.state_name)
+	check(f.can_finish() and f.finish_label() == "SKIP SHUTDOWN", "a SKIP SHUTDOWN button is offered", f.finish_label())
+	check(f.phase_text().contains("SHUT DOWN"), "phase card shows the SHUT DOWN step", f.phase_text())
+	f._update_help(0.2)
+	f.coach.update(0.2)
+	check(str(f.coach.current.get("id", "")).begins_with("sd_"), "the coach shows a shutdown step", str(f.coach.current.get("id", "")))
+	# Mistake: beacon off while the engines still turn -> friendly warning.
+	f.sys.beacon = false
+	_sim(f, 0.5)
+	check(f.shutdown_faults.has("beacon"), "beacon off with engines running: warning")
+	f.sys.beacon = true
+	var ids := []
+	var t := 0.0
+	var act := 0.0
+	while t < 180.0 and not f.finished:
+		f._sim_step(1.0 / 60.0)
+		f._update_help(1.0 / 60.0)
+		t += 1.0 / 60.0
+		act += 1.0 / 60.0
+		var id := str(f.coach.current.get("id", ""))
+		if ids.is_empty() or ids[-1] != id:
+			ids.append(id)
+		if act > 1.0 and not f._help_step.is_empty() and f.can_do_step(f._help_step):
+			act = 0.0
+			f.coach_do_current()
+	check(f.finished and f.atc.state == ATC.S.SECURED and f.sys.cold_and_dark, "DO IT FOR ME through the shutdown: cold & dark, then the mission finishes", "%.0f s, atc %s, next '%s', steps %s" % [t, f.atc.state_name, f.shutdown_next(), ids])
+	var order := ["sd_apu_master", "sd_eng1", "sd_eng2", "sd_beacon", "sd_belts", "sd_apu_off", "sd_battery"]
+	var last := -1
+	var in_order := true
+	for k in order:
+		var i := ids.find(k)
+		if i <= last:
+			in_order = false
+		last = i
+	check(in_order, "steps in the real order: APU, engines, beacon, belts, ... APU off, battery last", str(ids))
+	check(f.dest_ap._bridge_target > 0.5, "the jet bridge connected for the passengers")
+	check(f.debrief_text.contains("cold & dark"), "debrief: parked and shut down line")
+	var sd = f.review().scores.filter(func(p): return p.name == "SHUT DOWN")
+	check(sd.size() == 1 and int(sd[0].score) == 75, "review: SHUT DOWN score (one warning = 75)", str(sd))
+	get_tree().paused = false
+	f.queue_free()
+	await get_tree().process_frame
+	# --- skip the shutdown: allowed, costs 5 points.
+	f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	_at_dest_gate(f)
+	_sim(f, 1.0)
+	f.sys.parking_brake = true
+	_sim(f, 2.0)
+	f.finish_flight(false)
+	check(f.finished and f.debrief_text.contains("Did not shut down"), "SKIP SHUTDOWN: flight ends with 'did not shut down (-5)'")
+	get_tree().paused = false
+	f.queue_free()
+	await get_tree().process_frame
+	# --- free flight: the same park & shutdown ends the flight.
+	f = await _spawn({"mode": "free"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	_at_dest_gate(f)
+	_sim(f, 1.0)
+	check(f.finish_label() == "SKIP SHUTDOWN" or f.atc.state == ATC.S.DONE, "free flight: taxi-in to the gate works", f.atc.state_name)
+	for a in ["pbrake_on", "apu_start", "eng_off:0", "eng_off:1"]:
+		f.coach_do(a)
+		_sim(f, 1.0)
+	_sim(f, 12.0)
+	for a in ["beacon_off", "belts_off", "pumps_off", "light_off:taxi", "light_off:nav", "light_off:strobe", "light_off:land", "xpdr_off", "apu_off"]:
+		f.coach_do(a)
+		_sim(f, 0.3)
+	_sim(f, 2.0)
+	f.coach_do("battery_off")
+	_sim(f, 6.0)
+	check(f.finished and f.atc.state == ATC.S.SECURED, "free flight: secured plane ends the flight", "%s faults %s" % [f.atc.state_name, f.shutdown_faults])
+	check(f.shutdown_faults.is_empty(), "free flight: no warnings when done in order", str(f.shutdown_faults))
+	get_tree().paused = false
+	f.queue_free()
+	await get_tree().process_frame
+	# --- landing lesson: offers the taxi-in & shutdown lesson next.
+	var l8 = GameState.lessons.filter(func(l): return l.id == "L8_shutdown")
+	check(l8.size() == 1 and l8[0].get("school", false) and str(l8[0].start) == "rollout", "lesson 'Taxi In, Park & Shut Down' exists (rollout start, your plane)")

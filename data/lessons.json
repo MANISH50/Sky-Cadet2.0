@@ -72,7 +72,7 @@
         "why": "The OVERHEAD panel holds the electrical, APU, air, fuel and light switches. Open it."
       },
       {
-        "text": "A green light means a switch is ON. Tap OVHD again (or CLOSE) to close it.",
+        "text": "A green light means a switch is ON. At the end of every flight you turn them all OFF again. Tap OVHD again (or CLOSE) to close it.",
         "highlight": "btn.overhead",
         "cond": "w.panel == ''",
         "why": "Real overhead pushbuttons: a lit label means ON. Close the panel again with the same button or the X."
@@ -1241,8 +1241,189 @@
     ]
   },
   {
+    "id": "L8_shutdown",
+    "title": "16. Taxi In, Park & Shut Down",
+    "summary": "After landing: clean up, taxi to the gate, park, switch the engines off and make the plane cold & dark.",
+    "school": true,
+    "start": "rollout",
+    "start_kt": 30,
+    "steps": [
+      {
+        "text": "You just landed! Hold BRAKES to slow down to walking speed.",
+        "highlight": "brakes",
+        "cond": "f.gs_kt < 12",
+        "why": "After landing, slow right down before you turn off the runway - turning fast can tip the plane or skid the tyres.",
+        "gesture": {
+          "type": "hold"
+        },
+        "do": "brake",
+        "say": "Nice landing. Now let's park the plane."
+      },
+      {
+        "text": "Clean up: drag FLAPS all the way DOWN to 0 (flaps up).",
+        "highlight": "flaps",
+        "cond": "s.flaps_lever == 0",
+        "why": "Flaps are only needed to fly slowly. On the ground they go back in so stones and snow don't damage them.",
+        "gesture": {
+          "type": "drag",
+          "dir": "down"
+        },
+        "do": "flaps0",
+        "target": 0.0
+      },
+      {
+        "text": "Disarm the spoilers: open PED and tap GND SPLR.",
+        "highlight": "ped.spoilers",
+        "cond": "not s.spoilers_armed",
+        "why": "The ground spoilers helped you stop. Now they are switched off for the taxi.",
+        "do": "tap:ped.spoilers"
+      },
+      {
+        "text": "Strobe lights off: open OVHD and tap STROBE.",
+        "highlight": "ovh.strobe",
+        "cond": "not s.strobe",
+        "why": "The flashing strobes are only for the runway - on the taxiway they would dazzle other pilots.",
+        "do": "light_off:strobe"
+      },
+      {
+        "text": "Landing lights off: tap LAND.",
+        "highlight": "ovh.landing",
+        "cond": "not s.landing_lights",
+        "do": "light_off:land"
+      },
+      {
+        "text": "Taxi light on: tap TAXI so you can see the taxiway.",
+        "highlight": "ovh.taxi",
+        "cond": "s.taxi_lights",
+        "do": "tap:ovh.taxi"
+      },
+      {
+        "text": "Ask to drive to the gate: tap ATC, then the blue button.",
+        "highlight": "btn.atc",
+        "cond": "w.atc_state == 'TAXI_IN'",
+        "why": "Ground control tells you which way to go and which parking stand (gate) is yours.",
+        "do": "atc"
+      },
+      {
+        "text": "Follow the green line to the gate. A little THRUST to move, STEER to turn, BRAKES to slow. Keep the speed (GS) under 20.",
+        "highlight": "rudder",
+        "cond": "w.at_gate",
+        "why": "Taxi slowly: at the gate there are people, trucks and baggage carts all around the plane.",
+        "gesture": {
+          "type": "drag",
+          "dir": "steer"
+        },
+        "do": "taxi"
+      },
+      {
+        "text": "You're at the gate. Hold BRAKES to stop.",
+        "highlight": "brakes",
+        "cond": "f.gs_kt < 0.5",
+        "gesture": {
+          "type": "hold"
+        },
+        "do": "brake"
+      },
+      {
+        "text": "Park: tap PARK BRK so it is SET.",
+        "highlight": "pbrake",
+        "cond": "w.shutting_down",
+        "why": "The parking brake holds the plane still while the engines are shut down and the ground crew puts chocks under the wheels.",
+        "do": "pbrake_on"
+      },
+      {
+        "text": "Start the small engine in the tail (the APU): open OVHD and tap APU MASTER.",
+        "highlight": "ovh.apu_master",
+        "cond": "s.apu_master",
+        "why": "When the big engines stop, the APU keeps the lights, screens and air conditioning running for the passengers.",
+        "do": "apu_master_on"
+      },
+      {
+        "text": "Now tap APU START and wait for it to be ready.",
+        "highlight": "ovh.apu_start",
+        "cond": "s.apu_running",
+        "do": "apu_start",
+        "eta": "w.eta_apu()"
+      },
+      {
+        "text": "Engines off! Open PED and tap ENG 1 FUEL to CUTOFF.",
+        "highlight": "ped.eng1_fuel",
+        "cond": "not s.eng1_fuel",
+        "why": "Cutting the fuel is how you switch a jet engine off: no fuel, no fire inside, so the engine stops.",
+        "do": "eng_off:0",
+        "say": "Engines off."
+      },
+      {
+        "text": "Now tap ENG 2 FUEL to CUTOFF.",
+        "highlight": "ped.eng2_fuel",
+        "cond": "not s.eng2_fuel",
+        "do": "eng_off:1"
+      },
+      {
+        "text": "The engines are slowing down. Watch N1 drop to 0. Keep the BEACON on until then.",
+        "highlight": "ewd",
+        "cond": "s.engines_stopped",
+        "why": "The red flashing beacon tells the ground crew 'stay away - the engines are turning'.",
+        "eta": "w.eta_spin()"
+      },
+      {
+        "text": "Engines stopped. Tap BEACON off - now the ground crew can come to the plane.",
+        "highlight": "ovh.beacon",
+        "cond": "not s.beacon",
+        "do": "beacon_off"
+      },
+      {
+        "text": "Tap SEAT BELTS off. The passengers stand up and the jet bridge drives to the door.",
+        "highlight": "ovh.seatbelt",
+        "cond": "not s.seatbelt_sign",
+        "do": "belts_off"
+      },
+      {
+        "text": "Fuel PUMPS off - the engines don't need fuel any more.",
+        "highlight": "ovh.fuel_pumps",
+        "cond": "not s.fuel_pumps",
+        "do": "pumps_off"
+      },
+      {
+        "text": "Lights off: tap TAXI.",
+        "highlight": "ovh.taxi",
+        "cond": "not s.taxi_lights",
+        "do": "light_off:taxi"
+      },
+      {
+        "text": "Lights off: tap NAV & LOGO.",
+        "highlight": "ovh.nav",
+        "cond": "not s.nav_lights",
+        "do": "light_off:nav"
+      },
+      {
+        "text": "Open PED and tap XPDR to STBY - ATC doesn't need to see us on radar any more.",
+        "highlight": "ped.xpdr",
+        "cond": "not s.transponder",
+        "do": "xpdr_off"
+      },
+      {
+        "text": "The passengers are off. Tap APU MASTER off.",
+        "highlight": "ovh.apu_master",
+        "cond": "not s.apu_master",
+        "do": "apu_off"
+      },
+      {
+        "text": "Last switch: tap BAT off. The battery is always the very last thing.",
+        "highlight": "ovh.battery",
+        "cond": "w.atc_state == 'SECURED'",
+        "why": "With everything else off first, nothing is left running on the battery - the plane is 'cold & dark', just like you found it before the flight.",
+        "do": "battery_off"
+      },
+      {
+        "text": "The plane is secured - cold & dark. You flew it, landed it, parked it and shut it down. Great job, Captain!",
+        "say": "Cold and dark. Great job, Captain."
+      }
+    ]
+  },
+  {
     "id": "E1_circuit",
-    "title": "16. Fly a Circuit",
+    "title": "17. Fly a Circuit",
     "school": true,
     "section": "emergency",
     "start": "runway",
@@ -1354,7 +1535,7 @@
   },
   {
     "id": "E2_goaround",
-    "title": "17. Go Around",
+    "title": "18. Go Around",
     "school": true,
     "section": "emergency",
     "start": "final_far",
@@ -1444,7 +1625,7 @@
   },
   {
     "id": "E3_engfail",
-    "title": "18. Engine Failure on Takeoff",
+    "title": "19. Engine Failure on Takeoff",
     "school": true,
     "section": "emergency",
     "start": "runway",
@@ -1520,7 +1701,7 @@
   },
   {
     "id": "E4_crosswind",
-    "title": "19. Crosswind Landing",
+    "title": "20. Crosswind Landing",
     "school": true,
     "section": "emergency",
     "start": "final_far",

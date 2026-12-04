@@ -24,6 +24,10 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v46":
+		await _v46_shots(OS.get_environment("V46_ONLY"))
+		get_tree().quit()
+		return
 	if only == "v45":
 		await _v45_shots()
 		get_tree().quit()
@@ -625,3 +629,91 @@ func _save(name: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(out_dir.path_join(name + ".png"))
 	print("saved ", name)
+
+
+# ============================================================ v4.6: park & shut down
+func _gate_arrival(f) -> void:
+	if f._brief_open:
+		f.lesson_next()
+	f.sys.set_cold_and_dark()
+	f.sys.set_engines_running()
+	f.sys.taxi_lights = true
+	f.sys.transponder = true
+	f.sys.parking_brake = true
+	f.fm.place_on_ground(f.dest.gate, float(f.dest.get("gate_heading", 180.0)))
+	f.landed = true
+	f.monitor.took_off = true
+	f.atc.set_state(ATC.S.TAXI_IN)
+	f.dest_ap.set_bridge(false, true)
+	_steps(f, 1.0)
+
+
+func _steps(f, seconds: float) -> void:
+	for i in int(seconds * 60.0):
+		f._sim_step(1.0 / 60.0)
+		if i % 6 == 0:
+			f._update_help(0.1)
+
+
+func _v46_shots(pick := "") -> void:
+	if pick == "bridge":
+		await _v46_bridge()
+		return
+	# Coach: engines off (PED open, ENG 1 FUEL highlighted, hand shows the tap).
+	await _scenario("v46_engines_off", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		_gate_arrival(f)
+		f.coach_do("apu_start")
+		_steps(f, 10.0)
+		f.ui.open_panel("pedestal"), 3.0)
+	# Engines spooling down: keep the beacon on.
+	await _scenario("v46_spin_down", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		_gate_arrival(f)
+		f.coach_do("apu_start")
+		_steps(f, 10.0)
+		f.coach_do("eng_off:0")
+		f.coach_do("eng_off:1")
+		_steps(f, 2.0), 0.5)
+	await _v46_bridge()
+	# Cold & dark: everything off, screens dark, the coach says well done.
+	await _scenario("v46_cold_dark", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		_gate_arrival(f)
+		f.coach_do("apu_start")
+		_steps(f, 10.0)
+		for a in ["eng_off:0", "eng_off:1"]:
+			f.coach_do(a)
+		_steps(f, 8.0)
+		for a in ["beacon_off", "belts_off", "pumps_off", "light_off:taxi", "light_off:nav", "light_off:strobe", "light_off:land", "xpdr_off", "apu_off"]:
+			f.coach_do(a)
+		_steps(f, 2.0)
+		f.coach_do("battery_off")
+		_steps(f, 1.0), 0.05)
+	# Debrief with the shutdown line.
+	await _scenario("v46_debrief", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", func(f):
+		_gate_arrival(f)
+		f.coach_do("apu_start")
+		_steps(f, 10.0)
+		for a in ["eng_off:0", "eng_off:1"]:
+			f.coach_do(a)
+		_steps(f, 8.0)
+		for a in ["beacon_off", "belts_off", "pumps_off", "light_off:taxi", "light_off:nav", "light_off:strobe", "light_off:land", "xpdr_off", "apu_off"]:
+			f.coach_do(a)
+		_steps(f, 2.0)
+		f.coach_do("battery_off")
+		_steps(f, 6.0), 1.0)
+	# The new lesson: just landed, slow down.
+	await _scenario("v46_lesson", {"mode": "lesson", "id": "L8_shutdown"}, "COCKPIT", func(f): pass, 3.0)
+
+
+func _v46_bridge() -> void:
+	# Outside: engines off, seat belts off, the jet bridge drives to the door.
+	await _scenario("v46_bridge", {"mode": "mission", "id": "M1_first_revenue"}, "TOP", func(f):
+		f.camera.top_height = 110.0
+		_gate_arrival(f)
+		f.coach_do("apu_start")
+		_steps(f, 10.0)
+		f.coach_do("eng_off:0")
+		f.coach_do("eng_off:1")
+		_steps(f, 8.0)
+		f.coach_do("beacon_off")
+		f.coach_do("belts_off")
+		_steps(f, 1.0), 5.0)

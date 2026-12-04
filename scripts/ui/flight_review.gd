@@ -5,7 +5,7 @@ extends Control
 ## per-phase scores and one tip for the weakest phase.
 
 const PHASE_COLORS := [Color(1.0, 0.85, 0.3), Color(0.4, 0.9, 1.0), Color(0.9, 0.5, 1.0), Color(0.45, 1.0, 0.55),
-	Color(1.0, 0.6, 0.3), Color(1.0, 0.45, 0.75), Color(0.3, 1.0, 0.85), Color(1.0, 1.0, 1.0)]
+	Color(1.0, 0.6, 0.3), Color(1.0, 0.45, 0.75), Color(0.3, 1.0, 0.85), Color(1.0, 1.0, 1.0), Color(0.7, 0.75, 0.85)]
 const EVENT_COLORS := {"note": Color(1.0, 0.55, 0.2), "touchdown": Color(0.4, 1.0, 0.5), "goaround": Color(1.0, 0.3, 0.3), "liftoff": Color(0.5, 0.85, 1.0)}
 
 var w
@@ -129,7 +129,7 @@ func _draw_map(r: Rect2) -> void:
 			shown += 1
 	# Phase legend.
 	var lx := r.position.x + 10
-	for i in FlightLog.PHASE_NAMES.size():
+	for i in 8:   # phases drawn on the map (not SHUT DOWN)
 		draw_rect(Rect2(lx, r.end.y - 22, 14, 14), PHASE_COLORS[i])
 		_txt(Vector2(lx + 18, r.end.y - 10), str(FlightLog.PHASE_NAMES[i]).capitalize(), Color(0.8, 0.8, 0.8), 13)
 		lx += 18 + 9 * str(FlightLog.PHASE_NAMES[i]).length() + 10

@@ -77,6 +77,27 @@ var any_engine_running: bool:
 var flaps_deg_target: float:
 	get: return FlightModel.flap_detent_deg(flaps_lever)
 
+## Highest N1 of the two engines (%): the fans keep turning for a while after the fuel is cut.
+var max_n1: float:
+	get: return maxf(engines[0].n1, engines[1].n1)
+
+## Both engines shut down and the fans (almost) stopped.
+var engines_stopped: bool:
+	get: return engines[0].state == Eng.OFF and engines[1].state == Eng.OFF and max_n1 < 5.0
+
+## Engines shut down but the fans are still spinning down.
+var engines_spinning: bool:
+	get: return not eng1_fuel and not eng2_fuel and not any_engine_running and max_n1 >= 5.0
+
+var outside_lights_on: bool:
+	get: return nav_lights or strobe or landing_lights or taxi_lights
+
+## Everything off: the plane is "cold & dark" and safe to leave.
+var cold_and_dark: bool:
+	get: return parking_brake and engines_stopped and not eng1_fuel and not eng2_fuel and not beacon \
+		and not seatbelt_sign and not fuel_pumps and not outside_lights_on and not transponder \
+		and not apu_master and not battery
+
 var eng1_running: bool:
 	get: return engine_running(0)
 

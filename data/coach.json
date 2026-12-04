@@ -135,6 +135,213 @@
   "do": "gear_down"
  },
  {
+  "id": "al_flaps",
+  "kind": "step",
+  "when": "w.landed and f.on_ground and f.gs_kt < 25 and (w.atc_state == 'LANDED' or w.atc_state == 'TAXI_IN') and s.flaps_lever > 0",
+  "text": "Off the runway soon: drag FLAPS all the way DOWN to 0 (flaps up).",
+  "highlight": "flaps",
+  "gesture": {
+   "type": "drag",
+   "dir": "down"
+  },
+  "do": "flaps0",
+  "target": 0.0,
+  "why": "After landing the flaps go back in, so they are not damaged by stones and snow while taxiing."
+ },
+ {
+  "id": "al_splr",
+  "kind": "step",
+  "when": "w.landed and f.on_ground and f.gs_kt < 25 and (w.atc_state == 'LANDED' or w.atc_state == 'TAXI_IN') and s.spoilers_armed",
+  "text": "Disarm the spoilers: open PED and tap GND SPLR.",
+  "highlight": "ped.spoilers",
+  "do": "tap:ped.spoilers",
+  "why": "The ground spoilers did their job on the runway. Disarming them is part of the after-landing clean-up."
+ },
+ {
+  "id": "al_strobe",
+  "kind": "step",
+  "when": "w.landed and f.on_ground and f.gs_kt < 25 and (w.atc_state == 'LANDED' or w.atc_state == 'TAXI_IN') and s.strobe",
+  "text": "Strobe lights off: open OVHD and tap STROBE.",
+  "highlight": "ovh.strobe",
+  "do": "light_off:strobe",
+  "why": "The bright flashing strobes are only for the runway. On the taxiway they would dazzle other pilots."
+ },
+ {
+  "id": "al_land_lt",
+  "kind": "step",
+  "when": "w.landed and f.on_ground and f.gs_kt < 25 and (w.atc_state == 'LANDED' or w.atc_state == 'TAXI_IN') and s.landing_lights",
+  "text": "Landing lights off: tap LAND on the overhead panel.",
+  "highlight": "ovh.landing",
+  "do": "light_off:land",
+  "why": "Landing lights are very bright - switch them off once you leave the runway."
+ },
+ {
+  "id": "al_taxi_lt",
+  "kind": "step",
+  "when": "w.landed and f.on_ground and f.gs_kt < 25 and (w.atc_state == 'LANDED' or w.atc_state == 'TAXI_IN') and not s.taxi_lights",
+  "text": "Turn the TAXI light on so you can see the taxiway.",
+  "highlight": "ovh.taxi",
+  "do": "tap:ovh.taxi"
+ },
+ {
+  "id": "sd_secured",
+  "kind": "wait",
+  "when": "w.atc_state == 'SECURED'",
+  "text": "The plane is secured: engines off, everything switched off - cold & dark. Great flying, Captain!",
+  "highlight": ""
+ },
+ {
+  "id": "sd_brake",
+  "kind": "step",
+  "when": "w.shutting_down and not s.parking_brake",
+  "text": "Keep the plane parked: tap PARK BRK so it is SET.",
+  "highlight": "pbrake",
+  "do": "pbrake_on",
+  "why": "The parking brake must stay on until the ground crew puts chocks under the wheels."
+ },
+ {
+  "id": "sd_apu_master",
+  "kind": "step",
+  "when": "w.shutting_down and s.any_engine_running and not s.apu_master",
+  "text": "Start the small engine in the tail (APU) for power: open OVHD and tap APU MASTER.",
+  "highlight": "ovh.apu_master",
+  "do": "apu_master_on",
+  "why": "When the big engines stop, the APU keeps the lights, screens and air conditioning running for the passengers."
+ },
+ {
+  "id": "sd_apu_start",
+  "kind": "step",
+  "when": "w.shutting_down and s.any_engine_running and s.apu_master and s.apu_n < 1",
+  "text": "Now tap APU START.",
+  "highlight": "ovh.apu_start",
+  "do": "apu_start"
+ },
+ {
+  "id": "sd_apu_wait",
+  "kind": "wait",
+  "when": "w.shutting_down and s.any_engine_running and not s.apu_running",
+  "text": "The APU is starting... wait for AVAIL.",
+  "highlight": "ewd",
+  "eta": "w.eta_apu()"
+ },
+ {
+  "id": "sd_eng1",
+  "kind": "step",
+  "when": "w.shutting_down and s.eng1_fuel",
+  "text": "Engines off! Open PED and tap ENG 1 FUEL to CUTOFF.",
+  "highlight": "ped.eng1_fuel",
+  "do": "eng_off:0",
+  "say": "Engines off.",
+  "why": "Cutting the fuel is how you switch a jet engine off. No fuel = no fire inside = the engine stops."
+ },
+ {
+  "id": "sd_eng2",
+  "kind": "step",
+  "when": "w.shutting_down and s.eng2_fuel",
+  "text": "Now tap ENG 2 FUEL to CUTOFF.",
+  "highlight": "ped.eng2_fuel",
+  "do": "eng_off:1"
+ },
+ {
+  "id": "sd_spin",
+  "kind": "wait",
+  "when": "w.shutting_down and s.engines_spinning",
+  "text": "The engines are slowing down. Watch N1 (right screen) drop to 0 - keep the BEACON on until then.",
+  "highlight": "ewd",
+  "why": "The red beacon tells the ground crew 'stay away, the engines are turning'. It goes off only when the fans have stopped.",
+  "eta": "w.eta_spin()"
+ },
+ {
+  "id": "sd_beacon",
+  "kind": "step",
+  "when": "w.shutting_down and s.beacon and s.engines_stopped",
+  "text": "Engines stopped. Tap BEACON off - the ground crew can now come to the plane.",
+  "highlight": "ovh.beacon",
+  "do": "beacon_off"
+ },
+ {
+  "id": "sd_belts",
+  "kind": "step",
+  "when": "w.shutting_down and s.seatbelt_sign and s.engines_stopped",
+  "text": "Tap SEAT BELTS off. The passengers can stand up and the jet bridge comes to the door.",
+  "highlight": "ovh.seatbelt",
+  "do": "belts_off"
+ },
+ {
+  "id": "sd_pumps",
+  "kind": "step",
+  "when": "w.shutting_down and s.fuel_pumps and s.engines_stopped",
+  "text": "Fuel PUMPS off - the engines don't need fuel any more.",
+  "highlight": "ovh.fuel_pumps",
+  "do": "pumps_off"
+ },
+ {
+  "id": "sd_taxi_lt",
+  "kind": "step",
+  "when": "w.shutting_down and s.taxi_lights and s.engines_stopped",
+  "text": "Lights off: tap TAXI.",
+  "highlight": "ovh.taxi",
+  "do": "light_off:taxi"
+ },
+ {
+  "id": "sd_land_lt",
+  "kind": "step",
+  "when": "w.shutting_down and s.landing_lights and s.engines_stopped",
+  "text": "Lights off: tap LAND.",
+  "highlight": "ovh.landing",
+  "do": "light_off:land"
+ },
+ {
+  "id": "sd_strobe",
+  "kind": "step",
+  "when": "w.shutting_down and s.strobe and s.engines_stopped",
+  "text": "Lights off: tap STROBE.",
+  "highlight": "ovh.strobe",
+  "do": "light_off:strobe"
+ },
+ {
+  "id": "sd_nav",
+  "kind": "step",
+  "when": "w.shutting_down and s.nav_lights and s.engines_stopped",
+  "text": "Lights off: tap NAV & LOGO.",
+  "highlight": "ovh.nav",
+  "do": "light_off:nav"
+ },
+ {
+  "id": "sd_xpdr",
+  "kind": "step",
+  "when": "w.shutting_down and s.transponder and s.engines_stopped",
+  "text": "Open PED and tap XPDR to STBY - ATC doesn't need to see us on radar any more.",
+  "highlight": "ped.xpdr",
+  "do": "xpdr_off"
+ },
+ {
+  "id": "sd_apu_off",
+  "kind": "step",
+  "when": "w.shutting_down and s.apu_master and s.engines_stopped",
+  "text": "Almost done! Tap APU MASTER off.",
+  "highlight": "ovh.apu_master",
+  "do": "apu_off",
+  "why": "The passengers are off the plane, so we don't need the APU's power any more."
+ },
+ {
+  "id": "sd_battery",
+  "kind": "step",
+  "when": "w.shutting_down and s.battery and s.engines_stopped",
+  "text": "Last switch: tap BAT off. The plane goes cold & dark.",
+  "highlight": "ovh.battery",
+  "do": "battery_off",
+  "say": "Cold and dark.",
+  "why": "The battery is always the very last switch. Everything else must be off first."
+ },
+ {
+  "id": "sd_wait",
+  "kind": "wait",
+  "when": "w.shutting_down",
+  "text": "Securing the plane...",
+  "highlight": ""
+ },
+ {
   "id": "s_bat",
   "kind": "step",
   "when": "not s.battery",
