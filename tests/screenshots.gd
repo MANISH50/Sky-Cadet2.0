@@ -24,6 +24,10 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v44":
+		await _v44_shots()
+		get_tree().quit()
+		return
 	if only == "v43":
 		await _v43_shots()
 		get_tree().quit()
@@ -231,6 +235,48 @@ func _v42_shots() -> void:
 			f._sim_step(1.0 / 60.0)
 			if i % 6 == 0:
 				f._update_help(0.1), 0.5)
+
+
+func _v44_shots() -> void:
+	# Hangar with the Prop 72 chosen, and the Flying School list.
+	GameState.settings.aircraft = "SC-T72"
+	var m: Node = load("res://scenes/main_menu.tscn").instantiate()
+	add_child(m)
+	await _frames(20)
+	m.show_hangar()
+	await _frames(20)
+	_save("v44_hangar")
+	m.show_lessons()
+	await _frames(10)
+	_save("v44_lessons")
+	m.queue_free()
+	await _frames(2)
+	# Each plane: outside on the runway, and the cockpit in cruise (phase card, lane readout, command ring).
+	for id in GameState.aircraft_order:
+		await _scenario("v44_%s_outside" % id, {"mode": "free", "id": "free", "start": "runway", "aircraft": id}, "ORBIT", func(f): _quiet(f), 1.0)
+		await _scenario("v44_%s_cockpit" % id, {"mode": "mission", "id": "M1_first_revenue", "aircraft": id}, "COCKPIT", func(f):
+			_cruise(f, 7600.0, -35.0)
+			for i in 60 * 4:
+				f._sim_step(1.0 / 60.0)
+				if i % 6 == 0:
+					f._update_help(0.1), 3.0)
+	# Flying School: climb with the Easy stick ring (Prop 72).
+	await _scenario("v44_school_climb", {"mode": "lesson", "id": "S2_climb"}, "COCKPIT", func(f):
+		for i in 60 * 6:
+			f._sim_step(1.0 / 60.0)
+			if i % 6 == 0:
+				f._update_help(0.1)
+			if i == 60:
+				f.lesson_next(), 2.0)
+	# Glide path judgment on final.
+	await _scenario("v44_glide", {"mode": "lesson", "id": "S8_glide"}, "COCKPIT", func(f):
+		f.lesson_next()
+		f.fm.pos.y += 40.0
+		for i in 60 * 4:
+			f._sim_step(1.0 / 60.0)
+			if i % 6 == 0:
+				f._update_help(0.1), 2.0)
+	GameState.settings.aircraft = "SC-320"
 
 
 func _v43_shots() -> void:

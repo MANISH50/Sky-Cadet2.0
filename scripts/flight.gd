@@ -1136,7 +1136,7 @@ func phase_goal() -> Dictionary:
 		return {}
 	var i := 0
 	var goal := ""
-	var side := "LEFT" if xtk_m > 0.0 else "RIGHT"
+	var side := "RIGHT" if xtk_m > 0.0 else "LEFT"
 	if fm.on_ground and not monitor.took_off:
 		i = 0
 		goal = "Take off: full thrust, lift the nose at %d kt" % int(vr)
@@ -1165,7 +1165,7 @@ func phase_goal() -> Dictionary:
 		goal = "Go down to %d ft - %d now" % [int(ap.alt_sel), int(round(fm.alt_ft / 10.0) * 10)]
 	elif absf(loc_dev) > 0.6 and fm.agl_ft > 1000.0:
 		i = 5
-		goal = "Line up with runway %s - turn %s" % [dest.runway_name, "RIGHT" if loc_dev > 0.0 else "LEFT"]
+		goal = "Line up with runway %s - turn %s" % [dest.runway_name, "LEFT" if loc_dev > 0.0 else "RIGHT"]
 	elif fm.agl_ft > 60.0:
 		i = 6
 		goal = ["Follow the glide path - TOO LOW, less down", "Follow the glide path - ON PATH",

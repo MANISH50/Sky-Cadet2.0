@@ -237,7 +237,7 @@ func _draw_speed(fm: FlightModel, sys: AircraftSystems, r: Rect2, s: float) -> v
 ## Round airspeed indicator: 0 at the top-left, max at about 300 degrees round.
 func _draw_speed_dial(fm: FlightModel, c: Vector2, rad: float, s: float) -> void:
 	var top := ceilf((fm.vmo_kt + 40.0) / 50.0) * 50.0
-	var ang := func(v: float) -> float: return deg_to_rad(-90.0 + 300.0 * clampf(v, 0.0, top) / top)
+	var ang := func(v: float) -> float: return deg_to_rad(135.0 + 270.0 * clampf(v, 0.0, top) / top)
 	draw_circle(c, rad + 3 * s, Color(0.1, 0.1, 0.1))
 	draw_circle(c, rad, Color(0.03, 0.03, 0.04))
 	var vs0: float = fm.stall_speed(30.0) * FlightModel.MS_TO_KT
@@ -252,7 +252,7 @@ func _draw_speed_dial(fm: FlightModel, c: Vector2, rad: float, s: float) -> void
 		var d := Vector2(cos(a), sin(a))
 		var big := int(k) % 50 == 0
 		draw_line(c + d * (rad - (9 if big else 5) * s), c + d * rad, WHITE, 1.5)
-		if big and k > 0.0:
+		if int(k) % 100 == 0 and k > 0.0:
 			_txt(c + d * (rad - 20 * s) + Vector2(-14 * s, 5 * s), str(int(k)), WHITE, int(11 * s), HORIZONTAL_ALIGNMENT_CENTER, 28 * s)
 		k += 10.0
 	if w.ap.athr_on or w.ap.ap_on or w.assist_level == 0:
@@ -426,7 +426,8 @@ func _draw_guide(fm: FlightModel, c: Vector2, rect: Rect2, s: float) -> void:
 		return
 	var t: String = w.command_text() if w.assist_level == 0 else ""
 	if t != "":
-		var box := Rect2(Vector2(rect.position.x - 20 * s, rect.position.y + 2 * s), Vector2(rect.size.x + 40 * s, 22 * s))
+		var bw := minf(size.x - 8.0, maxf(rect.size.x + 40 * s, 300 * s))
+		var box := Rect2(Vector2(clampf(c.x - bw / 2.0, 4.0, size.x - bw - 4.0), rect.position.y + 2 * s), Vector2(bw, 22 * s))
 		draw_rect(box, Color(0, 0, 0, 0.55))
 		_txt(Vector2(box.position.x, box.position.y + 17 * s), t, GREEN, int(15 * s), HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
 	var gs: int = w.glide_state

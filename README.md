@@ -41,6 +41,49 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Flying School, a calm stick and three new planes (v4.4)
+
+**Easier to fly after takeoff**
+- **Easy stick** (Beginner; can be switched off in Settings). Where you hold the stick is what the plane does: halfway up = climb about 1000 ft/min, a little right = a gentle right turn (up to 25°). Let go and the plane holds its height and flies wings level. Holding the stick no longer keeps pitching the nose up, so you cannot over-climb.
+- **The ring no longer chases you.** The green ring on the stick pad now shows the command ("climb 1500 ft/min, turn right"). It only moves when the plan changes, so it stays still while you move the handle into it. The same words appear on the PFD, for example "CLIMB 1500 · TURN RIGHT", together with a magenta target speed and a cyan target climb marker.
+- **Speed helper.** After takeoff (above 400 ft, wheels up) autothrust takes over the thrust and holds a safe speed for each flap setting. If you move the thrust lever yourself it lets go, with a message. Beginners are also protected: the nose stays between +20° and −15°, and near the top speed the plane gently raises its nose.
+- **Too fast?** The coach now says to bring the thrust to idle, and if that is not enough, to pull the speed brake.
+
+**Flying School: one skill at a time.** Eight short lessons (1–3 minutes) start in the air, between the takeoff and landing lessons:
+straight and level, climb and level off, turns, speed control, follow the pink line, go down and level off, line up with the runway, follow the glide path.
+Each step shows a live "how am I doing" line (for example "Height 4920 ft - target 5000 ✓") and a hold timer.
+
+**One goal at a time on a trip.** A phase card shows TAKEOFF → CLIMB → JOIN ROUTE → CRUISE → GO DOWN → LINE UP → GLIDE → LAND, with one plain sentence ("Climb to 8000 ft - 5200 now"). The map shows "0.8 km LEFT of line". On final the PFD says TOO HIGH / ON PATH / TOO LOW. At 500 ft there is a stable-approach check, and it suggests a go-around if something is wrong.
+
+**Full servicing (fixes)**
+- Climb thrust can no longer push the plane past its top speed in level flight.
+- The thrust comes back to CL at 800 ft.
+- Trim holds 1 g when you let go, so the nose no longer creeps up.
+- The rotation target is 10°.
+- Nose-wheel steering is calmer at speed.
+- The real runway heading is used everywhere.
+- Reverse thrust no longer cancels the spoilers or autobrake, stows itself, and cannot push you backwards.
+- A failed engine can be shut off and restarted.
+- Starter timeout and hot-start detection.
+- Autothrust: smooth altitude capture, V/S captures the set height, autothrust disconnects on the ground and at the flare ("Retard"), no wind-up.
+- The autopilot crabs into the wind and lets go when you move the stick.
+- Waypoints count as passed when you are abeam them, and the route follows the line between waypoints (no more circling).
+- Rewind and go-around reset correctly.
+
+**Three new planes - open the HANGAR.** Same controls and hand gestures on every plane; only the size, speed and cockpit look change.
+
+| Plane | Type | Why fly it | Cockpit |
+|---|---|---|---|
+| Cadet Prop 72 (SC-T72) | high-wing twin turboprop, T-tail | slowest and most forgiving, best for beginners (top 250 kt, lands at about 107 kt) | **Classic**: round speed and height dials, warm grey panel, TQ/ITT engine gauges |
+| Cadet 320 (SC-320) | narrow-body twin jet | the all-rounder used by the lessons | Standard |
+| Cadet Jet 190 (SC-190) | regional jet, rear engines, T-tail | quick and nimble, rolls fast | **Compact**: dark blue panel |
+| Cadet Heavy 350 (SC-350) | wide-body long-range twin, 6-wheel main gear | heavy, stable and slow to react | **Wide**: EICAS page with tanks, doors and cabin; autothrust always comes on after takeoff |
+
+Each plane is defined in `data/aircraft.json`:
+- wing, mass, thrust, limits, flap speeds, handling, engine type, seats, fuel and 3D shape;
+- passenger flights scale their passengers and fuel to the chosen plane;
+- the main lessons always use the Cadet 320, and the Flying School uses the plane chosen in the Hangar.
+
 ## Follow the green marks (v4.3)
 
 - **The hand shows each new move once**, then it stops. It comes back only for the next new move. If you are still stuck after a while, DO IT FOR ME appears.
@@ -186,6 +229,7 @@ scripts/aircraft/                   aircraft_visual (model, lights, surfaces), c
 scripts/ui/                         cockpit_ui, pfd, nd, ewd, yoke_pad, lever, touch_button
 scripts/flight.gd                   flight scene: ties everything together
 data/lessons.json, missions.json    lesson steps (with conditions) and missions
+data/aircraft.json                  the four planes: airframe, limits, handling, engines, 3D shape, cockpit theme
 tests/                              headless test suite + screenshot renderer
 ```
 

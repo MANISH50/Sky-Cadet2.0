@@ -97,7 +97,8 @@ func _build_ui() -> void:
 	title.add_theme_color_override("font_outline_color", Color(0.05, 0.15, 0.3))
 	left.add_child(title)
 	var sub := Label.new()
-	sub.text = "FLIGHT ACADEMY  ·  SC-320 Airliner"
+	sub.name = "Sub"
+	sub.text = "FLIGHT ACADEMY  ·  " + str(GameState.aircraft_spec().get("name", "Cadet 320"))
 	sub.add_theme_font_size_override("font_size", 28)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
 	sub.add_theme_constant_override("outline_size", 6)
@@ -164,6 +165,9 @@ func show_hangar() -> void:
 
 func _pick_plane(pid: String) -> void:
 	GameState.settings["aircraft"] = pid
+	var sub := find_child("Sub", true, false) as Label
+	if sub:
+		sub.text = "FLIGHT ACADEMY  ·  " + str(GameState.aircraft_spec(pid).get("name", ""))
 	GameState.save_progress()
 	_set_plane(pid)
 	show_hangar()
