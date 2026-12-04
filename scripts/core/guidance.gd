@@ -36,7 +36,7 @@ func update() -> void:
 	var over_runway: bool = not dev.is_empty() and fm.agl_ft < 300.0 and float(dev.get("along_m", -1.0)) < float(w.dest.length) and absf(dev.cross_m) < 300.0
 	var approach: bool = not dev.is_empty() and (dev.ahead or over_runway) and dev.dist_m < 30000.0 and absf(dev.cross_m) < 6000.0 \
 		and (st == "APPROACH" or st == "LANDING" or dev.dist_m < 16000.0 or over_runway)
-	if approach:
+	if approach and not w.go_around_active and w.approach_ok(dev):
 		_approach(fm, dev)
 	else:
 		_nav(fm)

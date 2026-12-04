@@ -35,6 +35,7 @@ var settings := {
 	"speed_helper": true,       # Beginner/Normal: autothrust looks after the speed after takeoff
 	"aircraft": "SC-320",       # chosen plane (data/aircraft.json)
 	"unlock_all_planes": false, # skip the plane unlock rules
+	"surprises": false,         # passenger flights: a random go-around or engine failure
 	"show_guidance": true,      # green taxi chevrons
 	"flight_guidance": true,    # flight director bars + sky-path hoops
 	"assist": 0,                # 0 Beginner, 1 Normal, 2 Pro

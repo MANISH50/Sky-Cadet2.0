@@ -102,6 +102,9 @@ func _ready() -> void:
 		from = str(data.get("from", "SKC"))
 		to = str(data.get("to", "SKC"))
 		passengers = 0
+		for k in weather:
+			if data.has(k):
+				weather[k] = float(data[k])   # landing & emergency lessons set their own wind
 	elif mode == "mission":
 		data = GameState.mission_by_id(session.id)
 		from = data.from
@@ -112,6 +115,16 @@ func _ready() -> void:
 		for k in weather:
 			if data.has(k):
 				weather[k] = float(data[k])
+		# Optional surprises: a go-around call or an engine failure, like a real check ride.
+		if GameState.settings.get("surprises", false) and not data.has("failure") and not data.has("event"):
+			data = data.duplicate(true)
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			if rng.randf() < 0.5:
+				data["event"] = {"type": "go_around", "agl_ft": rng.randf_range(300.0, 700.0)}
+			else:
+				data["failure"] = {"type": "engine", "engine": rng.randi_range(0, 1), "agl_ft": rng.randf_range(1500.0, 4000.0)}
+			surprise = str(data.get("event", data.get("failure", {})).get("type", ""))
 	elif mode == "challenge":
 		data = GameState.daily_challenge() if session.get("daily", false) else GameState.challenge_by_id(session.id)
 		start = data.start
@@ -136,6 +149,8 @@ func _ready() -> void:
 	var plane_id: String = str(session.get("aircraft", ""))
 	if plane_id == "":
 		plane_id = "SC-320" if mode == "lesson" and not data.get("school", false) else str(GameState.settings.get("aircraft", "SC-320"))
+		if mode == "lesson" and data.has("aircraft"):
+			plane_id = str(data.aircraft)
 	spec = GameState.aircraft_spec(plane_id)
 	if mode != "lesson" and spec.get("id", "SC-320") != "SC-320":
 		# Missions are written for the 180-seat SC-320: scale passengers and fuel to this plane.
@@ -211,6 +226,8 @@ func _ready() -> void:
 	apply_settings()
 
 	_apply_start(start)
+	if data.has("alt_sel"):
+		ap.alt_sel = float(data.alt_sel)
 	if data.has("atc"):
 		atc.set_state(ATC.STATE_NAMES.find(str(data.atc)))
 	if dest_ap != origin_ap:
@@ -411,6 +428,10 @@ func _build_route() -> void:
 	var dir := FlightModel.heading_vector(deg_to_rad(90.0))
 	var left := Vector3(dir.z, 0, -dir.x)
 	var o_thr: Vector3 = origin.threshold
+	circuit_mode = str(data.get("route", "")) == "circuit"
+	if circuit_mode:
+		_build_circuit(o_thr, dir, left)
+		return
 	var d_thr: Vector3 = dest.threshold
 	var cruise := atc.cruise_fl * 100.0 / FlightModel.M_TO_FT
 	var dep := o_thr + dir * (float(origin.length) + 7000.0) + Vector3.UP * 1500.0
@@ -435,6 +456,94 @@ func _build_route() -> void:
 			if Vector2(to_wp.x, to_wp.z).dot(Vector2(fm.vel.x, fm.vel.z)) > 0.0:
 				route_index = i
 				break
+
+
+## A left-hand circuit (traffic pattern) at 1500 ft around the departure runway:
+## upwind -> crosswind -> downwind -> base -> final, then land on the same runway.
+const CIRCUIT_WIDTH := 3500.0
+const CIRCUIT_FINAL := 7000.0
+func _build_circuit(thr: Vector3, dir: Vector3, left: Vector3, length := -1.0) -> void:
+	if length < 0.0:
+		length = float(origin.length)
+	var up15 := 1500.0 / FlightModel.M_TO_FT
+	route.append({"name": "UPWIND", "pos": thr + dir * (length + 1500.0) + Vector3.UP * 1000.0 / FlightModel.M_TO_FT, "leg": "Upwind"})
+	route.append({"name": "XWIND", "pos": thr + dir * (length + 2500.0) + left * CIRCUIT_WIDTH + Vector3.UP * up15, "leg": "Crosswind"})
+	route.append({"name": "DWND", "pos": thr - dir * 2000.0 + left * CIRCUIT_WIDTH + Vector3.UP * up15, "leg": "Downwind"})
+	route.append({"name": "BASE", "pos": thr - dir * CIRCUIT_FINAL + left * CIRCUIT_WIDTH + Vector3.UP * up15, "leg": "Downwind"})
+	route.append({"name": "FINAL", "pos": thr - dir * CIRCUIT_FINAL + Vector3.UP * (Guidance.GS_TAN * (CIRCUIT_FINAL + 300.0) + fm.gear_height), "leg": "Base"})
+	route.append({"name": "RW09", "pos": thr, "leg": "Final"})
+
+
+## After a go-around on a flight: fly a circuit back around to the same runway.
+var _ga_route := false
+func _go_around_route() -> void:
+	_ga_route = true
+	route.clear()
+	var dir := FlightModel.heading_vector(deg_to_rad(float(dest.heading)))
+	var left := Vector3(dir.z, 0, -dir.x)
+	_build_circuit(dest.threshold, dir, left, float(dest.length))
+	circuit_mode = true
+	route_index = 1
+	ap.alt_sel = 1500.0 + roundf(float(dest.threshold.y) * FlightModel.M_TO_FT / 100.0) * 100.0
+	coach_say_once("go_around_route", "Go-around! Climb straight ahead, then the pink line takes you around the airport for another try.")
+
+
+func coach_say_once(key: String, text: String) -> void:
+	if _said.has(key):
+		return
+	_said[key] = true
+	if ui:
+		ui.toast(text)
+	audio.say(text)
+
+
+var _said := {}
+
+
+## The guide may show the ILS approach. In a circuit only once turned onto base and close
+## to the centre line (otherwise it would turn in from the downwind leg).
+func approach_ok(dev: Dictionary) -> bool:
+	# Just took off from the destination runway (lessons): climb away, don't follow the glide path.
+	if monitor.took_off and not landing_phase and route_index == 0 and fm.vs_fpm > -1000.0 and str(origin.get("code", "")) == str(dest.get("code", "")):
+		return false
+	if not circuit_mode:
+		return true
+	return route_index >= route.size() - 2 and absf(float(dev.get("cross_m", 0.0))) < 1800.0
+
+
+## Name of the circuit leg being flown ("" when not flying a circuit).
+func circuit_leg() -> String:
+	if not circuit_mode or route.is_empty():
+		return ""
+	if not monitor.took_off:
+		return "Takeoff"
+	if guidance.mode == "APPROACH":
+		return "Final"
+	return str(route[clampi(route_index, 0, route.size() - 1)].get("leg", ""))
+
+
+## Wind across the destination runway: {cross_kt (+ = from the right), head_kt, side}.
+func crosswind() -> Dictionary:
+	var rel := deg_to_rad(fm.wind_from_deg - float(dest.get("heading", 90.0)))
+	var c := fm.wind_kt * sin(rel)
+	return {"cross_kt": c, "head_kt": fm.wind_kt * cos(rel), "side": "right" if c > 0.0 else "left"}
+
+
+## Lesson check line for the circuit: which leg, height and speed.
+func check_leg() -> String:
+	var leg := circuit_leg()
+	var h := int(round(fm.alt_ft / 10.0) * 10)
+	var ok := absf(fm.alt_ft - 1500.0) < 200.0
+	if leg in ["Takeoff", "Upwind", "Final"]:
+		return "Leg: [b]%s[/b]  ·  %d ft  ·  %d kt" % [leg, h, int(fm.ias_kt)]
+	return "Leg: [b]%s[/b]  ·  %d ft %s  ·  %d kt" % [leg, h, "(good)" if ok else "(target 1500)", int(fm.ias_kt)]
+
+
+## Lesson check line for the crosswind landing.
+func check_xwind() -> String:
+	var xw := crosswind()
+	var crab := wrapf(fm.heading_deg - float(dest.heading), -180.0, 180.0)
+	return "Wind %d kt from the %s  ·  nose %d° %s of the runway  ·  %s" % [int(absf(xw.cross_kt)), xw.side, int(absf(crab)), "right" if crab > 0.0 else "left", check_loc()]
 
 
 func _set_approach(apt: Dictionary) -> void:
@@ -581,7 +690,8 @@ func _update_route() -> void:
 	var ld := leg.normalized()
 	var along_to_go := d.dot(ld)
 	# Passed when close, or once abeam (no circling back to a missed waypoint).
-	if (d.length() < 3000.0 or along_to_go < 0.0) and route_index < route.size() - 1:
+	var pass_m := 1200.0 if circuit_mode else 3000.0
+	if (d.length() < pass_m or along_to_go < 0.0) and route_index < route.size() - 1:
 		route_index += 1
 		wpt_passed += 1
 		_post_message("WPT " + route[route_index].name, 0)
@@ -612,6 +722,15 @@ func _auto_retard() -> void:
 		sys.throttle = 0.0
 		ui.show_callout("Retard")
 		audio.say("Retard", true)
+	# Go-around: TOGA while low on the approach. The guide then climbs straight ahead instead
+	# of showing the glide path, until safely up high.
+	if not fm.on_ground and landing_phase and fm.agl_ft < 1500.0 and sys.throttle > 0.95 and fm.vs_fpm > -1500.0 and not go_around_active:
+		go_around_active = true
+		ui.show_callout("GO AROUND")
+	if go_around_active and not _ga_route and mode != "lesson":
+		_go_around_route()
+	if go_around_active and (fm.on_ground or fm.agl_ft > 2600.0 or (fm.alt_ft > ap.alt_sel - 200.0 and fm.agl_ft > 1500.0)):
+		go_around_active = false
 	# After a go-around, the height callouts work again on the next approach.
 	if fm.agl_ft < 600.0 and monitor.took_off:
 		_low_since_callouts = true
@@ -721,7 +840,7 @@ func _takeoff_callouts() -> void:
 
 
 func _check_failure() -> void:
-	var f: Dictionary = data.get("failure", {}) if (mode == "mission" or mode == "challenge") else {}
+	var f: Dictionary = data.get("failure", {}) if (mode == "mission" or mode == "challenge" or mode == "lesson") else {}
 	if f.is_empty() or _failure_done:
 		return
 	if f.type == "engine_v1" and fm.on_ground and fm.ias_kt >= fm.v_speeds().v1 and sys.throttle > 0.7:
@@ -739,7 +858,7 @@ func _check_failure() -> void:
 
 
 func _check_event() -> void:
-	var ev: Dictionary = data.get("event", {}) if mode == "challenge" else {}
+	var ev: Dictionary = data.get("event", {})
 	if ev.is_empty() or _event_done:
 		return
 	if ev.type == "go_around" and not fm.on_ground and fm.agl_ft < float(ev.agl_ft):
@@ -748,6 +867,8 @@ func _check_event() -> void:
 		ui.add_atc(d.name + " Tower", "%s, GO AROUND, I say again GO AROUND, vehicle on the runway. Climb straight ahead to 2000 feet." % atc.callsign, false)
 		audio.say_atc("Go around, I say again, go around")
 		_post_message("GO AROUND", 2)
+		ui.show_callout("GO AROUND")
+		go_around_active = true
 		_vibrate(250)
 
 
@@ -888,7 +1009,10 @@ var speed_helper_on: bool:
 
 ## Cruise speed the helper uses: 250 kt, or less for slower planes.
 var helper_cruise_kt: float:
-	get: return minf(250.0, fm.vmo_kt - 40.0)
+	get:
+		if lesson != null and data.has("helper_kt_above_vapp"):
+			return roundf(vapp + float(data.helper_kt_above_vapp))   # circuits are flown slowly
+		return minf(250.0, fm.vmo_kt - 40.0)
 
 
 func _speed_helper() -> void:
@@ -2449,6 +2573,10 @@ var helping: bool:
 
 var took_off: bool:
 	get: return monitor.took_off
+
+var go_around_active := false
+var surprise := ""          # mission surprise picked at start ("" = none)
+var circuit_mode := false   # flying a circuit (lesson E1, or back around after a go-around)
 
 var landing_phase: bool:
 	get:

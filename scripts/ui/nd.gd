@@ -172,6 +172,10 @@ func _draw() -> void:
 		var on_line: bool = xk < 0.5
 		var lane := "ON THE LINE" if on_line else "%.1f km %s of line" % [xk, "RIGHT" if w.xtk_m > 0.0 else "LEFT"]
 		_txt(Vector2(size.x - 230 * s, size.y - 30 * s), lane, GREEN if on_line else AMBER, fs, HORIZONTAL_ALIGNMENT_RIGHT, 220 * s)
+	if w.landing_phase and not fm.on_ground:
+		var xw: Dictionary = w.crosswind()
+		if absf(xw.cross_kt) >= 3.0:
+			_txt(Vector2(size.x - 260 * s, size.y - 30 * s), "Crosswind %d kt from the %s" % [int(round(absf(xw.cross_kt))), xw.side], AMBER if absf(xw.cross_kt) >= 12.0 else WHITE, fs, HORIZONTAL_ALIGNMENT_RIGHT, 250 * s)
 	_txt(Vector2(8 * s, size.y - 10 * s), "RNG %s" % str(range_nm).trim_suffix(".0"), CYAN, int(13 * s))
 	if w.ap.appr_armed or not w.ils.is_empty() and w.ils.ahead and w.ils.dist_m < 30000.0:
 		_txt(Vector2(size.x - 150 * s, size.y - 10 * s), "ILS %s 109.9" % w.ils_name, MAGENTA, int(13 * s), HORIZONTAL_ALIGNMENT_RIGHT, 140 * s)

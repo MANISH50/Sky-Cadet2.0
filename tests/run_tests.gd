@@ -86,6 +86,7 @@ func _ready() -> void:
 	await test_aircraft_level_speed()
 	await test_aircraft_beginner_flights()
 	await test_v45_planes()
+	await test_v45_goaround_route()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -1272,12 +1273,26 @@ func test_flying_school() -> void:
 		var dt := 1.0 / 60.0
 		var t := 0.0
 		var max_dev := 0.0
-		while t < 420.0 and not f.lesson.done and f.monitor.crash_reason == "":
+		var emerg := str(l.get("section", "")) == "emergency"
+		var min_ias := 999.0
+		var max_hdg_err := 0.0
+		var last_do := -10.0
+		while t < (720.0 if emerg else 420.0) and not f.lesson.done and f.monitor.crash_reason == "":
 			var step: Dictionary = f.lesson.current()
 			if f.lesson.needs_next_button():
 				if f.lesson.step_time > 0.5:
 					f.lesson_next()
 			var h := str(step.get("highlight", ""))
+			if h == "pbrake" and f.lesson.step_time > 1.0:
+				f.sys.parking_brake = false
+			# Landing & Emergencies: the beginner also taps DO IT FOR ME on every step that has it.
+			if emerg and step.has("do") and f.lesson.step_time > 1.5 and t - last_do > 2.0:
+				last_do = t
+				f.coach_do(str(step.do))
+			if emerg and f.monitor.took_off and not f.fm.on_ground and f.fm.agl_ft > 50.0:
+				min_ias = minf(min_ias, f.fm.ias_kt - f.v2)
+				if l.id == "E3_engfail":
+					max_hdg_err = maxf(max_hdg_err, absf(wrapf(f.fm.heading_deg - 90.0, -180.0, 180.0)))
 			if step.has("target") and f.lesson.step_time > 1.0:
 				if h == "throttle" and absf(f.sys.throttle - float(step.target)) > 0.01:
 					f.on_throttle_moved(float(step.target))
@@ -1303,6 +1318,16 @@ func test_flying_school() -> void:
 				print("    t=%3.0f step=%d alt=%5.0f vs=%5.0f hdg=%3.0f ias=%3.0f thr=%.2f xtk=%5.0f loc=%.2f gs=%d ring=%s cmd=%.0f/%.0f" % [t, f.lesson.index, f.fm.alt_ft, f.fm.vs_fpm, f.fm.heading_deg, f.fm.ias_kt, f.sys.throttle, f.xtk_m, f.loc_dev, f.glide_state, ring, f.guidance.vs_cmd_fpm, f.guidance.bank_cmd])
 			t += dt
 		check(f.lesson.done and f.monitor.crash_reason == "", "Flying School '%s' completed by following the ring" % l.title, "step %d/%d after %.0f s %s" % [f.lesson.index, f.lesson.steps.size(), t, f.monitor.crash_reason])
+		match str(l.id):
+			"E1_circuit":
+				check(f.landed and f.wpt_passed >= 4, "circuit: flew the legs and landed back on the runway", "wpts %d landed %s" % [f.wpt_passed, f.landed])
+			"E2_goaround":
+				check(not f.landed and not f.sys.gear_down and f.fm.alt_ft > 2800.0, "go-around: climbed to 3000 ft, gear up, no landing", "%.0f ft" % f.fm.alt_ft)
+			"E3_engfail":
+				check(f.sys.engines[0].state == AircraftSystems.Eng.FAILED, "engine failure happened")
+				check(min_ias > -5.0 and max_hdg_err < 15.0, "engine out: speed stayed above V2-5 and heading within 15 degrees", "min V2%+.0f kt, heading off %.0f" % [min_ias, max_hdg_err])
+			"E4_crosswind":
+				check(f.touchdown_on_runway and absf(f.touchdown_cl) < 5.0, "crosswind: touched down within 5 m of the centre line", "%.1f m" % f.touchdown_cl)
 		get_tree().paused = false
 		f.queue_free()
 		await get_tree().process_frame
@@ -1517,3 +1542,47 @@ func test_v45_planes() -> void:
 	GameState.progress.missions = saved_m
 	GameState.progress.lessons = saved_l
 	GameState.settings.unlock_all_planes = saved_u
+
+
+func test_v45_goaround_route() -> void:
+	print("v4.5: go-around on a flight brings you around the airport again; crosswind readout")
+	var f = await _spawn({"mode": "free", "id": "free", "start": "final"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	f.data = {"event": {"type": "go_around", "agl_ft": 600}}
+	var dt := 1.0 / 60.0
+	var t := 0.0
+	var toga := false
+	var max_alt := 0.0
+	var legs := {}
+	while t < 420.0 and not f.landed and f.monitor.crash_reason == "":
+		if f.go_around_active and not toga:
+			toga = true
+			f.coach_do("toga")
+		if toga and f.fm.agl_ft > 300 and f.sys.gear_down and not f.fm.on_ground:
+			f.coach_do("gear_up")
+		if toga and f.fm.agl_ft > 400 and f.sys.throttle > 0.9:
+			f.coach_do("climb_thrust")
+			f.coach_do("flaps_next_down")
+		var ring: Vector2 = f._stick_target()
+		if ring == Vector2.INF:
+			ring = Vector2.ZERO
+		_stick(f, YokePad._shape(ring.y), YokePad._shape(ring.x))
+		f._sim_step(dt)
+		if toga:
+			max_alt = maxf(max_alt, f.fm.alt_ft)
+			legs[f.circuit_leg()] = true
+		t += dt
+		if toga and legs.has("Downwind"):
+			break
+	check(toga and f.circuit_mode and f.route.size() == 6, "go-around call: TOGA and a circuit route back to the runway")
+	check(not f.landed and f.monitor.crash_reason == "", "no landing straight after the go-around")
+	check(legs.has("Crosswind") and legs.has("Downwind"), "the guide leads onto crosswind and downwind", str(legs.keys()))
+	check(max_alt > 1300.0 and max_alt < 2300.0, "circuit height about 1500 ft", "%.0f ft" % max_alt)
+	f.fm.wind_from_deg = 30.0
+	f.fm.wind_kt = 15.0
+	var xw: Dictionary = f.crosswind()
+	check(absf(xw.cross_kt + 13.0) < 0.5 and xw.side == "left", "crosswind component: 15 kt from 030 on runway 09 = 13 kt from the left", "%.1f %s" % [xw.cross_kt, xw.side])
+	f.queue_free()
+	await get_tree().process_frame

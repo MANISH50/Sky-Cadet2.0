@@ -268,18 +268,21 @@ func show_home() -> void:
 
 func show_lessons() -> void:
 	_clear("Flight School", "Lessons take you from a cold, dark aircraft to a smooth touchdown. The FLYING SCHOOL lessons (green) teach one skill at a time between takeoff and landing - short, and you can repeat them as often as you like. They use the plane chosen in the HANGAR: the Cadet Prop 72 is the easiest for first tries.")
-	var school_header := false
+	var header := ""
 	for i in GameState.lessons.size():
 		var l: Dictionary = GameState.lessons[i]
-		if l.get("school", false) and not school_header:
-			school_header = true
+		var sec := "" if not l.get("school", false) else str(l.get("section", "school"))
+		if sec != "" and sec != header:
 			var h := Label.new()
-			h.text = "FLYING SCHOOL  ·  one skill at a time, after takeoff and before landing"
+			if sec == "emergency":
+				h.text = "LANDING & EMERGENCIES  ·  circuits, go-arounds, engine failure, crosswind"
+				h.add_theme_color_override("font_color", Color(1.0, 0.7, 0.35))
+			else:
+				h.text = "FLYING SCHOOL  ·  one skill at a time, after takeoff and before landing"
+				h.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55))
 			h.add_theme_font_size_override("font_size", 26)
-			h.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55))
 			_content.add_child(h)
-		elif not l.get("school", false):
-			school_header = false
+		header = sec
 		var stars := int(GameState.progress.lessons.get(l.id, 0))
 		var id: String = l.id
 		_card(l.title, l.summary, stars, not GameState.lesson_unlocked(i), func(): GameState.start_lesson(id), "START")
@@ -371,7 +374,7 @@ func show_settings() -> void:
 		var key2: String = opt[0]
 		cb2.toggled.connect(func(v): GameState.settings[key2] = v; GameState.save_progress())
 		_content.add_child(cb2)
-	for opt in [["voice", "Voice callouts, instructor & ATC speech"], ["sound", "Engine & cockpit sounds"], ["invert_pitch", "Invert pitch (drag UP = nose up)"], ["auto_trim", "Auto-trim assist (recommended for beginners)"], ["steady_stick", "Steady stick: let go and the plane keeps flying straight"], ["easy_stick", "Easy stick (Beginner): stick position = climb/descent and turn; centre = hold height"], ["speed_helper", "Speed helper: after takeoff the thrust is set for you (no overspeed)"], ["unlock_all_planes", "Unlock all planes in the Hangar"], ["show_guidance", "Green taxi guidance chevrons"]]:
+	for opt in [["voice", "Voice callouts, instructor & ATC speech"], ["sound", "Engine & cockpit sounds"], ["invert_pitch", "Invert pitch (drag UP = nose up)"], ["auto_trim", "Auto-trim assist (recommended for beginners)"], ["steady_stick", "Steady stick: let go and the plane keeps flying straight"], ["easy_stick", "Easy stick (Beginner): stick position = climb/descent and turn; centre = hold height"], ["speed_helper", "Speed helper: after takeoff the thrust is set for you (no overspeed)"], ["unlock_all_planes", "Unlock all planes in the Hangar"], ["surprises", "Surprises on passenger flights (a go-around or an engine failure)"], ["show_guidance", "Green taxi guidance chevrons"]]:
 		var cb := CheckButton.new()
 		cb.text = opt[1]
 		cb.button_pressed = GameState.settings.get(opt[0], false)

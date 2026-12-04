@@ -1239,5 +1239,333 @@
         "say": "Welcome to Cadet International."
       }
     ]
+  },
+  {
+    "id": "E1_circuit",
+    "title": "16. Fly a Circuit",
+    "school": true,
+    "section": "emergency",
+    "start": "runway",
+    "route": "circuit",
+    "alt_sel": 1500,
+    "speed_helper": true,
+    "helper_kt_above_vapp": 40,
+    "summary": "Landing & Emergencies 1. Take off, fly a rectangle around the airport at 1500 ft and land on the same runway. Best in the Cadet Prop 72.",
+    "steps": [
+      {
+        "text": "A circuit is a rectangle around the airport: take off, turn left twice, fly back along the runway (DOWNWIND), turn left twice more and land. The pink line on the map shows it. Tap NEXT.",
+        "highlight": "nd",
+        "why": "Pilots practise landings by flying circuits again and again. Every circuit has the same legs: upwind, crosswind, downwind, base and final."
+      },
+      {
+        "text": "Tap PARK BRK to release the brake.",
+        "highlight": "pbrake",
+        "cond": "not s.parking_brake"
+      },
+      {
+        "text": "Push THRUST all the way UP (TOGA).",
+        "highlight": "throttle",
+        "cond": "s.throttle > 0.97",
+        "gesture": {
+          "type": "drag",
+          "dir": "up",
+          "amount": 1.0
+        },
+        "do": "toga",
+        "target": 1.0
+      },
+      {
+        "text": "At {vr} knots drag the stick DOWN slowly to lift the nose and fly.",
+        "highlight": "yoke",
+        "cond": "not f.on_ground and f.agl_ft > 35",
+        "gesture": {
+          "type": "drag",
+          "dir": "down"
+        },
+        "do": "rotate"
+      },
+      {
+        "text": "Flying! Tap GEAR to pull the wheels up.",
+        "highlight": "gear",
+        "cond": "not s.gear_down",
+        "do": "gear_up"
+      },
+      {
+        "text": "Follow the green ring: climb to 1500 ft and turn LEFT onto the CROSSWIND leg. The speed helper sets the thrust.",
+        "highlight": "yoke",
+        "cond": "w.route_index >= 2",
+        "coach_hints": true,
+        "do": "fly",
+        "check": "w.check_leg()"
+      },
+      {
+        "text": "Turn LEFT again onto DOWNWIND: fly level at 1500 ft, back along the runway (it is on your LEFT).",
+        "highlight": "yoke",
+        "cond": "w.route_index >= 4",
+        "coach_hints": true,
+        "do": "fly",
+        "check": "w.check_leg()",
+        "why": "On downwind you prepare to land. Look left: the runway slides past. Keep 1500 ft."
+      },
+      {
+        "text": "Turning onto BASE. Tap GEAR to put the wheels down.",
+        "highlight": "gear",
+        "cond": "s.gear_down",
+        "do": "gear_down"
+      },
+      {
+        "text": "Flaps all the way down to 30 for landing.",
+        "highlight": "flaps",
+        "cond": "s.flaps_lever >= 4",
+        "do": "flaps_full_vapp",
+        "check": "w.check_leg()"
+      },
+      {
+        "text": "Turn onto FINAL with the ring, line up and follow the glide path down to 100 ft.",
+        "highlight": "yoke",
+        "cond": "f.agl_ft < 100",
+        "coach_hints": true,
+        "do": "fly",
+        "check": "w.check_gs()"
+      },
+      {
+        "text": "Almost down! Slide THRUST to IDLE and lift the nose a little.",
+        "highlight": "throttle",
+        "cond": "f.on_ground",
+        "min_time": 0.2,
+        "gesture": {
+          "type": "drag",
+          "dir": "down"
+        },
+        "do": "flare",
+        "target": 0.0
+      },
+      {
+        "text": "Landed! Hold BRAKES to slow down.",
+        "highlight": "brakes",
+        "cond": "f.gs_kt < 30",
+        "do": "brake"
+      },
+      {
+        "text": "Circuit complete! You took off and landed on the same runway - that is a real pilot's practice routine.",
+        "say": "Circuit complete."
+      }
+    ]
+  },
+  {
+    "id": "E2_goaround",
+    "title": "17. Go Around",
+    "school": true,
+    "section": "emergency",
+    "start": "final_far",
+    "speed_helper": true,
+    "fd_hdg": 90,
+    "wind_from": 90,
+    "wind_kt": 6,
+    "event": {
+      "type": "go_around",
+      "agl_ft": 500
+    },
+    "summary": "Landing & Emergencies 2. The runway is blocked on short final: full thrust, nose up, wheels up and climb away safely.",
+    "steps": [
+      {
+        "text": "Fly down the glide path as usual. If something is not right - or the tower says GO AROUND - you climb away and try again. Tap NEXT.",
+        "highlight": "pfd",
+        "why": "A go-around is always a good decision. Pilots go around when the runway is blocked, the approach is not stable or they can't see the runway."
+      },
+      {
+        "text": "Follow the glide path. Listen to the tower...",
+        "highlight": "yoke",
+        "cond": "w.go_around_active",
+        "coach_hints": true,
+        "do": "fly",
+        "check": "w.check_gs()"
+      },
+      {
+        "text": "GO AROUND! Push THRUST all the way UP (TOGA) now.",
+        "highlight": "throttle",
+        "cond": "s.throttle > 0.97",
+        "say": "Go around, flaps.",
+        "gesture": {
+          "type": "drag",
+          "dir": "up",
+          "amount": 1.0
+        },
+        "do": "toga",
+        "target": 1.0
+      },
+      {
+        "text": "Follow the ring UP: lift the nose and climb.",
+        "highlight": "yoke",
+        "cond": "f.vs_fpm > 500 and f.agl_ft > 600",
+        "coach_hints": true,
+        "do": "fly",
+        "check": "w.check_vs()"
+      },
+      {
+        "text": "Climbing! Tap GEAR to pull the wheels up.",
+        "highlight": "gear",
+        "cond": "not s.gear_down",
+        "say": "Positive rate.",
+        "do": "gear_up"
+      },
+      {
+        "text": "Now slide THRUST back to CL (climb) so you don't climb too fast.",
+        "highlight": "throttle",
+        "cond": "s.throttle < 0.9",
+        "gesture": {
+          "type": "drag",
+          "dir": "down",
+          "amount": 0.82
+        },
+        "do": "climb_thrust",
+        "target": 0.82,
+        "why": "Full thrust is only needed for the first few seconds. Climb thrust is plenty and keeps the speed below the flap limit."
+      },
+      {
+        "text": "Flaps one step UP.",
+        "highlight": "flaps",
+        "cond": "s.flaps_lever <= 3",
+        "do": "flaps_next_down"
+      },
+      {
+        "text": "Climb straight ahead to 3000 ft.",
+        "highlight": "yoke",
+        "cond": "f.alt_ft > 2850",
+        "coach_hints": true,
+        "do": "fly",
+        "check": "w.check_alt(3000, 150)"
+      },
+      {
+        "text": "Safe at 3000 ft. Go-around done - now you could fly the approach again. Well flown!",
+        "say": "Go around complete."
+      }
+    ]
+  },
+  {
+    "id": "E3_engfail",
+    "title": "18. Engine Failure on Takeoff",
+    "school": true,
+    "section": "emergency",
+    "start": "runway",
+    "speed_helper": false,
+    "alt_sel": 3000,
+    "fd_hdg": 90,
+    "wind_from": 90,
+    "wind_kt": 5,
+    "failure": {
+      "type": "engine_v1",
+      "engine": 0
+    },
+    "summary": "Landing & Emergencies 3. An engine stops just after V1. Keep straight, lift off at VR, hold the climb speed and get the wheels up.",
+    "steps": [
+      {
+        "text": "In this lesson the LEFT engine will stop during the takeoff run. Don't stop - keep going! The plane will want to turn left; the Beginner helper steers against it. Tap NEXT.",
+        "highlight": "pfd",
+        "why": "After V1 there is not enough runway left to stop. Every airliner can take off and climb on one engine."
+      },
+      {
+        "text": "Tap PARK BRK to release the brake.",
+        "highlight": "pbrake",
+        "cond": "not s.parking_brake"
+      },
+      {
+        "text": "Push THRUST all the way UP (TOGA).",
+        "highlight": "throttle",
+        "cond": "s.throttle > 0.97",
+        "gesture": {
+          "type": "drag",
+          "dir": "up",
+          "amount": 1.0
+        },
+        "do": "toga",
+        "target": 1.0
+      },
+      {
+        "text": "Keep on the white line with small STEER moves.",
+        "highlight": "rudder",
+        "cond": "f.ias_kt >= w.vr",
+        "eta": "w.eta_speed(w.vr)"
+      },
+      {
+        "text": "Engine failed - keep going! Drag the stick DOWN slowly to lift off.",
+        "highlight": "yoke",
+        "cond": "not f.on_ground and f.agl_ft > 35",
+        "say": "Rotate.",
+        "gesture": {
+          "type": "drag",
+          "dir": "down"
+        },
+        "do": "rotate"
+      },
+      {
+        "text": "Tap GEAR to pull the wheels up - less drag helps the one good engine.",
+        "highlight": "gear",
+        "cond": "not s.gear_down",
+        "do": "gear_up"
+      },
+      {
+        "text": "Keep the wings level and climb straight ahead to 1500 ft. Follow the ring - it keeps the speed safe (about {v2} kt).",
+        "highlight": "yoke",
+        "cond": "f.agl_ft > 1500",
+        "coach_hints": true,
+        "do": "fly",
+        "check": "w.check_spd(w.v2 + 10, 15)"
+      },
+      {
+        "text": "1500 ft on one engine - safe! Next a real crew would declare MAYDAY and come back to land. Cool under pressure!",
+        "say": "Well done."
+      }
+    ]
+  },
+  {
+    "id": "E4_crosswind",
+    "title": "19. Crosswind Landing",
+    "school": true,
+    "section": "emergency",
+    "start": "final_far",
+    "speed_helper": true,
+    "wind_from": 30,
+    "wind_kt": 15,
+    "gust_kt": 3,
+    "turbulence": 0.15,
+    "summary": "Landing & Emergencies 4. Wind from the side: point the nose into the wind on final, then straighten up just before touchdown.",
+    "steps": [
+      {
+        "text": "The wind blows from the LEFT side today. To fly straight down the centre line, the nose points a little to the LEFT (into the wind). That is called crabbing. Tap NEXT.",
+        "highlight": "nd",
+        "why": "A plane drifts with the wind like a boat crossing a river. Pointing into the wind cancels the drift. The ND shows the crosswind."
+      },
+      {
+        "text": "Stay lined up and on the glide path down to 100 ft. Let the nose point into the wind.",
+        "highlight": "yoke",
+        "cond": "f.agl_ft < 100",
+        "coach_hints": true,
+        "do": "fly",
+        "check": "w.check_xwind()"
+      },
+      {
+        "text": "Flare: THRUST to IDLE, lift the nose a little and STEER the nose straight down the runway.",
+        "highlight": "throttle",
+        "cond": "f.on_ground",
+        "min_time": 0.2,
+        "gesture": {
+          "type": "drag",
+          "dir": "down"
+        },
+        "do": "flare",
+        "target": 0.0
+      },
+      {
+        "text": "Landed! Keep on the centre line and hold BRAKES.",
+        "highlight": "brakes",
+        "cond": "f.gs_kt < 30",
+        "do": "brake"
+      },
+      {
+        "text": "Crosswind landing done! Point into the wind, then straighten up - just like the pros.",
+        "say": "Nice crosswind landing."
+      }
+    ]
   }
 ]
