@@ -44,7 +44,7 @@ func _draw() -> void:
 	if w == null or not w.sys.battery:
 		return
 	var fm: FlightModel = w.fm
-	var s := size.x / 400.0
+	var s := minf(size.x, size.y) / 400.0
 	var c := Vector2(size.x * 0.5, size.y * 0.78)
 	var rad := size.y * 0.66
 	var hdg := fm.heading_deg

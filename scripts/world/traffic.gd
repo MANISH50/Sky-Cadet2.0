@@ -31,6 +31,7 @@ class AIPlane:
 	var wait := 0.0
 	var callsign := ""
 	var label: Label3D
+	var type_id := "SC-320"
 
 
 func setup(flight) -> void:
@@ -209,13 +210,19 @@ func _new_plane(ap: Airport, kind: String) -> AIPlane:
 	p.airport = ap
 	var li := _rng.randi_range(1, AircraftVisual.LIVERIES.size() - 1)
 	var lv: Dictionary = AircraftVisual.LIVERIES[li]
+	# Mixed fleet: every plane type in the hangar flies around the airports.
+	var types: Array = GameState.aircraft_order
+	p.type_id = str(types[_rng.randi_range(0, types.size() - 1)]) if not types.is_empty() else "SC-320"
+	var spec := GameState.aircraft_spec(p.type_id)
+	p.fm.load_type(spec)
 	p.visual = AircraftVisual.new()
 	p.visual.parked = true
 	p.visual.livery = lv
+	p.visual.spec_visual = spec.get("visual", {})
 	add_child(p.visual)
 	p.label = _make_label(Color(1.0, 0.95, 0.6))
 	p.visual.add_child(p.label)
-	p.label.position = Vector3(0, 9.0, 0)
+	p.label.position = Vector3(0, 9.0 / maxf(0.5, float(p.visual.spec_visual.get("scale", 1.0))), 0)
 	p.sys.set_engines_running()
 	p.sys.strobe = true
 	p.sys.landing_lights = true

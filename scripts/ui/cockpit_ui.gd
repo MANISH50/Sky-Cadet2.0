@@ -361,6 +361,13 @@ func _build_main_panel() -> void:
 	root.add_child(finish_button)
 
 
+## Wide-body "Wide" cockpit: PFD and ND 25% wider on long phone screens (falls back to square).
+func wide_display_factor(vs: Vector2) -> float:
+	if w == null or w.spec == null or str(w.spec.get("ui_theme", {}).get("name", "")) != "Wide":
+		return 1.0
+	return 1.25 if vs.x / maxf(1.0, vs.y) >= 1.9 else 1.0
+
+
 func _layout() -> void:
 	if root == null:
 		return
@@ -383,10 +390,11 @@ func _layout() -> void:
 	rudder_lever.size = Vector2(yoke_w, 80)
 	x += yoke_w + pad
 	var disp := PANEL_H - 2 * pad
+	var dk := wide_display_factor(vs)
 	for d in [pfd, nd]:
 		d.position = Vector2(x, pad)
-		d.size = Vector2(disp, disp)
-		x += disp + pad
+		d.size = Vector2(disp * dk, disp)
+		x += disp * dk + pad
 	ewd.position = Vector2(x, pad)
 	ewd.size = Vector2(disp * 0.9, disp)
 	x += disp * 0.9 + pad

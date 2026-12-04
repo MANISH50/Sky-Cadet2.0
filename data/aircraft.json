@@ -26,7 +26,7 @@
    "ui_theme": {"name": "Classic", "panel": [0.25, 0.24, 0.22], "accent": [1.0, 0.85, 0.45], "dials": true, "eicas": false, "font_scale": 1.15}
   },
   "SC-190": {
-   "id": "SC-190", "name": "Cadet Jet 190", "kind": "Regional jet, rear engines, T-tail",
+   "id": "SC-190", "name": "Cadet Jet 190", "unlock": {"missions": 3, "school": true, "text": "Unlocks after 3 passenger flights or the whole Flying School"}, "kind": "Regional jet, rear engines, T-tail",
    "blurb": "Quick and nimble. Rolls fast and climbs well - fun once you know the basics.",
    "difficulty": 3, "seats": 100, "fuel_capacity_kg": 12000, "cruise_fl": 100,
    "airframe": {"wing_area": 92.0, "wing_span": 28.7, "empty_mass": 28000, "thrust_per_engine": 82000,
@@ -38,7 +38,7 @@
    "ui_theme": {"name": "Compact", "panel": [0.05, 0.08, 0.16], "accent": [0.35, 1.0, 0.5], "dials": false, "eicas": false, "font_scale": 0.95}
   },
   "SC-350": {
-   "id": "SC-350", "name": "Cadet Heavy 350", "kind": "Wide-body long-range twin",
+   "id": "SC-350", "name": "Cadet Heavy 350", "unlock": {"missions": 6, "lesson": "L7_landing", "text": "Unlocks after 6 passenger flights or the Landing lesson"}, "kind": "Wide-body long-range twin",
    "blurb": "Big, heavy and very stable, but slow to react. Plan ahead and be gentle.",
    "difficulty": 4, "seats": 330, "fuel_capacity_kg": 110000, "cruise_fl": 100,
    "airframe": {"wing_area": 320.0, "wing_span": 64.0, "empty_mass": 135000, "thrust_per_engine": 330000,

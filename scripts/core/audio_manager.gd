@@ -12,6 +12,8 @@ var _playback: AudioStreamGeneratorPlayback
 var _phase_whine := 0.0
 var _phase_fan := 0.0
 var _phase_alert := 0.0
+var _phase_prop := 0.0
+var prop_hz := 0.0          # propeller blade-pass frequency (0 for jets)
 var _lp := 0.0
 var _lp2 := 0.0
 var _tones: Array = []          # queue of [freq, duration, volume]
@@ -76,6 +78,12 @@ func chime(kind: String) -> void:
 				_tones.append([3200.0, 0.05, 0.25]); _tones.append([0.0, 0.05, 0.0])
 
 
+## Propeller blade-pass frequency for a 6-blade prop: rpm rises from about 750 at idle to 1200.
+static func prop_blade_hz(n1: float) -> float:
+	var rpm := 0.0 if n1 < 5.0 else lerpf(750.0, 1200.0, clampf((n1 - 20.0) / 80.0, 0.0, 1.0))
+	return rpm * 6.0 / 60.0
+
+
 func _process(_dt: float) -> void:
 	if _playback == null or w == null:
 		return
@@ -87,12 +95,18 @@ func _process(_dt: float) -> void:
 	var cockpit: bool = w.camera.mode == "COCKPIT"
 	var eng_vol := clampf(n2 / 60.0, 0.0, 1.0) * (0.10 if cockpit else 0.3) + clampf((n1 - 20.0) / 80.0, 0.0, 1.0) * (0.12 if cockpit else 0.35)
 	var whine_f: float = 300.0 + n2 * 22.0
+	# Turboprop: a deep propeller buzz (6 blades, about 1000-1200 rpm at power), little whine.
+	var prop: bool = sys.engine_kind == "turboprop"
+	prop_hz = prop_blade_hz(n1) if prop else 0.0
+	var prop_vol := (clampf(n2 / 60.0, 0.0, 1.0) * (0.12 if cockpit else 0.3) * (0.4 + 0.6 * clampf(n1 / 100.0, 0.0, 1.0))) if prop else 0.0
 	var fan_f: float = 40.0 + n1 * 1.6
 	var wind_vol := clampf(fm.ias_kt / 300.0, 0.0, 1.0) * (0.22 if cockpit else 0.12)
 	var rumble := (clampf(fm.gs_kt / 140.0, 0.0, 1.0) * 0.25) if fm.on_ground else 0.0
 	var apu_vol := apu * 0.06
 	if not enabled:
-		eng_vol = 0.0; wind_vol = 0.0; rumble = 0.0; apu_vol = 0.0
+		eng_vol = 0.0; wind_vol = 0.0; rumble = 0.0; apu_vol = 0.0; prop_vol = 0.0
+	if prop:
+		eng_vol *= 0.45
 	var frames := _playback.get_frames_available()
 	for i in frames:
 		var noise := randf() * 2.0 - 1.0
@@ -103,6 +117,10 @@ func _process(_dt: float) -> void:
 		var sample := 0.0
 		sample += _lp * eng_vol * 2.0 + sin(_phase_fan * TAU) * eng_vol * 0.35
 		sample += sin(_phase_whine * TAU) * eng_vol * 0.06
+		if prop_vol > 0.0:
+			_phase_prop = fmod(_phase_prop + prop_hz / MIX_RATE, 1.0)
+			# Blade-pass sawtooth plus its 2nd harmonic: the classic turboprop drone.
+			sample += ((_phase_prop * 2.0 - 1.0) * 0.6 + sin(_phase_prop * TAU * 2.0) * 0.4) * prop_vol
 		sample += _lp * wind_vol * 1.5
 		sample += _lp2 * rumble * 4.0
 		sample += sin(_phase_whine * TAU * 2.7) * apu_vol

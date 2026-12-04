@@ -584,11 +584,16 @@ func _build_buildings() -> void:
 	for i in 3:
 		_box(Vector3(90, 26, 70), Vector3(500 + i * 110, 13, 330), hangar)
 	# Other airliners parked nose-in at the terminal for life on the apron.
-	for s in [-160.0, 160.0]:
+	# A mixed fleet: the big stands get the larger types.
+	for s in parked_stands():
 		var other := AircraftVisual.new()
 		other.parked = true
 		other.livery = AircraftVisual.LIVERIES[(code.length() + int(s)) % AircraftVisual.LIVERIES.size()] if s < 0 else AircraftVisual.LIVERIES[(code.hash() & 3) + 1]
-		other.position = Vector3(apron_center.x + s, 3.3, apron_center.z + 25.0)
+		var tid := parked_type(s)
+		other.spec_visual = GameState.aircraft_spec(tid).get("visual", {})
+		other.set_meta("type_id", tid)
+		other.name = "Parked_" + tid
+		other.position = Vector3(apron_center.x + s, 3.3 * float(other.spec_visual.get("scale", 1.0)), apron_center.z + 25.0 + 12.0 * (float(other.spec_visual.get("scale", 1.0)) - 1.0))
 		other.rotation.y = PI
 		add_child(other)
 	# Windsock near the 09 threshold.
@@ -604,6 +609,21 @@ func _build_buildings() -> void:
 	sock.name = "Windsock"
 	sock.position = Vector3(-runway_length / 2.0 + 300, 7.6, -90)
 	add_child(sock)
+
+
+## Apron stands for scenery airliners (x offsets from the apron centre).
+func parked_stands() -> Array:
+	return [-160.0, 160.0]
+
+
+## Which plane type sits on a stand: big airports park the Heavy 350 on the left stand.
+func parked_type(stand_x: float) -> String:
+	var order: Array = GameState.aircraft_order
+	if order.is_empty():
+		return "SC-320"
+	if stand_x < 0.0:
+		return "SC-350" if runway_length >= 2500.0 and order.has("SC-350") else str(order[0])
+	return str(order[(code.hash() & 0x7fffffff) % order.size()])
 
 
 func point_windsock(wind_from_deg: float, wind_kt: float) -> void:

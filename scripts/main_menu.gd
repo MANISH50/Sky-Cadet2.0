@@ -160,7 +160,10 @@ func show_hangar() -> void:
 			sp.kind, "●".repeat(diff) + "○".repeat(4 - diff), sp.blurb, int(sp.limits.vmo_kt), int(v.vapp), int(sp.seats),
 			float(sp.airframe.wing_span), sp.ui_theme.name]
 		var pid: String = id
-		_card(("✔ " if id == cur else "") + "%s  (%s)" % [sp.name, id], body, -1, false, _pick_plane.bind(pid), "SELECTED" if id == cur else "FLY THIS PLANE")
+		var open := GameState.plane_unlocked(id) or id == cur
+		if not open:
+			body += "\n🔒 " + GameState.plane_unlock_text(id) + "  (or switch on \"Unlock all planes\" in Settings)"
+		_card(("✔ " if id == cur else ("🔒 " if not open else "")) + "%s  (%s)" % [sp.name, id], body, -1, not open, _pick_plane.bind(pid), "SELECTED" if id == cur else "FLY THIS PLANE")
 
 
 func _pick_plane(pid: String) -> void:
@@ -368,7 +371,7 @@ func show_settings() -> void:
 		var key2: String = opt[0]
 		cb2.toggled.connect(func(v): GameState.settings[key2] = v; GameState.save_progress())
 		_content.add_child(cb2)
-	for opt in [["voice", "Voice callouts, instructor & ATC speech"], ["sound", "Engine & cockpit sounds"], ["invert_pitch", "Invert pitch (drag UP = nose up)"], ["auto_trim", "Auto-trim assist (recommended for beginners)"], ["steady_stick", "Steady stick: let go and the plane keeps flying straight"], ["easy_stick", "Easy stick (Beginner): stick position = climb/descent and turn; centre = hold height"], ["speed_helper", "Speed helper: after takeoff the thrust is set for you (no overspeed)"], ["show_guidance", "Green taxi guidance chevrons"]]:
+	for opt in [["voice", "Voice callouts, instructor & ATC speech"], ["sound", "Engine & cockpit sounds"], ["invert_pitch", "Invert pitch (drag UP = nose up)"], ["auto_trim", "Auto-trim assist (recommended for beginners)"], ["steady_stick", "Steady stick: let go and the plane keeps flying straight"], ["easy_stick", "Easy stick (Beginner): stick position = climb/descent and turn; centre = hold height"], ["speed_helper", "Speed helper: after takeoff the thrust is set for you (no overspeed)"], ["unlock_all_planes", "Unlock all planes in the Hangar"], ["show_guidance", "Green taxi guidance chevrons"]]:
 		var cb := CheckButton.new()
 		cb.text = opt[1]
 		cb.button_pressed = GameState.settings.get(opt[0], false)

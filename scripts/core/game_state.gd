@@ -34,6 +34,7 @@ var settings := {
 	"easy_stick": true,         # Beginner: stick position = climb rate and bank (centre = hold height, wings level)
 	"speed_helper": true,       # Beginner/Normal: autothrust looks after the speed after takeoff
 	"aircraft": "SC-320",       # chosen plane (data/aircraft.json)
+	"unlock_all_planes": false, # skip the plane unlock rules
 	"show_guidance": true,      # green taxi chevrons
 	"flight_guidance": true,    # flight director bars + sky-path hoops
 	"assist": 0,                # 0 Beginner, 1 Normal, 2 Pro
@@ -105,6 +106,33 @@ func aircraft_spec(id: String = "") -> Dictionary:
 	if id == "":
 		id = str(settings.get("aircraft", "SC-320"))
 	return aircraft_types.get(id, aircraft_types.get("SC-320", {}))
+
+
+## Planes unlock by rank: the Prop 72 and 320 are always open; the 190 and 350 need some
+## passenger flights or lessons first (or the "Unlock all planes" setting).
+func plane_unlocked(id: String) -> bool:
+	var u: Dictionary = aircraft_spec(id).get("unlock", {})
+	if u.is_empty() or settings.get("unlock_all_planes", false):
+		return true
+	if progress.missions.size() >= int(u.get("missions", 999)):
+		return true
+	if u.has("lesson") and progress.lessons.has(str(u.lesson)):
+		return true
+	if u.get("school", false):
+		var all_done := true
+		var any := false
+		for l in lessons:
+			if l.get("school", false):
+				any = true
+				if not progress.lessons.has(str(l.id)):
+					all_done = false
+		if any and all_done:
+			return true
+	return false
+
+
+func plane_unlock_text(id: String) -> String:
+	return str(aircraft_spec(id).get("unlock", {}).get("text", ""))
 
 
 func load_progress() -> void:

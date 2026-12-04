@@ -40,10 +40,11 @@ func _draw() -> void:
 		draw_rect(r, Color(0.01, 0.01, 0.01))
 		draw_rect(r, Color(0.25, 0.25, 0.25), false, 2)
 		return
-	var s := size.x / 400.0
+	var s := minf(size.x, size.y) / 400.0
 	var dials: bool = w.spec.get("ui_theme", {}).get("dials", false)
+	var extra := maxf(0.0, size.x / s - 400.0)   # wide-screen PFD (Heavy 350): a wider attitude ball
 	var att_c := Vector2(size.x * 0.47, size.y * 0.47)
-	var att_r := Rect2(att_c - Vector2(110, 115) * s, Vector2(220, 230) * s)
+	var att_r := Rect2(att_c - Vector2(110 + extra * 0.35, 115) * s, Vector2(220 + extra * 0.7, 230) * s)
 	if dials:
 		# "Classic" cockpit: round speed and height dials either side of a smaller attitude ball.
 		att_c = Vector2(size.x * 0.49, size.y * 0.47)

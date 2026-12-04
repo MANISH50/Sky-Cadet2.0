@@ -85,6 +85,7 @@ func _ready() -> void:
 	test_aircraft_types()
 	await test_aircraft_level_speed()
 	await test_aircraft_beginner_flights()
+	await test_v45_planes()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -1458,3 +1459,61 @@ func test_servicing() -> void:
 	check(f.ap.athr_on and f.speed_helper_engaged, "speed helper switched autothrust on after takeoff (Normal)")
 	f.queue_free()
 	await get_tree().process_frame
+
+
+func test_v45_planes() -> void:
+	print("v4.5: mixed traffic, prop sound, wide 350 screens, plane unlocks")
+	var f = await _spawn({"mode": "free", "id": "free", "start": "gate_engines_running", "aircraft": "SC-T72"})
+	f.set_physics_process(false)
+	var types := {}
+	for i in 12:
+		var ap: Airport = f.world.airports.values()[i % f.world.airports.size()]
+		var p = f.traffic._new_plane(ap, "arrival")
+		types[p.type_id] = true
+		check(is_equal_approx(p.fm.gear_height, float(GameState.aircraft_spec(p.type_id).airframe.gear_height)), "AI %s uses its own gear height" % p.type_id) if i < 2 else null
+		f.traffic._remove(p)
+	check(types.size() >= 2, "traffic flies at least 2 different plane types", str(types.keys()))
+	var parked := {}
+	for code in f.world.airports:
+		for c in f.world.airports[code].get_children():
+			if c is AircraftVisual and c.has_meta("type_id"):
+				parked[c.get_meta("type_id")] = true
+	check(parked.size() >= 2, "parked planes at the gates are mixed types", str(parked.keys()))
+	# Turboprop drone only for the prop plane.
+	f.audio._process(0.0)
+	check(f.sys.engine_kind == "turboprop" and f.audio.prop_hz > 50.0, "Prop 72: propeller sound running", "%.0f Hz" % f.audio.prop_hz)
+	check(AudioManager.prop_blade_hz(100.0) > AudioManager.prop_blade_hz(25.0), "propeller pitch rises with power")
+	f.queue_free()
+	await get_tree().process_frame
+	var j = await _spawn({"mode": "free", "id": "free", "start": "gate_engines_running", "aircraft": "SC-320"})
+	j.set_physics_process(false)
+	j.audio._process(0.0)
+	check(j.audio.prop_hz == 0.0, "jets have no propeller sound")
+	check(j.ui.wide_display_factor(Vector2(2340, 1080)) == 1.0, "320 keeps square displays")
+	j.queue_free()
+	await get_tree().process_frame
+	var h = await _spawn({"mode": "free", "id": "free", "start": "gate_engines_running", "aircraft": "SC-350"})
+	h.set_physics_process(false)
+	check(h.ui.wide_display_factor(Vector2(2340, 1080)) > 1.2 and h.ui.wide_display_factor(Vector2(1600, 1200)) == 1.0, "Heavy 350: wide PFD/ND on long screens, square on short ones")
+	h.queue_free()
+	await get_tree().process_frame
+	# Unlock rules.
+	var saved_m: Dictionary = GameState.progress.missions.duplicate()
+	var saved_l: Dictionary = GameState.progress.lessons.duplicate()
+	var saved_u = GameState.settings.get("unlock_all_planes", false)
+	GameState.progress.missions = {}
+	GameState.progress.lessons = {}
+	GameState.settings.unlock_all_planes = false
+	check(GameState.plane_unlocked("SC-T72") and GameState.plane_unlocked("SC-320"), "Prop 72 and 320 always open")
+	check(not GameState.plane_unlocked("SC-190") and not GameState.plane_unlocked("SC-350"), "190 and 350 locked for a new pilot")
+	GameState.progress.missions = {"a": 1, "b": 1, "c": 1}
+	check(GameState.plane_unlocked("SC-190") and not GameState.plane_unlocked("SC-350"), "3 passenger flights unlock the 190")
+	GameState.progress.lessons = {"L7_landing": 2}
+	check(GameState.plane_unlocked("SC-350"), "the Landing lesson unlocks the 350")
+	GameState.progress.missions = {}
+	GameState.progress.lessons = {}
+	GameState.settings.unlock_all_planes = true
+	check(GameState.plane_unlocked("SC-350"), "Unlock all planes setting works")
+	GameState.progress.missions = saved_m
+	GameState.progress.lessons = saved_l
+	GameState.settings.unlock_all_planes = saved_u
