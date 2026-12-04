@@ -848,6 +848,17 @@ func _obedient_flight(plane: String) -> void:
 	check(order_ok and "CLIMB" in phases and "GLIDE" in phases and "LAND" in phases, tag + "phase card moves forward: takeoff ... glide, land", " > ".join(phases))
 	check(max_over < 5.0, tag + "never faster than the plane's top speed", "%.0f kt over" % max_over)
 	check(not tail, tag + "no tail strike")
+	# After-flight review.
+	var rv: Dictionary = f.review()
+	var names: Array = rv.scores.map(func(p): return p.name)
+	var sane: bool = rv.scores.all(func(p): return int(p.score) >= 0 and int(p.score) <= 100)
+	check(f.flight_log.samples.size() > 300 and names.has("TAKEOFF") and names.has("GLIDE") and names.has("LAND") and sane,
+		tag + "flight review: track logged and per-phase scores", "%d samples, %s overall %d" % [f.flight_log.samples.size(), " ".join(rv.scores.map(func(p): return "%s=%d" % [p.name, p.score])), rv.overall])
+	check(str(rv.tip.text) != "" and f.flight_log.events.any(func(e): return e.kind == "touchdown"), tag + "review has a tip and the touchdown marker", str(rv.tip))
+	if plane == "":
+		f.ui.open_review()
+		await get_tree().process_frame
+		check(f.ui.review_panel.visible and GameState.best_review("M1_first_revenue") >= 0, "review panel opens; best review saved for the menu")
 	print("    coach steps shown: ", ids.size(), "  penalties: ", f.monitor.penalties)
 	f.queue_free()
 	get_tree().paused = false

@@ -160,7 +160,7 @@ func show_hangar() -> void:
 			sp.kind, "●".repeat(diff) + "○".repeat(4 - diff), sp.blurb, int(sp.limits.vmo_kt), int(v.vapp), int(sp.seats),
 			float(sp.airframe.wing_span), sp.ui_theme.name]
 		var pid: String = id
-		var open := GameState.plane_unlocked(id) or id == cur
+		var open: bool = GameState.plane_unlocked(id) or id == cur
 		if not open:
 			body += "\n🔒 " + GameState.plane_unlock_text(id) + "  (or switch on \"Unlock all planes\" in Settings)"
 		_card(("✔ " if id == cur else ("🔒 " if not open else "")) + "%s  (%s)" % [sp.name, id], body, -1, not open, _pick_plane.bind(pid), "SELECTED" if id == cur else "FLY THIS PLANE")
@@ -285,7 +285,7 @@ func show_lessons() -> void:
 		header = sec
 		var stars := int(GameState.progress.lessons.get(l.id, 0))
 		var id: String = l.id
-		_card(l.title, l.summary, stars, not GameState.lesson_unlocked(i), func(): GameState.start_lesson(id), "START")
+		_card(l.title, l.summary + _best_str(id), stars, not GameState.lesson_unlocked(i), func(): GameState.start_lesson(id), "START")
 
 
 func show_missions() -> void:
@@ -295,7 +295,13 @@ func show_missions() -> void:
 		var stars := int(GameState.progress.missions.get(m.id, 0))
 		var id: String = m.id
 		var info := "%s → %s  ·  %d pax  ·  wind %03d/%d%s  ·  %s\n%s" % [m.from, m.to, int(m.passengers), int(m.wind_from), int(m.wind_kt), (" G%d" % int(m.wind_kt + m.gust_kt)) if m.gust_kt > 0 else "", _time_str(m.time_h), m.brief]
-		_card(m.title, info, stars, not GameState.mission_unlocked(i), func(): GameState.start_mission(id))
+		_card(m.title, info + _best_str(id), stars, not GameState.mission_unlocked(i), func(): GameState.start_mission(id))
+
+
+## "Best review 87/100" line for a lesson or flight card.
+func _best_str(id: String) -> String:
+	var b := GameState.best_review(id)
+	return "" if b < 0 else "\nBest flight review: %d / 100" % b
 
 
 func _time_str(h: float) -> String:

@@ -608,6 +608,7 @@ func _sim_step(dt: float) -> void:
 	if not _update_pushback(dt):
 		fm.step(dt)
 	monitor.update(dt)
+	flight_log.record(self, monitor.flight_time)
 	atc.update(dt)
 	if lesson:
 		lesson.update(dt)
@@ -1958,6 +1959,7 @@ func rewind(seconds := 10.0) -> void:
 		return
 	var keep := mode == "mission"
 	recorder.rewind(self, seconds, keep)
+	flight_log.trim(monitor.flight_time - seconds)
 	if keep:
 		monitor.penalize("rewind%d" % recorder.rewinds_used, "Used rewind", 2, true)
 	if finished:
@@ -2389,11 +2391,18 @@ func finish_flight(success: bool) -> void:
 		_award_badges(score > 0)
 	for b in new_badges:
 		lines.append("[color=#ffd35a][b]NEW BADGE:[/b] %s[/color] - %s" % [GameState.BADGES[b].title, GameState.BADGES[b].desc])
+	var rv := review()
+	if not rv.scores.is_empty():
+		lines.append("[b]Flight review: %d / 100[/b]  ·  %s" % [rv.overall, "  ".join(rv.scores.map(func(p): return "%s %d" % [str(p.name).capitalize(), int(p.score)]))])
+		if str(rv.tip.text) != "":
+			lines.append("[color=#8fffb0]» Tip%s: %s[/color]" % [(" (" + str(rv.tip.phase).capitalize() + ")") if str(rv.tip.phase) != "" else "", rv.tip.text])
+		if mode != "free" and not crashed:
+			GameState.record_review(str(data.get("id", "")), int(rv.overall))
 	lines.append("")
 	lines.append("Pilot rank: [b]%s[/b]  ·  %d XP" % [GameState.rank_name(), GameState.progress.xp])
 	ui.show_debrief({"title": title, "failed": crashed or (score == 0), "score": score, "stars": stars, "xp": xp,
 		"body": "\n".join(lines), "next_id": next_id, "replay": landed and recorder.poses.size() > 60,
-		"rewind": recorder.can_rewind() and (crashed or score == 0)})
+		"rewind": recorder.can_rewind() and (crashed or score == 0), "review": flight_log.samples.size() > 20})
 	audio.say("Flight complete." if not crashed else "")
 	get_tree().paused = true
 
@@ -2439,6 +2448,12 @@ func _award_badges(ok: bool) -> void:
 	for b in want:
 		if GameState.award_badge(b):
 			new_badges.append(b)
+
+
+## After-flight review: {scores, overall, tip}.
+func review() -> Dictionary:
+	var sc: Array = flight_log.phase_scores(self)
+	return {"scores": sc, "overall": flight_log.overall(sc), "tip": flight_log.tip(sc)}
 
 
 func _fmt_time(t: float) -> String:
@@ -2576,6 +2591,7 @@ var took_off: bool:
 
 var go_around_active := false
 var surprise := ""          # mission surprise picked at start ("" = none)
+var flight_log := FlightLog.new()   # after-flight review
 var circuit_mode := false   # flying a circuit (lesson E1, or back around after a go-around)
 
 var landing_phase: bool:

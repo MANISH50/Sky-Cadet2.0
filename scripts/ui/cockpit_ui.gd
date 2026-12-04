@@ -703,6 +703,16 @@ func toast(text: String) -> void:
 	_toast_t = 3.5
 
 
+var review_panel: FlightReview
+
+## After-flight review over the debrief.
+func open_review() -> void:
+	if review_panel == null:
+		review_panel = FlightReview.new()
+		root.add_child(review_panel)
+	review_panel.open(w)
+
+
 func hide_debrief() -> void:
 	debrief.visible = false
 	dim.visible = false
@@ -1045,6 +1055,12 @@ func show_debrief(data: Dictionary) -> void:
 		rw.custom_minimum_size = Vector2(240, 70)
 		rw.pressed.connect(func(): w.rewind(10.0))
 		hb.add_child(rw)
+	if data.get("review", false):
+		var rv := Button.new()
+		rv.text = "See my flight"
+		rv.custom_minimum_size = Vector2(240, 70)
+		rv.pressed.connect(open_review)
+		hb.add_child(rv)
 	if data.get("replay", false):
 		var rp := Button.new()
 		rp.text = "Watch Replay"

@@ -23,6 +23,7 @@ var progress := {
 	"challenges": {},   # id -> best stars
 	"badges": {},       # id -> date earned
 	"daily_done": "",   # date of the last completed daily challenge
+	"reviews": {},      # id -> best after-flight review score
 }
 var settings := {
 	"voice": true,
@@ -238,6 +239,19 @@ func next_rank_xp() -> int:
 		if progress.xp < r.xp:
 			return r.xp
 	return progress.xp
+
+
+func record_review(id: String, score: int) -> void:
+	if id == "":
+		return
+	if not progress.has("reviews") or not progress.reviews is Dictionary:
+		progress["reviews"] = {}
+	progress.reviews[id] = maxi(int(progress.reviews.get(id, 0)), score)
+	save_progress()
+
+
+func best_review(id: String) -> int:
+	return int(progress.get("reviews", {}).get(id, -1))
 
 
 func record_result(kind: String, id: String, stars: int, xp: int, flight_seconds: float, landed: bool, landing_fpm: float) -> void:
