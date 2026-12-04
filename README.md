@@ -41,6 +41,44 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Landing practice, emergencies, flight review and an island (v4.5)
+
+**The new planes, finished**
+- Airliners landing, departing and parked at the gates are now a mix of all four types (Prop 72, 320, 190, Heavy 350).
+- The Prop 72 has its own propeller drone, whose pitch rises with power.
+- The Heavy 350 gets a wide cockpit: on long phone screens the PFD and ND are 25% wider.
+- Planes unlock by rank:
+  - The Prop 72 and 320 are always open.
+  - The Jet 190 opens after 3 passenger flights or the whole Flying School.
+  - The Heavy 350 opens after 6 flights or the Landing lesson.
+  - Settings has an "Unlock all planes" switch.
+
+**Landing & Emergencies** (new lessons 16-19, open after the Takeoff lesson)
+- **Fly a Circuit**: take off, fly a rectangle around the airport at 1500 ft (upwind, crosswind, downwind, base, final) and land on the same runway. The legs are on the map and the check line shows the leg.
+- **Go Around**: the tower blocks the runway on short final. Full thrust, nose up, gear up, climb thrust, flaps up, climb to 3000 ft.
+- **Engine Failure on Takeoff**: the left engine stops at V1. Keep straight, lift off, gear up and climb at V2+10.
+- **Crosswind Landing**: 15 kt from the left. You crab on final and straighten up in the flare. The ND shows "Crosswind 13 kt from the left" on every approach.
+- A go-around on a passenger flight (TOGA on the approach, or a tower call) now brings you around the airport in a circuit for another try.
+- "Surprises" setting (off by default): a passenger flight may give you a go-around call or an engine failure.
+
+**After-flight review** (debrief, "See my flight")
+- A map of your track, coloured by phase, with markers for lift-off, touchdown, go-around and examiner notes.
+- A height chart against the ideal profile, with speed as a second line.
+- A score for each phase: lane keeping, speed band, gentle climbs and turns, glide path, line-up and touchdown.
+- One tip for your weakest phase (tips are in `data/review.json`).
+- Your best review score is shown on the lesson and flight cards.
+
+**More places to fly**
+- **Gull Island (GUL)**: a 1600 m strip out at sea, too short for the 320 and 350.
+- New flights:
+  - *Island Hop* and *Sunset over the Sea* (Prop 72 / Jet 190);
+  - *Heavy Night Run* (Heavy 350);
+  - *Break Out of the Cloud* (cloud from 800 to 2500 ft, rain).
+- Flights marked for certain planes say so, and they are locked for the others.
+- Free Flight has pickers for the airport, the time (day, sunset, night) and the weather (clear, rain, low cloud, crosswind).
+- Rain makes the runway wet, so the brakes grip about 40% less.
+- The autopilot can now catch the glide path from above after a late turn onto final.
+
 ## Flying School, a calm stick and three new planes (v4.4)
 
 **Easier to fly after takeoff**

@@ -25,7 +25,7 @@ func record(w, t: float) -> void:
 	if _was_ground and not fm.on_ground and w.monitor.took_off and samples.size() > 0:
 		add_event(w, t, "liftoff", "Lift-off")
 	if not _was_ground and fm.on_ground:
-		add_event(w, t, "touchdown", "Touchdown %d ft/min" % int(fm.vs_fpm) if not w.monitor.landing.is_empty() else "Touchdown")
+		add_event(w, t, "touchdown", "Touchdown")
 	_was_ground = fm.on_ground
 	if w.go_around_active and not _ga:
 		add_event(w, t, "goaround", "Go-around")

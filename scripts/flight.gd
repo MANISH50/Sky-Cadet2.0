@@ -876,7 +876,7 @@ func _check_event() -> void:
 	if ev.type == "go_around" and not fm.on_ground and fm.agl_ft < float(ev.agl_ft):
 		_event_done = true
 		var d := dest
-		ui.add_atc(d.name + " Tower", "%s, GO AROUND, I say again GO AROUND, vehicle on the runway. Climb straight ahead to 2000 feet." % atc.callsign, false)
+		ui.add_atc(d.name + " Tower", "%s, GO AROUND, I say again GO AROUND, vehicle on the runway. Climb straight ahead to %d feet." % [atc.callsign, int(maxf(2000.0, ap.alt_sel))], false)
 		audio.say_atc("Go around, I say again, go around")
 		_post_message("GO AROUND", 2)
 		ui.show_callout("GO AROUND")

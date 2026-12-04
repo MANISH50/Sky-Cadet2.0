@@ -19,20 +19,35 @@ func open(flight) -> void:
 	visible = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	position = Vector2.ZERO
+	size = get_viewport_rect().size
 	if _close == null:
 		_close = Button.new()
 		_close.text = "Close"
 		_close.custom_minimum_size = Vector2(200, 66)
-		_close.pressed.connect(func(): visible = false)
+		_close.pressed.connect(close)
 		add_child(_close)
+	_close.position = Vector2(size.x - 224, size.y - 86)
+	if w.ui.debrief:
+		w.ui.debrief.visible = false
 	move_to_front()
 	queue_redraw()
 
 
+func close() -> void:
+	visible = false
+	if w and w.finished and w.ui.debrief:
+		w.ui.debrief.visible = true
+
+
 func _process(_dt: float) -> void:
-	if visible and _close:
-		_close.position = Vector2(size.x - 224, size.y - 86)
+	if visible:
+		var vs := get_viewport_rect().size
+		if size != vs:
+			size = vs
+			queue_redraw()
+		if _close:
+			_close.position = Vector2(size.x - 224, size.y - 86)
 
 
 func _font() -> Font:
@@ -70,15 +85,12 @@ func _draw_map(r: Rect2) -> void:
 		pts.append(Vector2(s.x, s.z))
 	for rt in w.route:
 		pts.append(Vector2(rt.pos.x, rt.pos.z))
-	for code in w.world.airports:
-		var o: Vector3 = w.world.airports[code].global_position
-		pts.append(Vector2(o.x, o.z))
 	if pts.size() < 2:
 		return
 	var bb := Rect2(pts[0], Vector2.ZERO)
 	for p in pts:
 		bb = bb.expand(p)
-	bb = bb.grow(1500.0)
+	bb = bb.grow(maxf(1500.0, maxf(bb.size.x, bb.size.y) * 0.08))
 	var k := minf(r.size.x / bb.size.x, r.size.y / bb.size.y)
 	var off := r.position + (r.size - bb.size * k) / 2.0
 	var tf := func(p: Vector2) -> Vector2: return off + (p - bb.position) * k
@@ -86,6 +98,8 @@ func _draw_map(r: Rect2) -> void:
 	for code in w.world.airports:
 		var ap: Airport = w.world.airports[code]
 		var o: Vector3 = ap.global_position
+		if not bb.has_point(Vector2(o.x, o.z)):
+			continue
 		var a: Vector2 = tf.call(Vector2(o.x - ap.runway_length / 2.0, o.z))
 		var b: Vector2 = tf.call(Vector2(o.x + ap.runway_length / 2.0, o.z))
 		draw_line(a, b, Color(0.8, 0.8, 0.85), 4)
@@ -111,7 +125,7 @@ func _draw_map(r: Rect2) -> void:
 		draw_circle(p2, 8, c)
 		draw_circle(p2, 8, Color.BLACK, false, 2)
 		if e.kind != "liftoff" and shown < 6:
-			_txt(p2 + Vector2(10, -6 + shown % 2 * 16), str(e.text), c, 15)
+			_txt(Vector2(p2.x + 12, p2.y - 6 + shown * 18), str(e.text), c, 15)
 			shown += 1
 	# Phase legend.
 	var lx := r.position.x + 10

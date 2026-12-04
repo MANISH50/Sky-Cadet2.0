@@ -293,7 +293,7 @@ func test_lesson_conditions_parse() -> void:
 			if e.parse(c, ["s", "f", "w", "ap"]) != OK:
 				bad += 1
 				print("    bad condition in ", l.id, ": ", c, " -> ", e.get_error_text())
-	check(GameState.lessons.size() == 15, "15 lessons loaded (7 + 8 Flying School)")
+	check(GameState.lessons.size() == 19, "19 lessons loaded (7 + 8 Flying School + 4 Landing & Emergencies)")
 	check(GameState.missions.size() >= 5, "missions loaded", str(GameState.missions.size()))
 	check(bad == 0, "all %d lesson conditions parse" % count)
 

@@ -24,6 +24,27 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v45":
+		await _v45_shots()
+		get_tree().quit()
+		return
+	if only == "v45r":
+		await _scenario("v45_review", {"mode": "lesson", "id": "E1_circuit", "aircraft": "SC-T72"}, "ORBIT", func(f):
+			_fly_lesson(f, 560.0)
+			f.ui.open_review(), 1.0)
+		get_tree().quit()
+		return
+	if only == "v45w":
+		get_window().size = Vector2i(2340, 1080)
+		await _frames(5)
+		await _scenario("v45_350_wide", {"mode": "mission", "id": "M1_first_revenue", "aircraft": "SC-350"}, "COCKPIT", func(f):
+			_cruise(f, 7600.0, -35.0)
+			for i in 60 * 4:
+				f._sim_step(1.0 / 60.0)
+				if i % 6 == 0:
+					f._update_help(0.1), 3.0)
+		get_tree().quit()
+		return
 	if only == "v44":
 		await _v44_shots()
 		get_tree().quit()
@@ -235,6 +256,111 @@ func _v42_shots() -> void:
 			f._sim_step(1.0 / 60.0)
 			if i % 6 == 0:
 				f._update_help(0.1), 0.5)
+
+
+## Follow the ring and press DO IT FOR ME like the scripted beginner (for review shots).
+func _fly_lesson(f, seconds: float) -> void:
+	var t := 0.0
+	var last := -10.0
+	while t < seconds and not f.lesson.done and f.monitor.crash_reason == "":
+		var step: Dictionary = f.lesson.current()
+		if f.lesson.needs_next_button() and f.lesson.step_time > 0.5:
+			f.lesson_next()
+		if str(step.get("highlight", "")) == "pbrake":
+			f.sys.parking_brake = false
+		if step.has("do") and f.lesson.step_time > 1.5 and t - last > 2.0:
+			last = t
+			f.coach_do(str(step.do))
+		var ring: Vector2 = f._stick_target()
+		if ring == Vector2.INF:
+			ring = Vector2.ZERO
+		f.ui.elevator = YokePad._shape(ring.y)
+		f.ui.aileron = YokePad._shape(ring.x)
+		f._sim_step(1.0 / 60.0)
+		t += 1.0 / 60.0
+
+
+func _v45_shots() -> void:
+	var saved_m: Dictionary = GameState.progress.missions.duplicate()
+	var saved_l: Dictionary = GameState.progress.lessons.duplicate()
+	# Hangar with locks (new pilot) and the Landing & Emergencies lessons.
+	GameState.progress.missions = {}
+	GameState.progress.lessons = {"L4_takeoff": 3}
+	GameState.settings.aircraft = "SC-T72"
+	var m: Node = load("res://scenes/main_menu.tscn").instantiate()
+	add_child(m)
+	await _frames(20)
+	m.show_hangar()
+	await _frames(20)
+	_save("v45_hangar_locks")
+	m.show_lessons()
+	await _frames(10)
+	var sc := m.find_children("*", "ScrollContainer", true, false)
+	if not sc.is_empty():
+		sc[0].scroll_vertical = 100000
+	await _frames(10)
+	_save("v45_lessons_emergency")
+	m.show_free()
+	await _frames(10)
+	_save("v45_free_pickers")
+	m.queue_free()
+	await _frames(2)
+	GameState.progress.missions = saved_m
+	GameState.progress.lessons = saved_l
+	# Mixed traffic at the gates (top view).
+	await _scenario("v45_gate_traffic", {"mode": "free", "id": "free", "start": "gate_engines_running", "aircraft": "SC-190"}, "TOP", func(f):
+		_quiet(f)
+		f.camera.top_height = 650.0, 1.5)
+	# Circuit on downwind: the rectangle on the map.
+	await _scenario("v45_circuit", {"mode": "lesson", "id": "E1_circuit"}, "COCKPIT", func(f):
+		for i in 6:
+			f.lesson_next()
+		f.sys.set_airborne(2, false)
+		f.fm.gear_pos = 0.0
+		f.monitor.took_off = true
+		f.route_index = 2
+		var thr: Vector3 = f.origin.threshold
+		f.fm.place_in_air(thr + Vector3(1500, 457, -3500), 270.0, 170.0, 0.0)
+		f.ap.athr_on = true
+		f.ap.spd_sel = 170
+		for i in 60 * 3:
+			f._sim_step(1.0 / 60.0)
+			if i % 6 == 0:
+				f._update_help(0.1), 2.0)
+	# Go-around call on short final.
+	await _scenario("v45_goaround", {"mode": "lesson", "id": "E2_goaround"}, "COCKPIT", func(f):
+		f.lesson_next()
+		var thr: Vector3 = f.dest.threshold
+		var d := 2400.0
+		f.fm.place_in_air(thr + Vector3(-d, Guidance.GS_TAN * (d + 300.0) + f.fm.gear_height, 0), 90.0, f.vapp, -3.0)
+		for i in 60 * 2:
+			f._sim_step(1.0 / 60.0)
+			if i % 6 == 0:
+				f._update_help(0.1), 0.6)
+	# Engine failure just after takeoff: warning and the climb.
+	await _scenario("v45_engine_fail", {"mode": "lesson", "id": "E3_engfail"}, "COCKPIT", func(f):
+		_fly_lesson(f, 45.0), 1.5)
+	# Crosswind on final: crab and the ND readout.
+	await _scenario("v45_crosswind", {"mode": "lesson", "id": "E4_crosswind"}, "COCKPIT", func(f):
+		f.lesson_next()
+		_fly_lesson(f, 60.0), 1.0)
+	# After-flight review: a whole circuit, then "See my flight".
+	await _scenario("v45_review", {"mode": "lesson", "id": "E1_circuit", "aircraft": "SC-T72"}, "ORBIT", func(f):
+		_fly_lesson(f, 560.0)
+		f.ui.open_review(), 1.0)
+	# Gull Island: from the air and from final.
+	await _scenario("v45_island_orbit", {"mode": "free", "id": "free", "start": "runway", "airport": "GUL", "aircraft": "SC-T72"}, "WIDE", func(f): _quiet(f), 1.5)
+	await _scenario("v45_island_final", {"mode": "free", "id": "free", "start": "final", "airport": "GUL", "aircraft": "SC-T72"}, "COCKPIT", func(f): _quiet(f), 1.5)
+	# Time of day and weather.
+	await _scenario("v45_sunset", {"mode": "free", "id": "free", "start": "runway", "time": "sunset", "aircraft": "SC-190"}, "ORBIT", func(f): _quiet(f), 1.5)
+	await _scenario("v45_night_approach", {"mode": "free", "id": "free", "start": "final", "time": "night"}, "COCKPIT", func(f): _quiet(f), 1.5)
+	await _scenario("v45_rain", {"mode": "free", "id": "free", "start": "final", "weather": "rain"}, "COCKPIT", func(f): _quiet(f), 2.0)
+	await _scenario("v45_low_cloud", {"mode": "free", "id": "free", "start": "approach", "weather": "low_cloud"}, "COCKPIT", func(f):
+		_quiet(f)
+		var thr: Vector3 = f.dest.threshold
+		var d := 3500.0
+		f.fm.place_in_air(thr + Vector3(-d, Guidance.GS_TAN * (d + 300.0) + f.fm.gear_height, 0), 90.0, 140.0, -3.0), 1.0)
+	GameState.settings.aircraft = "SC-320"
 
 
 func _v44_shots() -> void:
