@@ -31,6 +31,12 @@ var voice_enabled := true
 var _oneshots: Array = []
 const MAX_ONESHOTS := 6
 # Environment set by set_env() (all 0 by default, so tests that only call set_mix hear no change).
+## Per-plane engine character (data/aircraft.json "sound"): pitch of the whine and the fan,
+## loudness in the cockpit, and the slow "beat" of two propellers turning at slightly
+## different speeds (turboprop).
+var profile := {"whine": 1.0, "fan": 1.0, "vol": 1.0, "beat": 0.0}
+var _beat_ph := 0.0
+var beat_hz := 0.0
 var e_gear := 0.0        # gear down and in the airflow 0..1
 var e_flaps := 0.0       # flaps out 0..1
 var e_spoilers := 0.0    # spoilers up 0..1
@@ -208,6 +214,7 @@ func _process(_dt: float) -> void:
 	var n2: float = (sys.engines[0].n2 + sys.engines[1].n2) * 0.5
 	var cockpit: bool = w.camera.mode == "COCKPIT"
 	set_mix(n1, n2, sys.apu_n / 100.0, cockpit, sys.engine_kind == "turboprop", fm.ias_kt, fm.gs_kt, fm.on_ground)
+	beat_hz = 0.6 + absf(sys.engines[0].n1 - sys.engines[1].n1) * 0.15
 	_events(fm, sys, _dt)
 	var frames := _playback.get_frames_available()
 	if frames <= 0:
@@ -276,6 +283,9 @@ func set_mix(n1: float, n2: float, apu: float, cockpit: bool, prop: bool, ias_kt
 		whine_f = 520.0 + n2 * 34.0
 		fan_f = 60.0 + n1 * 2.2
 		eng_vol *= 1.7
+	whine_f *= float(profile.get("whine", 1.0))
+	fan_f *= float(profile.get("fan", 1.0))
+	eng_vol *= float(profile.get("vol", 1.0))
 	m_eng = eng_vol; m_whine = whine_f; m_fan = fan_f; m_prop = prop_vol
 	m_wind = wind_vol; m_rumble = rumble; m_apu = apu_vol; m_power = power
 
@@ -309,7 +319,13 @@ func next_frame() -> Vector2:
 	if prop_vol > 0.0:
 		_phase_prop = fmod(_phase_prop + prop_hz / MIX_RATE, 1.0)
 		# Blade-pass sawtooth plus its 2nd harmonic: the classic turboprop drone.
-		sample += ((_phase_prop * 2.0 - 1.0) * 0.6 + sin(_phase_prop * TAU * 2.0) * 0.4) * prop_vol
+		var beat := float(profile.get("beat", 0.0))
+		var bmod := 1.0
+		if beat > 0.0:
+			# Two props never turn at exactly the same speed: a slow "wow-wow" throb.
+			_beat_ph = fmod(_beat_ph + maxf(beat_hz, 0.6) / MIX_RATE, 1.0)
+			bmod = 1.0 - beat * 0.35 * (0.5 + 0.5 * sin(_beat_ph * TAU))
+		sample += ((_phase_prop * 2.0 - 1.0) * 0.6 + sin(_phase_prop * TAU * 2.0) * 0.4) * prop_vol * bmod
 	sample += _lp * m_wind * 1.5
 	sample += _lp2 * m_rumble * 4.0
 	sample += sin(_phase_whine * TAU * 2.7) * m_apu

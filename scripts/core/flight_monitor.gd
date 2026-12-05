@@ -238,12 +238,10 @@ func callout(fm: FlightModel) -> String:
 	for c in [2500, 1000, 500, 400, 300, 200, 100, 50, 40, 30, 20, 10]:
 		if _prev_agl_ft > c and h <= c and not _callouts_done.has(c):
 			_callouts_done[c] = true
-			if c == 2500: return "Two thousand five hundred"
-			if c == 1000: return "One thousand"
-			if c == 500: return "Five hundred"
-			if c == 200: return "Minimums"
-			if c >= 100: return str(c)
-			return str(c)
+			# Spoken like the real synthetic voice: words, not digits.
+			return {2500: "Twenty five hundred", 1000: "One thousand", 500: "Five hundred",
+				400: "Four hundred", 300: "Three hundred", 200: "Minimums", 100: "One hundred",
+				50: "Fifty", 40: "Forty", 30: "Thirty", 20: "Twenty", 10: "Ten"}[c]
 	return ""
 
 

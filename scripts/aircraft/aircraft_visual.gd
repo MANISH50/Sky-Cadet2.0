@@ -164,6 +164,7 @@ func _build_wings() -> void:
 			wing.position = Vector3(side * 1.2, 1.85, -1.5)
 			wing.rotation_degrees = Vector3(0, -side * 3.0, -side * 1.5)
 		add_child(wing)
+		_wings.append([wing, side, wing.rotation.z])
 		# Inner (thicker) and outer wing panels.
 		_box(Vector3(7.0, 0.5, 5.6), white, Vector3(side * 3.5, 0, 0.4), Vector3.ZERO, wing)
 		_box(Vector3(9.0, 0.32, 3.6), white, Vector3(side * 11.5, 0, 0.0), Vector3.ZERO, wing)
@@ -224,6 +225,32 @@ func _build_wings() -> void:
 		ll.shadow_enabled = false
 		wing.add_child(ll)
 		_landing.append(ll)
+		# The beam itself, seen in haze, rain and at night: a faint additive cone.
+		if _cone_mat == null:
+			_cone_mat = StandardMaterial3D.new()
+			_cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_cone_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			_cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_cone_mat.no_depth_test = false
+			_cone_mat.albedo_color = Color(1.0, 0.95, 0.85, 0.0)
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.15
+		cone.bottom_radius = 9.0
+		cone.height = 70.0
+		cone.radial_segments = 12
+		cone.rings = 1
+		cone.cap_top = false
+		cone.cap_bottom = false
+		var cm := MeshInstance3D.new()
+		cm.mesh = cone
+		cm.material_override = _cone_mat
+		cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Cylinder axis is +Y: tip at the light, opening forward (-Z) along the beam.
+		cm.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0, 0, -35.0))
+		cm.visible = false
+		ll.add_child(cm)
+		_cones.append(cm)
 
 
 func _build_tail() -> void:
@@ -355,6 +382,7 @@ func _build_gear() -> void:
 		var axle := Node3D.new()
 		axle.position.y = -(3.3 - 1.6) + wheel_r
 		g.add_child(axle)
+		_axles.append([axle, wheel_r, axle.position.y])
 		var axles := [0.0] if i == 0 or int(_vis("main_wheels", 4)) <= 4 else [-0.65, 0.0, 0.65]
 		for dz in axles:
 			for dx in ([-0.25, 0.25] if i == 0 else [-0.45, 0.45]):
@@ -406,6 +434,18 @@ func _build_lights() -> void:
 var deck := {}                 # data/aircraft.json "flight_deck"
 var eye_pos := EYE_POS         # pilot's eye in model units (the camera uses this)
 var rain := false              # wipers run in rain (set by the flight scene)
+var wiper_angle := [0.0, 0.0]  # current sweep of each wiper, 0..1 (read by the rain-on-glass layer)
+var visor_down := false        # the captain's sun visor pulled down (set by the flight scene)
+var _visor_down_mesh: MeshInstance3D
+var _ovhd: Array = []          # [key, MeshInstance3D, StandardMaterial3D, lit colour]
+var _wings: Array = []         # [Node3D, side, base z rotation]
+var _axles: Array = []         # [Node3D, wheel radius, base y]
+var _strut_s := 0.0            # oleo compression 0..1 (spring)
+var _strut_v := 0.0
+var _was_ground := true
+var _cones: Array = []         # landing-light beams (visible in haze, rain and at night)
+var _cone_mat: StandardMaterial3D
+var _contrails: Array = []
 var _deck: Node3D
 var _deck_mats: Array = []     # [material, base colour]
 var _deck_night := -1.0
@@ -457,7 +497,7 @@ static func _place_strut(mi: MeshInstance3D, p: Vector3, q: Vector3) -> void:
 
 ## A curved band between two elevations across an azimuth range, facing the eye
 ## (glareshield face, ceiling, side sills). seg_deg keeps it smooth.
-func _band(az0: float, az1: float, el0: float, el1: float, mat: Material, d := DECK_D, seg_deg := 10.0) -> void:
+func _band(az0: float, az1: float, el0: float, el1: float, mat: Material, d := DECK_D, seg_deg := 10.0) -> MeshInstance3D:
 	# One curved strip on the sphere around the eye - a single mesh (one draw call).
 	var n := maxi(1, int(ceil(absf(az1 - az0) / seg_deg)))
 	var st := SurfaceTool.new()
@@ -477,6 +517,7 @@ func _band(az0: float, az1: float, el0: float, el1: float, mat: Material, d := D
 	mi.layers = LAYER_COCKPIT
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_deck.add_child(mi)
+	return mi
 
 
 func _build_cockpit_interior() -> void:
@@ -556,6 +597,15 @@ func _build_cockpit_interior() -> void:
 	# Sun visors stowed against the top frame.
 	var visor := _deck_mat(Color(0.12, 0.14, 0.12))
 	_band(pl + 4.0, post - 6.0, te + 0.6, te + 3.6, visor, DECK_D * 0.99, 12.0)
+	# ...and pulled down: tinted plastic across the top of the captain's windscreen.
+	var vm := StandardMaterial3D.new()
+	vm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	vm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	vm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	vm.albedo_color = Color(0.05, 0.09, 0.06, 0.72)
+	_visor_down_mesh = _band(pl + 3.0, post - 3.0, te - 13.0, te + 0.6, vm, DECK_D * 0.985, 12.0)
+	_visor_down_mesh.visible = false
+	_build_overhead_3d(te)
 	# Standby compass on top of the centre post.
 	_box(Vector3(0.05, 0.035, 0.04), frame, _at(post, te - 1.6, DECK_D * 0.97), Vector3.ZERO, _deck, LAYER_COCKPIT)
 	_compass = Label3D.new()
@@ -618,10 +668,100 @@ func _update_deck(fm: FlightModel, dt: float) -> void:
 		var ang := 0.0
 		if rain:
 			ang = (0.5 - 0.5 * cos(_wiper_t * TAU * 0.55 + float(wp[3]))) * 60.0
+		wiper_angle[_wipers.find(wp)] = ang / 60.0
 		var a0: float = wp[1]
 		var r := deg_to_rad(ang)
 		var tip := _at(a0 - 20.0 * cos(r), float(wp[2]) + 20.0 * sin(r) + 0.7 * cos(r))
 		_place_strut(wp[0], _at(a0, float(wp[2])), tip)
+
+
+## The overhead panel above your head: a row of switch lights that match the OVHD page.
+## Look up (drag the view) to see it; it lights up as you set up the plane.
+const OVHD_LIGHTS := [
+	["battery", "BAT", Color(0.3, 1.0, 0.5)], ["apu_master", "APU", Color(0.3, 1.0, 0.5)],
+	["fuel_pumps", "PUMPS", Color(0.3, 1.0, 0.5)], ["eng1_fuel", "ENG1", Color(0.3, 1.0, 0.5)],
+	["eng2_fuel", "ENG2", Color(0.3, 1.0, 0.5)], ["transponder", "XPDR", Color(0.3, 1.0, 0.5)],
+	["beacon", "BCN", Color(1.0, 0.25, 0.2)], ["nav_lights", "NAV", Color(1.0, 1.0, 0.95)],
+	["strobe", "STROBE", Color(1.0, 1.0, 0.95)], ["taxi_lights", "TAXI", Color(1.0, 1.0, 0.95)],
+	["landing_lights", "LAND", Color(1.0, 1.0, 0.95)], ["seatbelt_sign", "BELTS", Color(1.0, 0.75, 0.25)]]
+
+func _build_overhead_3d(te: float) -> void:
+	var plate := _deck_mat(_dcol("panel", Color(0.24, 0.28, 0.32)))
+	var d := DECK_D * 0.86
+	_band(-26.0, 26.0, te + 5.0, te + 26.0, plate, d, 13.0)
+	for i in OVHD_LIGHTS.size():
+		var row := i / 6
+		var colm := i % 6
+		var az := -20.0 + colm * 8.0
+		var el := te + 20.0 - row * 9.0
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(0.06, 0.07, 0.08)
+		var pos := _at(az, el, d * 0.985)
+		var mi := _box(Vector3(0.034, 0.022, 0.006), m, Vector3.ZERO, Vector3.ZERO, _deck, LAYER_COCKPIT)
+		mi.transform = Transform3D(Basis.looking_at(-pos.normalized(), Vector3.UP), pos)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ovhd.append([OVHD_LIGHTS[i][0], mi, m, OVHD_LIGHTS[i][2]])
+		var lb := Label3D.new()
+		lb.text = OVHD_LIGHTS[i][1]
+		lb.font_size = 48
+		lb.pixel_size = 0.00012
+		lb.outline_size = 0
+		lb.shaded = false
+		lb.modulate = Color(0.88, 0.89, 0.87)
+		lb.layers = LAYER_COCKPIT
+		var lp := _at(az, el - 2.6, d * 0.98)
+		lb.transform = Transform3D(Basis.looking_at(lp.normalized(), Vector3.UP), lp)
+		_deck.add_child(lb)
+
+
+func _update_overhead(sys: AircraftSystems) -> void:
+	for o in _ovhd:
+		var on := sys.battery and bool(sys.get(o[0]))
+		var c: Color = o[3] if on else Color(0.06, 0.07, 0.08)
+		if o[2].albedo_color != c:
+			o[2].albedo_color = c
+
+
+## Contrails: thin white trails behind the engines in the cold air above about FL260.
+func _update_contrails(fm: FlightModel, sys: AircraftSystems) -> void:
+	var want: bool = fm.alt_ft > 26000.0 and _props.is_empty() and sys.engines[0].n1 > 40.0
+	if want and _contrails.is_empty():
+		for i in 2:
+			var pt := CPUParticles3D.new()
+			pt.amount = 90
+			pt.lifetime = 9.0
+			pt.local_coords = false
+			pt.gravity = Vector3.ZERO
+			pt.direction = Vector3(0, 0, 1)
+			pt.spread = 2.0
+			pt.initial_velocity_min = 2.0
+			pt.initial_velocity_max = 4.0
+			pt.scale_amount_min = 1.0
+			pt.scale_amount_max = 1.6
+			var curve := Curve.new()
+			curve.add_point(Vector2(0.0, 0.3))
+			curve.add_point(Vector2(1.0, 3.0))
+			pt.scale_amount_curve = curve
+			var q := QuadMesh.new()
+			q.size = Vector2(1.6, 1.6)
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			mat.vertex_color_use_as_albedo = true
+			mat.albedo_color = Color(1, 1, 1, 0.55)
+			q.material = mat
+			pt.mesh = q
+			var grad := Gradient.new()
+			grad.set_color(0, Color(1, 1, 1, 0.9))
+			grad.set_color(1, Color(1, 1, 1, 0.0))
+			pt.color_ramp = grad
+			pt.position = Vector3(0, 0, 6.0)
+			_fans[i].get_parent().add_child(pt)
+			_contrails.append(pt)
+	for pt in _contrails:
+		pt.emitting = want
 
 
 ## Animate the model from the simulation state.
@@ -650,6 +790,22 @@ func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 		g.scale = Vector3.ONE * clampf(fm.gear_pos * 1.1, 0.05, 1.0)
 	if _nose_wheel:
 		_nose_wheel.rotation.y = -fm.steer_angle * 0.5 if fm.on_ground else 0.0
+	# Wheels roll with the ground speed; the oleo struts squash at touchdown and settle.
+	if dt > 0.0:
+		if fm.on_ground and not _was_ground:
+			_strut_v += clampf(-fm.vel.y * 0.6, 0.5, 3.0)
+		_was_ground = fm.on_ground
+		var goal := 0.45 if fm.on_ground else 0.0
+		_strut_v += ((goal - _strut_s) * 60.0 - _strut_v * 9.0) * dt
+		_strut_s = clampf(_strut_s + _strut_v * dt, 0.0, 1.0)
+		for ax in _axles:
+			if fm.on_ground:
+				ax[0].rotation.x -= fm.gs_kt * 0.5144 / float(ax[1]) * dt
+			ax[0].position.y = float(ax[2]) + _strut_s * 0.35
+	# Wings bend up with the load (much more on the long-span heavy jet).
+	var flex := clampf(fm.g_load - (1.0 if not fm.on_ground else 1.2), -0.6, 1.5) * (2.5 if size_scale > 1.2 else 1.0)
+	for wg in _wings:
+		wg[0].rotation.z = float(wg[2]) + float(wg[1]) * deg_to_rad(1.2) * flex
 	for i in 2:
 		_fans[i].rotation.z += sys.engines[i].n1 * 0.035 * dt * 60.0 * (0.6 if not _props.is_empty() else 0.2)
 		_reversers[i].visible = _props.is_empty() and sys.reverse and fm.on_ground and sys.engines[i].state == AircraftSystems.Eng.RUNNING
@@ -676,7 +832,12 @@ func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 		elif n is MeshInstance3D:
 			(n.material_override as StandardMaterial3D).emission_energy_multiplier = 4.0 if (powered and sys.nav_lights) else 0.0
 	for ll in _landing:
-		ll.light_energy = 8.0 if (powered and sys.landing_lights) else 0.0
+		ll.light_energy = (8.0 + 10.0 * night) if (powered and sys.landing_lights) else 0.0
+	if _cone_mat:
+		var beam := (0.05 + 0.10 * night + (0.06 if rain else 0.0)) if (powered and sys.landing_lights) else 0.0
+		_cone_mat.albedo_color.a = beam
+		for cn in _cones:
+			cn.visible = beam > 0.0 and (night > 0.2 or rain)
 	_taxi.light_energy = 5.0 if (powered and sys.taxi_lights and fm.gear_pos > 0.9) else 0.0
 	_cabin_mat.emission_energy_multiplier = 1.2 if powered else 0.0
 	for m in _screen_mats:
@@ -684,6 +845,11 @@ func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 	if _flood:
 		_flood.light_energy = 0.5 * night if powered else 0.0
 	_update_deck(fm, dt)
+	if not _ovhd.is_empty():
+		_update_overhead(sys)
+		_update_contrails(fm, sys)
+	if _visor_down_mesh:
+		_visor_down_mesh.visible = visor_down
 
 
 ## Live autopilot readout on the glareshield FCU.

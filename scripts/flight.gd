@@ -228,6 +228,7 @@ func _ready() -> void:
 	camera.target = visual
 	camera.fm = fm
 	camera.head_motion = [0.0, 0.6, 1.0][clampi(int(GameState.settings.get("head_motion", 1)), 0, 2)]
+	camera.glance_return = int(GameState.settings.get("glance_return", 1)) == 1
 	camera.set_mode("COCKPIT")
 	camera.current = true
 
@@ -238,6 +239,7 @@ func _ready() -> void:
 	audio.w = self
 	add_child(audio)
 	Lever.on_detent = audio.sfx.bind("detent", 1.0)
+	audio.profile = spec.get("sound", audio.profile)
 	apply_settings()
 
 	_apply_start(start)

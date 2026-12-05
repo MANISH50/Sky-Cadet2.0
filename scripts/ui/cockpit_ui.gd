@@ -61,6 +61,11 @@ var highlight: HighlightOverlay
 var pause_menu: PanelContainer
 var debrief: PanelContainer
 var panel_skin: PanelBg
+var windscreen: WindscreenFx   # rain on the glass, wipers, low-sun glare
+var crew_label: Label          # the first officer reading the checklist with you
+var crew_check: Button
+var crew_read: Button
+var _read_idx := -1            # item being read (-1 = not reading)
 var _outside := false          # outside camera views: panel folded away, controls dimmed
 var _skin_night := -1.0
 var dim: ColorRect
@@ -117,6 +122,9 @@ func setup(flight) -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = _theme
 	add_child(root)
+	windscreen = WindscreenFx.new()
+	windscreen.w = w
+	root.add_child(windscreen)
 	_build_top_bar()
 	_build_main_panel()
 	_build_instructor()
@@ -439,6 +447,16 @@ func _layout() -> void:
 	tu.size = Vector2(col_w / 2.0 - 4, bh)
 	td.position = Vector2(x + col_w / 2.0 + 4, pad + 4 * (bh + pad))
 	td.size = Vector2(col_w / 2.0 - 4, bh)
+	# Left-handed: mirror the whole panel (stick on the right, thrust on the left).
+	if int(GameState.settings.get("left_hand", 0)) == 1:
+		for c in [yoke, rudder_lever, pfd, nd, ewd, throttle, flaps, speedbrake, controls["gear"], controls["rev"], controls["brakes"], controls["pbrake"], tu, td]:
+			(c as Control).position.x = vs.x - (c as Control).position.x - (c as Control).size.x
+	var pl: float = [0.55, 0.75, 1.0][clampi(int(GameState.settings.get("panel_light", 2)), 0, 2)]
+	for d in [pfd, nd, ewd]:
+		d.self_modulate = Color(pl, pl, pl)
+	windscreen.position = Vector2.ZERO
+	windscreen.size = vs
+	windscreen.band = Rect2(0, TOP_H, vs.x, vs.y - TOP_H - (0.0 if panel_hidden else PANEL_H))
 	# Hide the instrument displays (not the controls) when the panel is collapsed.
 	for d in [pfd, nd, ewd]:
 		d.visible = not (panel_hidden or _outside)
@@ -855,6 +873,7 @@ func _build_overhead() -> void:
 	s = _section(grid, "CABIN")
 	var pa := _ovh(s, "ovh.pa", "PA", "", "SENT", func(): w.make_pa())
 	pa.lit_color = Color(0.4, 0.8, 1.0)
+	_ovh(s, "ovh.visor", "SUN VISOR", "UP", "DOWN", func(): w.visual.visor_down = not w.visual.visor_down)
 	s = _section(vb, "EXTERIOR LIGHTS")
 	_ovh(s, "ovh.beacon", "BEACON", "OFF", "ON", func(): w.sys.beacon = not w.sys.beacon)
 	_ovh(s, "ovh.nav", "NAV & LOGO", "OFF", "ON", func(): w.sys.nav_lights = not w.sys.nav_lights)
@@ -949,10 +968,73 @@ func _build_checklist() -> void:
 		b.text = CHECKLISTS[i].name
 		b.add_theme_font_size_override("font_size", 17)
 		var idx := i
-		b.pressed.connect(func(): checklist_index = idx; _refresh_checklist())
+		b.pressed.connect(func(): checklist_index = idx; _read_idx = -1; crew_check.visible = false; crew_read.visible = true; crew_label.text = ""; _refresh_checklist())
 		checklist_tabs.add_child(b)
 	checklist_box = VBoxContainer.new()
 	vb.add_child(checklist_box)
+	# Read it together: the first officer calls each item, you check it and answer.
+	var crew := HBoxContainer.new()
+	crew.add_theme_constant_override("separation", 14)
+	crew_read = Button.new()
+	crew_read.text = "READ WITH FO"
+	crew_read.custom_minimum_size = Vector2(220, 64)
+	crew_read.pressed.connect(start_crew_read)
+	crew.add_child(crew_read)
+	crew_check = Button.new()
+	crew_check.text = "CHECKED"
+	crew_check.custom_minimum_size = Vector2(200, 64)
+	crew_check.visible = false
+	crew_check.pressed.connect(crew_answer)
+	crew.add_child(crew_check)
+	crew_label = Label.new()
+	crew_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	crew_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	crew_label.custom_minimum_size = Vector2(500, 0)
+	crew_label.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0))
+	crew_label.add_theme_font_size_override("font_size", 22)
+	crew.add_child(crew_label)
+	vb.add_child(crew)
+	crew.visible = int(GameState.settings.get("crew_checklists", 1)) == 1
+
+
+## The first officer reads the open checklist: a challenge for each item ("Flaps?"), and you
+## answer with CHECKED once the item really is done - like a real two-pilot crew.
+func start_crew_read() -> void:
+	_read_idx = 0
+	crew_check.visible = true
+	crew_read.visible = false
+	_crew_challenge()
+
+
+func _crew_challenge() -> void:
+	var cl: Dictionary = CHECKLISTS[checklist_index]
+	if _read_idx >= cl.items.size():
+		var done := "%s checklist complete." % cl.name.capitalize()
+		crew_label.text = "FO: " + done
+		w.audio.say(done)
+		_read_idx = -1
+		crew_check.visible = false
+		crew_read.visible = true
+		return
+	var item: Array = cl.items[_read_idx]
+	crew_label.text = "FO: %s?" % item[0]
+	w.audio.say("%s?" % item[0])
+
+
+func crew_answer() -> void:
+	if _read_idx < 0:
+		return
+	var cl: Dictionary = CHECKLISTS[checklist_index]
+	var item: Array = cl.items[_read_idx]
+	if w.eval_condition(item[2]):
+		w.audio.chime("click")
+		crew_label.text = "YOU: %s." % item[1].capitalize()
+		_read_idx += 1
+		get_tree().create_timer(0.9).timeout.connect(func(): if _read_idx >= 0: _crew_challenge())
+	else:
+		var t := "%s is not %s yet." % [item[0], item[1].to_lower()]
+		crew_label.text = "FO: " + t
+		w.audio.say(t)
 
 
 func _refresh_checklist() -> void:
@@ -1328,6 +1410,7 @@ func refresh(dt: float) -> void:
 		panel_skin.queue_redraw()
 		for b in top_bar.get_children():
 			(b as CanvasItem).queue_redraw()
+	windscreen.step(dt, w.camera.mode == "COCKPIT" and not w.crash_seq, w.visual != null and w.visual.rain)
 	if w.crash_seq:
 		instructor.visible = false
 		finish_button.visible = false
@@ -1357,6 +1440,7 @@ func refresh(dt: float) -> void:
 	_lit("ovh.fuel_pumps", sys.fuel_pumps)
 	_lit("ovh.seatbelt", sys.seatbelt_sign)
 	_lit("ovh.pa", w.pa_done)
+	_lit("ovh.visor", w.visual != null and w.visual.visor_down)
 	_lit("ovh.beacon", sys.beacon)
 	_lit("ovh.nav", sys.nav_lights)
 	_lit("ovh.strobe", sys.strobe)

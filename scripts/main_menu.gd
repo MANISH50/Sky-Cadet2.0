@@ -423,6 +423,9 @@ func show_settings() -> void:
 	_option_row("Traffic", ["None", "Less", "High"], "traffic", "Other planes at the airports (passenger and free flights).  None: you have the sky to yourself.  Less: a few planes.  High: rows of planes wait to take off and land one after another - wait your turn, follow ATC, and watch for TRAFFIC alerts.")
 	_option_row("Engine sound", AudioManager.SOUND_NAMES, "engine_sound", "Simple: the normal engine sound.  Louder: a higher, louder and wider jet whine that drags down slowly when you bring the thrust back. A safety limiter keeps it within what phone speakers can handle.")
 	_option_row("Head movement", ["Off", "Normal", "Strong"], "head_motion", "In the cockpit your head moves like a real pilot's: pushed back on the takeoff run, a dip at touchdown, small bumps on the runway. Choose Off if it makes you uncomfortable.")
+	_option_row("Look-around", ["Stay", "Return"], "glance_return", "Drag the windscreen to look around.  Return: like a pilot's glance, the view drifts back to straight ahead a moment after you let go.  Stay: it stays where you left it (double-tap to recentre).")
+	_option_row("Panel lights", ["Night", "Dim", "Full"], "panel_light", "Brightness of the instrument panel and screens. Night or Dim is easier on the eyes in a dark room.")
+	_option_row("Hand", ["Right-handed", "Left-handed"], "left_hand", "Left-handed: the stick goes on the right side of the panel and the thrust levers on the left.")
 	_option_row("Graphics quality", GameState.QUALITY_NAMES, "quality", "Low for older phones (fewer clouds, trees and effects, no shadows). High adds shadows, MSAA and full effects.")
 	for opt in [["coach", "Coach: tell me every step (plain English)"], ["hand_hints", "Show me with a hand when I'm stuck"], ["traffic_labels", "Labels on other aircraft and vehicles"], ["flight_guidance", "Flight director & sky-path hoops"], ["haptics", "Vibration (touchdown, stall, warnings)"]]:
 		var cb2 := CheckButton.new()

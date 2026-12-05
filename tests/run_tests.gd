@@ -93,6 +93,7 @@ func _ready() -> void:
 	await test_v47_traffic_queue()
 	await test_v47_crash()
 	await test_v48_flight_deck()
+	await test_v49_realism()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -1870,6 +1871,109 @@ func test_v48_flight_deck() -> void:
 	var src := FileAccess.get_file_as_string("res://scripts/core/atc.gd")
 	check(src.contains("report ready for taxi") and src.contains("hold position, you are not cleared to taxi") and not src.contains("call me when"), "ATC speaks like real ATC")
 	check(int(GameState.settings.get("head_motion", -1)) == 1, "Head movement setting (default Normal)")
+
+
+func test_v49_realism() -> void:
+	print("v4.9: overhead, glance, rain on glass, sun visor, crew checklist, callouts, sounds, wheels, beams")
+	var f = await _spawn({"mode": "free", "id": "free", "start": "gate_engines_running", "aircraft": "SC-320"})
+	f.set_physics_process(false)
+	var v: AircraftVisual = f.visual
+	# Overhead lights follow the switches.
+	f.sys.beacon = true
+	v.update_from(f.fm, f.sys, 0.016)
+	var lit := false
+	for o in v._ovhd:
+		if o[0] == "beacon":
+			lit = o[2].albedo_color.r > 0.5
+	check(v._ovhd.size() == 12 and lit, "3D overhead panel: the BCN light comes on with the beacon")
+	f.sys.beacon = false
+	v.update_from(f.fm, f.sys, 0.016)
+	var off := true
+	for o in v._ovhd:
+		if o[0] == "beacon":
+			off = o[2].albedo_color.r < 0.2
+	check(off, "...and goes dark when it is switched off")
+	# Sun visor.
+	f.ui.controls["ovh.visor"].pressed.emit()
+	v.update_from(f.fm, f.sys, 0.016)
+	check(v.visor_down and v._visor_down_mesh.visible, "OVHD > SUN VISOR pulls the visor down")
+	# Wheels roll and the struts move.
+	f.fm.on_ground = true
+	f.fm.vel = Vector3(0, 0, -20)
+	var r0: float = v._axles[1][0].rotation.x
+	for i in 10:
+		v.update_from(f.fm, f.sys, 0.016)
+	check(absf(v._axles[1][0].rotation.x - r0) > 0.01, "the wheels turn when the plane rolls")
+	# Wings bend with g.
+	f.fm.on_ground = false
+	f.fm.g_load = 2.0
+	v.update_from(f.fm, f.sys, 0.016)
+	check(absf(v._wings[0][0].rotation.z - float(v._wings[0][2])) > 0.005, "the wings flex under load")
+	f.fm.g_load = 1.0
+	# Landing-light beams at night.
+	v.night = 1.0
+	f.sys.landing_lights = true
+	v.update_from(f.fm, f.sys, 0.016)
+	check(v._cones.size() == 2 and v._cones[0].visible and v._cone_mat.albedo_color.a > 0.05, "landing-light beams show at night")
+	# Glance: look out at the wing, let go - the view comes back.
+	f.camera.look_yaw = 1.2
+	f.camera.look_pitch = 0.1
+	f.camera._glance_t = 0.0
+	for i in 240:
+		f.camera.update_camera(1.0 / 60.0)
+	check(absf(f.camera.look_yaw) < 0.05, "after a glance the view drifts back to straight ahead", "%.2f rad" % f.camera.look_yaw)
+	# Rain on the glass, cleared by the wipers.
+	var ws: WindscreenFx = f.ui.windscreen
+	ws.band = Rect2(0, 80, 1920, 600)
+	for i in 60:
+		ws.step(1.0 / 30.0, true, true)
+	var n_before := ws.drops.size()
+	check(n_before > 10, "rain drops gather on the windscreen", str(n_before))
+	v.rain = true
+	for i in 120:
+		v._update_deck(f.fm, 1.0 / 30.0)
+		ws.step(1.0 / 30.0, true, false)
+	check(ws.drops.size() < n_before, "the wipers sweep the drops away", "%d -> %d" % [n_before, ws.drops.size()])
+	ws.step(0.016, false, true)
+	check(ws.drops.is_empty(), "no drops in the outside views")
+	# Crew checklist: the FO calls, you can only answer CHECKED when it is really done.
+	f.ui.checklist_index = 0
+	f.ui.start_crew_read()
+	check(f.ui.crew_label.text.begins_with("FO:") and f.ui.crew_label.text.ends_with("?"), "the first officer reads the checklist", f.ui.crew_label.text)
+	var item: Array = CockpitUI.CHECKLISTS[0].items[0]
+	var ok: bool = f.eval_condition(item[2])
+	f.ui.crew_answer()
+	check((f.ui._read_idx == 1) == ok, "CHECKED moves on only when the item is really done", f.ui.crew_label.text)
+	f.queue_free()
+	await get_tree().process_frame
+	# Height callouts are words, like the real synthetic voice.
+	var m := FlightMonitor.new()
+	var fm := FlightModel.new()
+	fm.on_ground = false
+	fm.vel = Vector3(0, -3.5, -70)
+	m._prev_agl_ft = 60.0
+	fm.agl = 49.0 / 3.28084
+	var says := m.callout(fm)
+	check(says == "Fifty", "radio altimeter calls \"Fifty\"", says)
+	# Each plane sounds different.
+	var res := {}
+	for id in ["SC-190", "SC-350"]:
+		var a := AudioManager.new()
+		a.profile = GameState.aircraft_spec(id).get("sound", {})
+		a.set_mix(80.0, 90.0, 0.0, true, false, 140.0, 0.0, false)
+		res[id] = a.m_whine
+		a.free()
+	check(res["SC-350"] < res["SC-190"], "the heavy jet has a deeper engine note than the regional jet", str(res))
+	check(int(GameState.settings.get("panel_light", -1)) == 2 and int(GameState.settings.get("left_hand", -1)) == 0 and int(GameState.settings.get("glance_return", -1)) == 1, "new settings: panel lights, hand, look-around")
+	# Left-handed layout puts the stick on the right.
+	GameState.settings.left_hand = 1
+	var g = await _spawn({"mode": "free", "id": "free", "start": "gate_engines_running", "aircraft": "SC-320"})
+	g.set_physics_process(false)
+	g.ui._layout()
+	check(g.ui.yoke.position.x > g.ui.throttle.position.x, "left-handed: the stick moves to the right, thrust to the left")
+	GameState.settings.left_hand = 0
+	g.queue_free()
+	await get_tree().process_frame
 
 
 # ============================================================ v4.7

@@ -29,6 +29,8 @@ var crash_orbit := false     # slow automatic circle around the crash site
 var panel_px := 400.0         # height of the instrument panel at the bottom (0 = hidden)
 var top_px := 80.0            # height of the top button bar
 var head_motion := 0.6        # 0 off .. 1 full: the pilot's body moves with the plane
+var glance_return := true     # after looking around, the view drifts back to straight ahead
+var _glance_t := -1.0         # seconds since the finger left the screen (-1 = not glancing)
 # Pilot's head: a damped spring in the aircraft frame (m), pushed by accelerations.
 var _head := Vector3.ZERO
 var _head_v := Vector3.ZERO
@@ -120,6 +122,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				reset_look()
 		else:
 			_touches.erase(event.index)
+			if _touches.is_empty() and mode == "COCKPIT" and not _auto_pitch:
+				_glance_t = 0.0
 		if _touches.size() == 2:
 			var pts: Array = _touches.values()
 			_pinch_start = (pts[0] as Vector2).distance_to(pts[1])
@@ -185,6 +189,18 @@ func update_camera(dt: float) -> void:
 			if _auto_pitch:
 				look_pitch = default_pitch()
 				_auto_pitch = true
+			elif glance_return and _glance_t >= 0.0 and _touches.is_empty():
+				# Like a pilot's glance: look out at the wing, then your eyes come back to the front.
+				_glance_t += dt
+				if _glance_t > 1.8:
+					var k := minf(1.0, dt * 2.2)
+					look_yaw = lerpf(look_yaw, 0.0, k)
+					var dp := default_pitch()
+					var lp := lerpf(look_pitch, dp, k)
+					look_pitch = lp
+					if absf(look_yaw) < 0.004 and absf(lp - dp) < 0.004:
+						reset_look()
+						_glance_t = -1.0
 			# Buffeting: runway roughness on the ground, turbulence and stall buffet in the air.
 			var shake_amp := 0.0
 			if fm:

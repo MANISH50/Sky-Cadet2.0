@@ -30,6 +30,10 @@ var settings := {
 	"sound": true,
 	"engine_sound": 0,          # 0 Simple, 1 Louder (higher, broader, speaker-safe)
 	"head_motion": 1,           # 0 off, 1 normal, 2 strong: the pilot's body moves with the plane
+	"glance_return": 1,         # 0 stay, 1 the view drifts back to the front after looking around
+	"panel_light": 2,           # 0 night, 1 dim, 2 full: brightness of the instrument panel
+	"left_hand": 0,             # 1 = stick on the right, thrust on the left (left-handed)
+	"crew_checklists": 1,       # 1 = the first officer can read the checklists with you
 	"traffic": 1,               # 0 none, 1 less, 2 high (planes queue to take off and land)
 	"invert_pitch": false,     # false = drag down to pull back (like a real stick)
 	"sensitivity": 1.0,
