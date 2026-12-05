@@ -92,9 +92,13 @@ func request() -> void:
 			_pilot("%s Tower, %s, ready for departure runway %s." % [o.name, callsign, o.runway_name])
 			if w.traffic:
 				w.traffic.player_ready(o.code)
-			if w.traffic and (w.traffic.runway_busy_for_departure(o.code) or w.traffic.runway_occupied(o.code)):
+			if w.traffic and (w.traffic.runway_busy_for_departure(o.code) or w.traffic.runway_occupied(o.code) or w.traffic.departure_ahead(o.code)):
 				takeoff_pending = true
-				_say(o.name + " Tower", "%s, hold short runway %s, one plane landing first. I will clear you in about %d seconds." % [callsign, o.runway_name, int(ceil(w.hold_eta))])
+				var q: Dictionary = w.traffic.queue_ahead(o.code)
+				var what := "one plane landing first"
+				if int(q.land) + int(q.depart) > 1 or int(q.depart) > 0:
+					what = "number %d for departure: %s" % [int(q.land) + int(q.depart) + 1, _queue_text(q)]
+				_say(o.name + " Tower", "%s, hold short runway %s, %s. I will clear you in about %d seconds." % [callsign, o.runway_name, what, int(ceil(w.hold_eta))])
 				return
 			_clear_takeoff()
 		S.DEPARTURE:
@@ -111,6 +115,15 @@ func request() -> void:
 			_pilot("%s, runway vacated, request taxi to the gate." % callsign)
 			_say(d.name + " Ground", "%s, taxi to stand %s via Alpha. Welcome to %s." % [callsign, d.stand, d.name])
 			state = S.TAXI_IN
+
+
+func _queue_text(q: Dictionary) -> String:
+	var parts := []
+	if int(q.land) > 0:
+		parts.append("%d landing" % int(q.land))
+	if int(q.depart) > 0:
+		parts.append("%d departing" % int(q.depart))
+	return " and ".join(parts) + " ahead of you"
 
 
 func _give_approach() -> void:
@@ -130,8 +143,8 @@ func _clear_takeoff() -> void:
 
 func update(dt: float) -> void:
 	_cooldown -= dt
-	if takeoff_pending and state == S.TAXI and w.traffic and not (w.traffic.runway_busy_for_departure(w.origin.code) or w.traffic.runway_occupied(w.origin.code)):
-		_say(w.origin.name + " Tower", "%s, the landing plane is clear of the runway." % callsign)
+	if takeoff_pending and state == S.TAXI and w.traffic and not (w.traffic.runway_busy_for_departure(w.origin.code) or w.traffic.runway_occupied(w.origin.code) or w.traffic.departure_ahead(w.origin.code)):
+		_say(w.origin.name + " Tower", "%s, the traffic is clear of the runway." % callsign)
 		_clear_takeoff()
 	var fm: FlightModel = w.fm
 	var o: Dictionary = w.origin
@@ -157,6 +170,11 @@ func update(dt: float) -> void:
 				_say(d.name + " Tower", "%s, %s, runway %s, cleared to land." % [callsign, _wind_text(), d.runway_name])
 				state = S.LANDING
 		S.LANDING:
+			# Runway blocked when the player is close in: order a go-around.
+			if not fm.on_ground and not w.go_around_active and not w.atc_go_around and fm.agl_ft < 800.0 and w.dist_to_dest_m < 6000.0 \
+					and w.traffic and w.traffic.runway_occupied(d.code):
+				_say(d.name + " Tower", "%s, GO AROUND, I say again GO AROUND, %s is still on the runway. Climb straight ahead." % [callsign, w.traffic.blocking_name(d.code)])
+				w.order_go_around("ATC: go around - runway occupied")
 			if fm.on_ground and fm.gs_kt < 40.0 and w.landed:
 				_say(d.name + " Tower", "%s, vacate when able, contact Ground on 121.9." % callsign)
 				state = S.LANDED
@@ -182,6 +200,16 @@ func update(dt: float) -> void:
 		_warned["to"] = true
 		_say(o.name + " Tower", "%s, you were NOT cleared for takeoff! Possible pilot deviation, call the tower after landing." % callsign)
 		violation.emit("Took off without clearance", 25)
+	# Runway incursion: on the runway without a takeoff clearance while a plane is landing.
+	if fm.on_ground and w.on_runway and state >= S.STARTUP and state < S.TAKEOFF and not w.monitor.took_off and not _warned.has("incursion") \
+			and w.traffic and (w.traffic.runway_busy_for_departure(o.code) or w.traffic.runway_occupied(o.code)):
+		_warned["incursion"] = true
+		_say(o.name + " Tower", "%s, STOP! You are on the runway without a clearance - there is traffic landing. Hold your position." % callsign)
+		violation.emit("Runway incursion - entered the runway without clearance with traffic landing", 20)
+	if fm.touchdown_event and w.monitor.took_off and w.traffic and w.traffic.runway_occupied(d.code) and not _warned.has("occ"):
+		_warned["occ"] = true
+		_say(d.name + " Tower", "%s, you landed on an occupied runway!" % callsign)
+		violation.emit("Landed while another plane was still on the runway", 25)
 	if fm.touchdown_event and state in [S.DEPARTURE, S.APPROACH] and not _warned.has("ldg"):
 		_warned["ldg"] = true
 		_say(d.name + " Tower", "%s, you landed without a landing clearance." % callsign)

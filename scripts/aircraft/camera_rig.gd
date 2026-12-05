@@ -20,6 +20,8 @@ var _touches := {}
 var _pinch_start := 0.0
 var _shake := Vector3.ZERO
 var _t := 0.0
+var impact_shake := 0.0      # 1 = crash impact, decays quickly
+var crash_orbit := false     # slow automatic circle around the crash site
 
 
 func _ready() -> void:
@@ -152,6 +154,11 @@ func update_camera(dt: float) -> void:
 				fwd = Vector3.FORWARD
 			global_position = tf.origin + Vector3.UP * top_height
 			look_at(tf.origin, fwd.normalized())
+	if crash_orbit and mode == "ORBIT":
+		orbit_yaw += dt * 0.35
+	if impact_shake > 0.001:
+		global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * impact_shake * (0.35 if mode == "COCKPIT" else 2.5)
+		impact_shake = maxf(0.0, impact_shake - dt * 0.9)
 	# Keep the camera above the ground.
 	if fm and mode != "COCKPIT":
 		var gh: float = fm.ground_height.call(global_position.x, global_position.z)

@@ -24,6 +24,10 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v47":
+		await _v47_shots(OS.get_environment("V47_ONLY"))
+		get_tree().quit()
+		return
 	if only == "v46":
 		await _v46_shots(OS.get_environment("V46_ONLY"))
 		get_tree().quit()
@@ -726,3 +730,46 @@ func _v46_bridge() -> void:
 		f.coach_do("beacon_off")
 		f.coach_do("belts_off")
 		_steps(f, 1.0), 5.0)
+
+
+# ============================================================ v4.7: traffic + accidents
+func _v47_collide(f) -> void:
+	if f._brief_open:
+		f.lesson_next()
+	for i in 60:
+		f._sim_step(1.0 / 60.0)
+	var deps: Array = f.traffic.planes.filter(func(q): return q.kind == "departure")
+	var p = deps[0]
+	# Taxi the player into the first plane in the queue.
+	f.fm.place_on_ground(p.fm.pos + FlightModel.heading_vector(deg_to_rad(p.fm.heading_deg)) * 60.0, p.fm.heading_deg + 180.0)
+	f.sys.set_engines_running()
+	f._sim_step(1.0 / 60.0)
+	p.fm.pos = f.fm.pos + Vector3(5, 0, 0)
+	p.fm.on_ground = true
+	p.height = 0.0
+	f._check_traffic()
+
+
+func _v47_shots(pick := "") -> void:
+	GameState.settings.traffic = 2
+	if pick == "" or pick == "settings":
+		var m: Node = load("res://scenes/main_menu.tscn").instantiate()
+		add_child(m)
+		await _frames(20)
+		m.show_settings()
+		await _frames(20)
+		_save("v47_settings")
+		m.queue_free()
+	if pick == "" or pick == "queue":
+		await _scenario("v47_queue", {"mode": "mission", "id": "M1_first_revenue"}, "TOP", func(f):
+			if f._brief_open:
+				f.lesson_next()
+			var deps: Array = f.traffic.planes.filter(func(q): return q.kind == "departure")
+			if not deps.is_empty():
+				f.fm.place_on_ground(deps[deps.size() - 1].fm.pos + Vector3(-120, 0, 0), 90.0)
+			f.camera.top_height = 420.0, 3.0)
+	if pick == "" or pick == "crash":
+		await _scenario("v47_crash", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", _v47_collide, 1.2)
+	if pick == "" or pick == "report":
+		await _scenario("v47_report", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", _v47_collide, 8.0)
+	GameState.settings.traffic = 1

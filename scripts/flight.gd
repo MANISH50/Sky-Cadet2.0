@@ -202,7 +202,8 @@ func _ready() -> void:
 	traffic = Traffic.new()
 	add_child(traffic)
 	traffic.setup(self)
-	traffic.conflicts = mode == "mission"
+	traffic.level = int(GameState.settings.get("traffic", 1)) if mode in ["mission", "free"] else 1
+	traffic.conflicts = mode == "mission" or (mode == "free" and traffic.level == 2)
 	clouds = Clouds.new()
 	add_child(clouds)
 	var cloud_cfg: Dictionary = data.get("clouds", {}).duplicate()
@@ -613,6 +614,9 @@ func _physics_process(delta: float) -> void:
 
 func _sim_step(dt: float) -> void:
 	_last_dt = dt
+	if crash_seq:
+		_crash_step(dt)
+		return
 	# ---------------------------------------------------------------- pilot + autopilot
 	var pilot_e := ui.elevator
 	var pilot_a := ui.aileron
@@ -667,6 +671,7 @@ func _sim_step(dt: float) -> void:
 	_check_failure()
 	_check_event()
 	traffic.update(dt)
+	_check_traffic()
 	guidance.update()
 	_update_fly_hints()
 	recorder.record(dt, self)
@@ -694,6 +699,88 @@ func _sim_step(dt: float) -> void:
 		_secured_t += dt
 		if _secured_t > 4.0:
 			finish_flight(true)
+
+
+# ===================================================================== traffic safety
+var traffic_ahead_m := INF      # another plane straight ahead on the ground (m), INF = none
+var traffic_ahead_name := ""
+var tcas := ""                  # "", "TRAFFIC" (advisory), "CLIMB" / "DESCEND" (resolution)
+var tcas_name := ""
+var atc_go_around := false      # ATC told the player to go around (runway blocked)
+var crash_kind := ""            # collision, midair, terrain, hard, belly, water, wingtip, stall
+
+## Collisions with other planes, the queue ahead on the taxiway and TCAS traffic alerts.
+func _check_traffic() -> void:
+	traffic_ahead_m = INF
+	traffic_ahead_name = ""
+	if traffic == null or monitor.crash_reason != "":
+		return
+	var my_r := 17.0 * float(spec.get("visual", {}).get("scale", 1.0))
+	var fwd := FlightModel.heading_vector(deg_to_rad(fm.heading_deg))
+	var new_tcas := ""
+	var who := ""
+	for p in traffic.planes:
+		var rel: Vector3 = p.fm.pos - fm.pos
+		var hz := Vector2(rel.x, rel.z).length()
+		var dv := absf(rel.y)
+		if hz < (my_r + p.radius) * 0.7 and dv < 10.0:
+			var where := "runway" if on_runway else "taxiway"
+			if fm.on_ground and p.fm.on_ground:
+				crash_kind = "collision"
+				monitor._crash("Collided with %s on the %s" % [p.callsign, where])
+			else:
+				crash_kind = "midair"
+				monitor._crash("Mid-air collision with %s" % p.callsign)
+			return
+		if fm.on_ground and p.height < 1.0:
+			var flat := Vector3(rel.x, 0.0, rel.z)
+			var ahead := flat.dot(fwd)
+			if ahead > 0.0 and (flat - fwd * ahead).length() < my_r + p.radius * 0.5 + 6.0 and ahead < traffic_ahead_m:
+				traffic_ahead_m = ahead
+				traffic_ahead_name = p.callsign
+		elif not fm.on_ground and fm.agl_ft > 100.0 and p.height > 20.0:
+			var kind := ""
+			if hz < 900.0 and dv < 100.0:
+				if fm.pos.y >= p.fm.pos.y:
+					kind = "CLIMB"
+				elif fm.agl_ft > 1000.0:
+					kind = "DESCEND"
+				else:
+					kind = "TRAFFIC"
+			elif hz < 2500.0 and dv < 185.0:
+				kind = "TRAFFIC"
+			if kind != "" and (new_tcas == "" or new_tcas == "TRAFFIC"):
+				new_tcas = kind
+				who = p.callsign
+	if new_tcas != tcas:
+		if new_tcas == "TRAFFIC" and tcas == "":
+			audio.say("Traffic, traffic", true)
+			_post_message("TCAS: TRAFFIC - %s" % who, 1)
+			flight_log.add_event(self, monitor.flight_time, "note", "TCAS traffic: " + who)
+		elif new_tcas in ["CLIMB", "DESCEND"]:
+			audio.say("%s, %s" % [new_tcas.to_lower(), new_tcas.to_lower()], true)
+			audio.chime("caution")
+			_post_message("TCAS RA: %s" % new_tcas, 2)
+			ui.show_callout(new_tcas)
+			_vibrate(200)
+			flight_log.add_event(self, monitor.flight_time, "note", "TCAS %s: %s" % [new_tcas.to_lower(), who])
+		elif new_tcas == "" and tcas in ["CLIMB", "DESCEND"]:
+			audio.say("Clear of conflict", true)
+			_help.erase("tcas")
+		tcas = new_tcas
+		tcas_name = who
+	if go_around_active or fm.on_ground:
+		atc_go_around = false
+
+
+## The player was told to go around (ATC).
+func order_go_around(text: String) -> void:
+	atc_go_around = true
+	audio.say_atc("Go around, I say again, go around")
+	_post_message("ATC: GO AROUND", 2)
+	ui.show_callout("GO AROUND")
+	_vibrate(250)
+	flight_log.add_event(self, monitor.flight_time, "goaround", text)
 
 
 # ===================================================================== park & shut down
@@ -1839,6 +1926,9 @@ func coach_do(action: String) -> void:
 			_help["fly"] = 6.0
 		"pull":
 			_help["pull"] = 2.0
+		"tcas":
+			ap.disengage()
+			_help["tcas"] = 6.0
 		"atc":
 			atc.request()
 		"simrate":
@@ -1985,6 +2075,13 @@ func _coach_assist(dt: float) -> void:
 			fm.elevator = clampf((-150.0 - fm.vs_fpm) / 600.0, -0.3, 0.8)
 	if _help.has("pull"):
 		fm.elevator = 0.7
+	if _help.has("tcas"):
+		# TCAS resolution: a firm climb (or descent) of about 1500 ft/min, wings level.
+		var want := 1500.0 if tcas == "CLIMB" else -1500.0
+		fm.aileron = level
+		fm.elevator = clampf((want - fm.vs_fpm) / 2500.0, -0.5, 0.7)
+		if tcas == "CLIMB":
+			sys.throttle = maxf(sys.throttle, 0.9)
 
 
 ## Drives along the taxi route (or onto the runway centre line) at a gentle speed.
@@ -2041,6 +2138,9 @@ func _auto_taxi(lineup: bool) -> void:
 		target_kt = 15.0
 	if not lineup and at_hold_point and atc.state == ATC.S.TAXI:
 		target_kt = 0.0
+	# Queue: stop well behind the plane in front.
+	if traffic_ahead_m < 110.0:
+		target_kt = 0.0 if traffic_ahead_m < 85.0 else minf(target_kt, 6.0)
 	if fm.gs_kt < target_kt - 2.0:
 		sys.throttle = 0.32
 	else:
@@ -2154,10 +2254,23 @@ func rewind(seconds := 10.0) -> void:
 	flight_log.trim(monitor.flight_time - seconds)
 	if keep:
 		monitor.penalize("rewind%d" % recorder.rewinds_used, "Used rewind", 2, true)
-	if finished:
+	if finished or crash_seq:
 		finished = false
 		get_tree().paused = false
 		ui.hide_debrief()
+	if crash_seq or crash_kind != "" or not effects.crash_nodes.is_empty():
+		crash_seq = false
+		crash_kind = ""
+		crash_facts = {}
+		Engine.time_scale = 1.0
+		effects.clear_crash()
+		camera.crash_orbit = false
+		camera.impact_shake = 0.0
+		camera.set_mode(_cam_before)
+		ui.crash_flash_clear()
+		for p in traffic.planes.duplicate():
+			if p.phase == "wreck":
+				traffic._remove(p)
 	sim_rate = 1
 	_messages.clear()
 	# Forget what the assists and the coach were holding before the jump back in time.
@@ -2236,9 +2349,151 @@ func _post_message(text: String, level: int) -> void:
 		_messages.resize(6)
 
 
+# ===================================================================== accidents
+var crash_seq := false         # the few seconds of slow motion after an impact
+var crash_facts := {}          # the aircraft state at the moment of impact
+var _crash_t := 0.0
+var _cam_before := "COCKPIT"
+const CRASH_SEQ_S := 2.6       # sim seconds of the crash sequence (slow motion: ~6 s real)
+static var _accidents := {}
+
+
 func _on_crash(reason: String) -> void:
+	if finished or crash_seq:
+		return
+	if crash_kind == "":
+		crash_kind = classify_crash(reason)
+	crash_facts = {
+		"ias": fm.ias_kt, "vs": fm.vs_fpm, "agl": fm.agl_ft, "pitch": fm.pitch_deg, "bank": fm.roll_deg,
+		"gear": "DOWN" if sys.gear_down else "UP", "flaps": FlightModel.flap_detent_deg(sys.flaps_lever),
+		"thrust": int(sys.throttle * 100.0), "g": monitor.max_g, "time": monitor.flight_time,
+		"rwy_km": fm.pos.distance_to(dest.threshold) / 1000.0 if not dest.is_empty() else 0.0,
+	}
+	flight_log.add_event(self, monitor.flight_time, "crash", reason)
+	# The other plane in a collision stops where it is.
+	for p in traffic.planes:
+		if p.callsign in reason:
+			p.phase = "wreck"
+			p.speed = 0.0
+	crash_seq = true
+	_crash_t = 0.0
+	_cam_before = camera.mode
+	ap.disengage()
+	ap.athr_on = false
+	sys.throttle = 0.0
+	sys.reverse = false
+	for e in sys.engines:
+		if e.state == AircraftSystems.Eng.RUNNING:
+			e.state = AircraftSystems.Eng.FAILED
+	effects.crash(fm.pos, crash_kind)
+	audio.chime("impact")
 	audio.chime("warning")
-	finish_flight(false)
+	_vibrate(800)
+	ui.crash_flash(reason)
+	help_stop()
+	camera.set_mode("ORBIT")
+	camera.orbit_dist = 95.0
+	camera.orbit_pitch = deg_to_rad(16.0)
+	camera.crash_orbit = true
+	camera.impact_shake = 1.0
+	Engine.time_scale = 0.45
+
+
+func help_stop() -> void:
+	_help.clear()
+	ui.hand.stop()
+
+
+## Slow motion after the impact: the wreck slides (or falls) to a stop, then the report opens.
+func _crash_step(dt: float) -> void:
+	_crash_t += dt
+	var gh: float = fm.ground_height.call(fm.pos.x, fm.pos.z)
+	if fm.pos.y > gh + fm.gear_height + 0.5:
+		fm.vel += Vector3(0, -9.8, 0) * dt
+		fm.vel *= 1.0 - 0.15 * dt
+	else:
+		fm.pos.y = gh + fm.gear_height
+		fm.vel.y = 0.0
+		fm.vel = fm.vel.move_toward(Vector3.ZERO, 28.0 * dt)
+	fm.pos += fm.vel * dt
+	visual.update_from(fm, sys, dt)
+	effects.update_crash(dt)
+	traffic.update(dt)
+	if _crash_t >= CRASH_SEQ_S:
+		Engine.time_scale = 1.0
+		finish_flight(false)
+
+
+static func classify_crash(reason: String) -> String:
+	var r := reason.to_lower()
+	if "mid-air" in r:
+		return "midair"
+	if "collided" in r:
+		return "collision"
+	if "gear-up" in r:
+		return "belly"
+	if "wingtip" in r:
+		return "wingtip"
+	if "water" in r:
+		return "water"
+	if "ft/min" in r:
+		return "hard"
+	if "terrain" in r:
+		return "terrain"
+	return "terrain"
+
+
+static func accident_info(kind: String) -> Dictionary:
+	if _accidents.is_empty():
+		var f := FileAccess.open("res://data/accidents.json", FileAccess.READ)
+		if f:
+			var d = JSON.parse_string(f.get_as_text())
+			if d is Dictionary:
+				_accidents = d
+	return _accidents.get(kind, _accidents.get("terrain", {}))
+
+
+## The accident report: what happened, the state at impact, the chain of events, why, and
+## how to avoid it - plus the lesson to practise.
+func accident_report() -> Dictionary:
+	var kind := crash_kind
+	if kind == "terrain" and not monitor.took_off:
+		kind = "offpaved"
+	var info := accident_info(kind)
+	var chain := []
+	var t_end: float = float(crash_facts.get("time", monitor.flight_time))
+	# Snapshots before the impact.
+	for back in [30.0, 15.0, 5.0]:
+		var best: Dictionary = {}
+		for smp in flight_log.samples:
+			if float(smp.t) <= t_end - back:
+				best = smp
+		if not best.is_empty():
+			chain.append({"t": -back, "text": "%d ft above ground, %d kt, %+d ft/min, bank %d°" % [int(best.agl), int(best.ias), int(roundf(float(best.vs) / 50.0) * 50), int(best.bank)]})
+	for e in flight_log.events:
+		if float(e.t) >= t_end - 60.0 and str(e.kind) != "liftoff":
+			chain.append({"t": float(e.t) - t_end, "text": str(e.text)})
+	chain.sort_custom(func(a, b): return float(a.t) < float(b.t))
+	var lesson_id := str(info.get("lesson", ""))
+	var lesson_title := ""
+	for l in GameState.lessons:
+		if l.id == lesson_id:
+			lesson_title = str(l.title)
+	return {"kind": kind, "title": str(info.get("title", "Accident")), "reason": monitor.crash_reason, "facts": crash_facts,
+		"chain": chain.slice(maxi(0, chain.size() - 8)), "why": str(info.get("why", "")), "avoid": info.get("avoid", []),
+		"lesson": lesson_id, "lesson_title": lesson_title, "case": "SC-%04d" % (absi(hash(str(Time.get_ticks_msec()))) % 10000)}
+
+
+## Watch the last 20 seconds before the crash from outside.
+func play_crash_replay() -> void:
+	var n: int = recorder.poses.size()
+	var clip: Array = recorder.poses.slice(maxi(0, n - int(20.0 / Recorder.POSE_INTERVAL)))
+	ui.set_replay_mode(true)
+	if not replay.start(clip, clip.size() - 1):
+		ui.set_replay_mode(false)
+		return
+	if not replay.ended.is_connected(_on_replay_ended):
+		replay.ended.connect(_on_replay_ended)
 
 
 func _on_lesson_step(index: int, step: Dictionary) -> void:
@@ -2378,7 +2633,7 @@ func lesson_tokens() -> Dictionary:
 		"nose_up": "UP" if GameState.settings.get("invert_pitch", false) else "DOWN",
 		"nose_down": "DOWN" if GameState.settings.get("invert_pitch", false) else "UP",
 		"unstable": unstable_reason, "unstable_fix": unstable_fix,
-		"plane": fm.type_name}
+		"plane": fm.type_name, "ahead": traffic_ahead_name if traffic_ahead_name != "" else "the plane ahead"}
 
 
 # ===================================================================== UI actions
@@ -2516,6 +2771,8 @@ func finish_flight(success: bool) -> void:
 	if finished:
 		return
 	finished = true
+	crash_seq = false
+	Engine.time_scale = 1.0
 	var crashed := monitor.crash_reason != ""
 	var score := monitor.score()
 	var title := ""
@@ -2614,7 +2871,8 @@ func finish_flight(success: bool) -> void:
 	lines.append("")
 	lines.append("Pilot rank: [b]%s[/b]  ·  %d XP" % [GameState.rank_name(), GameState.progress.xp])
 	debrief_text = "\n".join(lines)
-	ui.show_debrief({"title": title, "failed": crashed or (score == 0), "score": score, "stars": stars, "xp": xp,
+	var accident := accident_report() if crashed else {}
+	ui.show_debrief({"accident": accident, "title": title, "failed": crashed or (score == 0), "score": score, "stars": stars, "xp": xp,
 		"body": "\n".join(lines), "next_id": next_id, "after_id": after_id if after_id != next_id else "", "replay": landed and recorder.poses.size() > 60,
 		"rewind": recorder.can_rewind() and (crashed or score == 0), "review": flight_log.samples.size() > 20})
 	audio.say("Flight complete." if not crashed else "")

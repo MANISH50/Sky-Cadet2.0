@@ -90,6 +90,8 @@ func _ready() -> void:
 	await test_v45_places()
 	await test_v46_shutdown()
 	test_v46_engine_sound()
+	await test_v47_traffic_queue()
+	await test_v47_crash()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -1809,3 +1811,108 @@ func test_v46_engine_sound() -> void:
 	check(AudioManager.SOUND_NAMES == ["Simple", "Louder"] and int(GameState.settings.get("engine_sound", -1)) == 0, "setting: Simple (default) / Louder")
 	for m in res:
 		res[m].a.free()
+
+
+# ============================================================ v4.7
+## High traffic: a row of planes waits at the holding point and takes off one by one,
+## arrivals keep their spacing, and the planes never run into each other.
+func test_v47_traffic_queue() -> void:
+	print("v4.7: traffic levels, queues and spacing")
+	GameState.settings.traffic = 2
+	var f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	if f._brief_open:
+		f.lesson_next()
+	_sim(f, 1.0)
+	var deps: Array = f.traffic.planes.filter(func(p): return p.kind == "departure")
+	var arrs: Array = f.traffic.planes.filter(func(p): return p.kind == "arrival")
+	check(f.traffic.level == 2 and deps.size() >= 3 and arrs.size() >= 1, "high traffic: a row of %d planes waiting to take off and %d on final" % [deps.size(), arrs.size()])
+	var min_gap := INF
+	var took_off := {}
+	var landed_ai := {}
+	var max_ground := 0
+	for i in 60 * 420:
+		f._sim_step(1.0 / 60.0)
+		if i % 30 != 0:
+			continue
+		var ground: Array = f.traffic.planes.filter(func(p): return p.height < 1.0)
+		max_ground = maxi(max_ground, ground.size())
+		for a in ground.size():
+			for b in range(a + 1, ground.size()):
+				min_gap = minf(min_gap, ground[a].fm.pos.distance_to(ground[b].fm.pos))
+		for p in f.traffic.planes:
+			if p.kind == "departure" and p.height > 30.0:
+				took_off[p.callsign] = true
+			if p.kind == "arrival" and p.phase == "rollout":
+				landed_ai[p.callsign] = true
+	check(took_off.size() >= 3, "planes take off one after another", "%d took off, %d landed" % [took_off.size(), landed_ai.size()])
+	check(landed_ai.size() >= 1, "planes land in between", "%d landed" % landed_ai.size())
+	check(min_gap > 45.0, "planes on the ground keep their distance (no bumping)", "closest %.0f m" % min_gap)
+	check(f.monitor.crash_reason == "", "no accident while parked")
+	get_tree().paused = false
+	f.queue_free()
+	await get_tree().process_frame
+	# No traffic: nobody else around.
+	GameState.settings.traffic = 0
+	f = await _spawn({"mode": "free"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	_sim(f, 120.0)
+	check(f.traffic.planes.is_empty(), "no traffic: the sky is empty")
+	get_tree().paused = false
+	f.queue_free()
+	await get_tree().process_frame
+	GameState.settings.traffic = 1
+
+
+func test_v47_crash() -> void:
+	print("v4.7: collisions, crash sequence and the accident report")
+	GameState.settings.traffic = 2
+	var f = await _spawn({"mode": "mission", "id": "M1_first_revenue"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	if f._brief_open:
+		f.lesson_next()
+	_sim(f, 1.0)
+	var kinds := {"Collided with SKY12 on the taxiway": "collision", "Mid-air collision with SKY3": "midair",
+		"Gear-up landing": "belly", "Wingtip struck the runway": "wingtip", "Ditched in the water": "water",
+		"Touched down at 1450 ft/min": "hard", "Flew into terrain": "terrain"}
+	var ok := true
+	for r in kinds:
+		ok = ok and f.classify_crash(r) == kinds[r]
+	check(ok, "crash reasons are sorted into accident types")
+	var info_ok := true
+	for k in ["collision", "midair", "terrain", "offpaved", "hard", "belly", "wingtip", "water"]:
+		var info := f.accident_info(k)
+		info_ok = info_ok and str(info.get("why", "")) != "" and (info.get("avoid", []) as Array).size() >= 2 and not GameState.lesson_by_id(str(info.get("lesson", ""))).is_empty()
+	check(info_ok, "every accident type explains why, how to avoid it, and links a real lesson")
+	var p = f.traffic.planes.filter(func(q): return q.kind == "departure")[0]
+	p.fm.pos = f.fm.pos + Vector3(4, 0, 0)
+	p.fm.on_ground = true
+	p.height = 0.0
+	f._check_traffic()
+	check(f.crash_kind == "collision" and f.crash_seq and not f.finished, "running into another plane on the ground is a collision", "%s: %s" % [f.crash_kind, f.monitor.crash_reason])
+	check(not f.effects.crash_nodes.is_empty() and Engine.time_scale < 1.0 and f.camera.crash_orbit, "the crash plays out in slow motion with smoke and fire")
+	check(p.phase == "wreck", "the other plane stops too")
+	for i in 60 * 4:
+		if f.finished:
+			break
+		f._sim_step(1.0 / 60.0)
+	check(f.finished and Engine.time_scale == 1.0 and f.ui.debrief.visible, "after the crash sequence the accident report opens")
+	var acc: Dictionary = f.accident_report()
+	check(acc.title == "Ground collision" and acc.lesson == "L3_taxi" and (acc.avoid as Array).size() >= 2 and acc.facts.has("ias"), "the report names the accident, the state at impact and a lesson to practise", str(acc.keys()))
+	f.play_crash_replay()
+	check(f.replay.playing, "you can watch the crash again")
+	f.replay.stop()
+	f.ui.set_replay_mode(false)
+	f.rewind(10.0)
+	check(not f.finished and not f.crash_seq and f.crash_kind == "" and f.effects.crash_nodes.is_empty() and Engine.time_scale == 1.0, "rewind clears the wreck and lets you try again")
+	check(f.traffic.planes.filter(func(q): return q.phase == "wreck").is_empty(), "the wrecked plane is removed on rewind")
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	f.queue_free()
+	await get_tree().process_frame
+	GameState.settings.traffic = 1

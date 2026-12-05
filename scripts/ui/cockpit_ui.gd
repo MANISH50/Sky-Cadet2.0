@@ -1029,6 +1029,156 @@ func _build_debrief() -> void:
 	root.add_child(debrief)
 
 
+# ============================================================ crash + accident report
+var _crash_rect: ColorRect
+var _crash_label: Label
+
+## Red flash and a big "CRASH" banner at the moment of impact.
+func crash_flash(reason: String) -> void:
+	if _crash_rect == null:
+		_crash_rect = ColorRect.new()
+		_crash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_crash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		root.add_child(_crash_rect)
+		_crash_label = Label.new()
+		_crash_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_crash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_crash_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_crash_label.add_theme_font_size_override("font_size", 44)
+		_crash_label.add_theme_constant_override("outline_size", 12)
+		_crash_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+		_crash_label.add_theme_color_override("font_color", Color(1, 0.35, 0.25))
+		root.add_child(_crash_label)
+	var vs := root.get_viewport_rect().size
+	_crash_rect.visible = true
+	_crash_label.visible = true
+	_crash_rect.color = Color(1, 0.1, 0.05, 0.55)
+	_crash_label.text = "CRASH\n" + reason
+	_crash_label.position = Vector2(vs.x * 0.15, vs.y * 0.18)
+	_crash_label.size = Vector2(vs.x * 0.7, 160)
+	_crash_rect.move_to_front()
+	_crash_label.move_to_front()
+	instructor.visible = false
+	finish_button.visible = false
+	var tw := create_tween()
+	tw.tween_property(_crash_rect, "color:a", 0.12, 0.9)
+
+
+func crash_flash_clear() -> void:
+	if _crash_rect:
+		_crash_rect.visible = false
+		_crash_label.visible = false
+
+
+func _acc_label(text: String, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+func _acc_section(parent: Control, heading: String) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	box.add_child(_acc_label(heading, 20, Color(1, 0.62, 0.45)))
+	parent.add_child(box)
+	return box
+
+
+## The premium accident report: case card, the plane's state at impact, the chain of events,
+## why it happened and how to avoid it next time.
+func _accident_view(vb: VBoxContainer, acc: Dictionary) -> void:
+	var head := PanelContainer.new()
+	var hs := StyleBoxFlat.new()
+	hs.bg_color = Color(0.55, 0.06, 0.05)
+	hs.set_corner_radius_all(10)
+	hs.content_margin_left = 18
+	hs.content_margin_right = 18
+	hs.content_margin_top = 8
+	hs.content_margin_bottom = 8
+	head.add_theme_stylebox_override("panel", hs)
+	var hh := HBoxContainer.new()
+	head.add_child(hh)
+	var t1 := _acc_label("ACCIDENT REPORT", 30, Color(1, 1, 1))
+	t1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hh.add_child(t1)
+	hh.add_child(_acc_label("Case %s" % acc.get("case", ""), 22, Color(1, 0.8, 0.75)))
+	vb.add_child(head)
+	vb.add_child(_acc_label(str(acc.get("title", "")).to_upper(), 34, Color(1, 0.4, 0.3)))
+	vb.add_child(_acc_label(str(acc.get("reason", "")), 22, Color(0.92, 0.92, 0.95)))
+	# State at impact: a row of tiles.
+	var f: Dictionary = acc.get("facts", {})
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	var tiles := [
+		["SPEED", "%d kt" % int(f.get("ias", 0))], ["DOWN RATE", "%d ft/min" % int(-float(f.get("vs", 0)))],
+		["BANK", "%d°" % int(absf(float(f.get("bank", 0))))], ["PITCH", "%+d°" % int(f.get("pitch", 0))],
+		["GEAR / FLAPS", "%s / %d°" % [f.get("gear", "-"), int(f.get("flaps", 0))]], ["THRUST", "%d%%" % int(f.get("thrust", 0))],
+	]
+	for tdata in tiles:
+		var tile := PanelContainer.new()
+		var ts := StyleBoxFlat.new()
+		ts.bg_color = Color(0.12, 0.13, 0.17)
+		ts.border_color = Color(0.6, 0.2, 0.15)
+		ts.set_border_width_all(2)
+		ts.set_corner_radius_all(8)
+		ts.content_margin_left = 10
+		ts.content_margin_right = 10
+		ts.content_margin_top = 4
+		ts.content_margin_bottom = 4
+		tile.add_theme_stylebox_override("panel", ts)
+		tile.custom_minimum_size = Vector2(150, 0)
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 0)
+		tv.add_child(_acc_label(tdata[0], 15, Color(0.65, 0.68, 0.75)))
+		tv.add_child(_acc_label(tdata[1], 24, Color(1, 1, 1)))
+		tile.add_child(tv)
+		grid.add_child(tile)
+	vb.add_child(_acc_label("THE PLANE AT IMPACT", 20, Color(1, 0.62, 0.45)))
+	vb.add_child(grid)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 24)
+	vb.add_child(cols)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.custom_minimum_size = Vector2(470, 0)
+	cols.add_child(left)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.custom_minimum_size = Vector2(470, 0)
+	cols.add_child(right)
+	var chain := _acc_section(left, "WHAT HAPPENED")
+	for c in acc.get("chain", []):
+		var tt := float(c.t)
+		var stamp := "T%+ds" % int(roundf(tt)) if absf(tt) >= 0.5 else "IMPACT"
+		chain.add_child(_acc_label("%s   %s" % [stamp, c.text], 18, Color(0.85, 0.87, 0.92)))
+	chain.add_child(_acc_label("IMPACT   " + str(acc.get("reason", "")), 18, Color(1, 0.45, 0.35)))
+	var why := _acc_section(right, "WHY IT HAPPENED")
+	why.add_child(_acc_label(str(acc.get("why", "")), 18, Color(0.88, 0.9, 0.95)))
+	var avoid := _acc_section(right, "HOW TO AVOID IT")
+	for a in acc.get("avoid", []):
+		avoid.add_child(_acc_label("✔  " + str(a), 18, Color(0.6, 1, 0.7)))
+
+
+func _accident_buttons(hb: HBoxContainer, acc: Dictionary) -> void:
+	var specs := [["Watch the crash", func(): w.play_crash_replay()], ["Rewind 10 s & retry", func(): w.rewind(10.0)]]
+	var lid := str(acc.get("lesson", ""))
+	if lid != "" and lid != str(GameState.session.get("id", "")):
+		specs.append(["Practise: " + str(acc.get("lesson_title", lid)), func(): get_tree().paused = false; GameState.start_lesson(lid)])
+	specs.append(["Fly Again", func(): w.restart()])
+	specs.append(["Main Menu", func(): GameState.go_to_menu()])
+	for sp in specs:
+		var b := Button.new()
+		b.text = sp[0]
+		b.custom_minimum_size = Vector2(200, 66)
+		b.pressed.connect(sp[1])
+		hb.add_child(b)
+
+
 func show_debrief(data: Dictionary) -> void:
 	for c in debrief.get_children():
 		c.queue_free()
@@ -1036,6 +1186,18 @@ func show_debrief(data: Dictionary) -> void:
 	vb.add_theme_constant_override("separation", 8)
 	vb.custom_minimum_size = Vector2(980, 0)
 	debrief.add_child(vb)
+	crash_flash_clear()
+	var acc: Dictionary = data.get("accident", {})
+	if not acc.is_empty():
+		vb.custom_minimum_size = Vector2(1040, 0)
+		_accident_view(vb, acc)
+		var ahb := HBoxContainer.new()
+		ahb.alignment = BoxContainer.ALIGNMENT_CENTER
+		ahb.add_theme_constant_override("separation", 14)
+		vb.add_child(ahb)
+		_accident_buttons(ahb, acc)
+		_show_debrief_panel()
+		return
 	var title := Label.new()
 	title.text = data.title
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1102,6 +1264,10 @@ func show_debrief(data: Dictionary) -> void:
 	menu.custom_minimum_size = Vector2(240, 70)
 	menu.pressed.connect(func(): GameState.go_to_menu())
 	hb.add_child(menu)
+	_show_debrief_panel()
+
+
+func _show_debrief_panel() -> void:
 	debrief.visible = true
 	dim.visible = true
 	highlight.target_id = ""

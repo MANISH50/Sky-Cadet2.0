@@ -71,6 +71,11 @@ func chime(kind: String) -> void:
 		"thunder":
 			for i in 6:
 				_tones.append([45.0 + i * 7.0, 0.18, 0.35 - i * 0.04])
+		"impact":
+			# Deep crunch and rumble (the limiter keeps it speaker-safe).
+			_tones.append([62.0, 0.25, 0.55]); _tones.append([48.0, 0.45, 0.5]); _tones.append([38.0, 0.7, 0.4])
+			for i in 5:
+				_tones.append([30.0 + i * 4.0, 0.2, 0.3 - i * 0.05])
 		"click":
 			_tones.append([2000.0, 0.015, 0.2])
 		"stall":

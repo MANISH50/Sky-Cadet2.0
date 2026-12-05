@@ -12,6 +12,13 @@ var _timers := {}
 var _rng := RandomNumberGenerator.new()
 var _callsign_n := 300
 const AI_CALLSIGNS := ["Coastal", "Blue Gull", "Sunline", "Northair", "Islander"]
+const LEVEL_NAMES := ["No traffic", "Less traffic", "High traffic"]
+var level := 1               # 0 none, 1 less (a few planes), 2 high (planes queue to take off and land)
+var player_ready_t := -1.0   # sim time the player reported ready for departure (-1 = not yet)
+var _t := 0.0
+var _seeded := false
+const QUEUE_GAP := 70.0      # metres kept behind the plane ahead on the taxiway
+const ARRIVAL_GAP := 7500.0  # metres between planes on final (high traffic)
 
 
 class AIPlane:
@@ -32,6 +39,9 @@ class AIPlane:
 	var callsign := ""
 	var label: Label3D
 	var type_id := "SC-320"
+	var hold_since := -1.0    # sim time it reached the holding point
+	var stopped := false      # waiting behind another plane
+	var radius := 17.0        # half the wingspan (collision size), metres
 
 
 func setup(flight) -> void:
@@ -45,6 +55,9 @@ func setup(flight) -> void:
 
 
 func max_planes() -> int:
+	match level:
+		0: return 0
+		2: return Quality.pick(5, 7, 9)
 	return Quality.pick(1, 2, 3)
 
 
@@ -78,6 +91,38 @@ func runway_occupied(code: String) -> bool:
 	return false
 
 
+## High traffic: an AI plane that was waiting at its holding point before the player called
+## ready goes first ("number 2 for departure").
+func departure_ahead(code: String) -> bool:
+	if not conflicts:
+		return false
+	for p in planes:
+		if p.airport.code == code and p.kind == "departure":
+			if p.phase in ["lineup"] or (p.phase == "takeoff" and p.height < 30.0):
+				return true
+			if p.phase == "holding" and _goes_before_player(p):
+				return true
+	return false
+
+
+func _goes_before_player(p: AIPlane) -> bool:
+	return level == 2 and p.hold_since >= 0.0 and (player_ready_t < 0.0 or p.hold_since < player_ready_t)
+
+
+## Planes to land and to take off before the player: {land, depart}.
+func queue_ahead(code: String) -> Dictionary:
+	var land := 0
+	var dep := 0
+	for p in planes:
+		if p.airport.code != code:
+			continue
+		if p.kind == "arrival" and p.phase in ["final", "flare", "rollout"] and (p.phase != "final" or p.along > -9000.0):
+			land += 1
+		elif p.kind == "departure" and (p.phase == "lineup" or (p.phase == "takeoff" and p.height < 30.0) or (p.phase == "holding" and _goes_before_player(p))):
+			dep += 1
+	return {"land": land, "depart": dep}
+
+
 func nearest_arrival_nm(code: String) -> float:
 	var best := 99.0
 	for p in planes:
@@ -90,8 +135,12 @@ func nearest_arrival_nm(code: String) -> float:
 ## The player says "ready" at the holding point: a landing plane still far out goes around
 ## so the player goes first (keeps the wait short).
 func player_ready(code: String) -> void:
+	if player_ready_t < 0.0:
+		player_ready_t = _t
+	# High traffic: planes close in on final still land first; further out they wait.
+	var limit := -9000.0 if level == 2 else -1000.0
 	for p in planes.duplicate():
-		if p.airport.code == code and p.kind == "arrival" and p.phase == "final" and p.along < -1000.0:
+		if p.airport.code == code and p.kind == "arrival" and p.phase == "final" and p.along < limit:
 			_radio(p.airport, "", p.airport.airport_name + " Tower: " + p.callsign + ", extend downwind, departure first.")
 			_remove(p)
 
@@ -111,6 +160,9 @@ func runway_free_eta(code: String) -> float:
 				eta = maxf(eta, to_exit / maxf((p.speed + 30.0) * 0.5, 30.0) + 2.0)
 			"lineup":
 				eta = maxf(eta, 30.0)
+			"holding":
+				if p.kind == "departure" and _goes_before_player(p):
+					eta = maxf(eta, 40.0)
 			"takeoff":
 				if p.height < 30.0:
 					eta = maxf(eta, maxf(3.0, (75.0 - p.speed) / 2.4))
@@ -126,22 +178,31 @@ func blocking_name(code: String) -> String:
 
 
 func update(dt: float) -> void:
+	_t += dt
+	if level == 0:
+		for p in planes.duplicate():
+			_remove(p)
+	if level == 2 and not _seeded:
+		_seeded = true
+		_seed_queue(w.origin_ap)
 	for code in w.world.airports:
 		var ap: Airport = w.world.airports[code]
-		if not _player_near(ap, 30000.0):
+		if level == 0 or not _player_near(ap, 30000.0):
 			continue
 		# No new arrivals while the player waits at the holding point.
-		if w.at_hold_point and w.origin.code == code and w.fm.on_ground and not w.monitor.took_off:
+		if level == 1 and w.at_hold_point and w.origin.code == code and w.fm.on_ground and not w.monitor.took_off:
 			_timers[code + "_arr"] = maxf(_timers[code + "_arr"], 30.0)
 		_timers[code + "_arr"] -= dt
 		_timers[code + "_dep"] -= dt
 		if _timers[code + "_arr"] <= 0.0:
-			_timers[code + "_arr"] = _rng.randf_range(160.0, 260.0)
-			if planes.size() < max_planes():
+			_timers[code + "_arr"] = _rng.randf_range(160.0, 260.0) if level == 1 else _rng.randf_range(95.0, 140.0)
+			if planes.size() < max_planes() and _arrival_slot_free(ap):
 				_spawn_arrival(ap)
+			elif level == 2:
+				_timers[code + "_arr"] = 15.0
 		if _timers[code + "_dep"] <= 0.0:
-			_timers[code + "_dep"] = _rng.randf_range(200.0, 320.0)
-			if planes.size() < max_planes():
+			_timers[code + "_dep"] = _rng.randf_range(200.0, 320.0) if level == 1 else _rng.randf_range(45.0, 75.0)
+			if planes.size() < max_planes() and _departures_at(ap) < 3:
 				_spawn_departure(ap)
 	for p in planes.duplicate():
 		_step_plane(p, dt)
@@ -219,6 +280,7 @@ func _new_plane(ap: Airport, kind: String) -> AIPlane:
 	p.visual.parked = true
 	p.visual.livery = lv
 	p.visual.spec_visual = spec.get("visual", {})
+	p.radius = 17.0 * float(p.visual.spec_visual.get("scale", 1.0))
 	add_child(p.visual)
 	p.label = _make_label(Color(1.0, 0.95, 0.6))
 	p.visual.add_child(p.label)
@@ -230,6 +292,72 @@ func _new_plane(ap: Airport, kind: String) -> AIPlane:
 	p.callsign = "%s %d" % [lv.name, _callsign_n % 900 + 100]
 	planes.append(p)
 	return p
+
+
+## High traffic: a new arrival only when the plane ahead on final is far enough ahead, and
+## never just in front of the player on the same final.
+func _arrival_slot_free(ap: Airport) -> bool:
+	if level != 2:
+		return true
+	for p in planes:
+		if p.airport == ap and p.kind == "arrival" and p.phase == "final" and p.along < -15000.0 + ARRIVAL_GAP:
+			return false
+	var pl := _player_final_along(ap)
+	if pl < -11000.0:
+		return false
+	return true
+
+
+## Player's distance along the final (metres from the threshold, negative before it), or INF.
+func _player_final_along(ap: Airport) -> float:
+	if w.fm.on_ground:
+		return INF
+	var l: Vector3 = ap.to_local(w.fm.pos)
+	var along: float = l.x + ap.runway_length / 2.0
+	if along > -18000.0 and along < 200.0 and absf(l.z) < 2500.0 and w.fm.agl_ft < 5000.0:
+		return along
+	return INF
+
+
+func _departures_at(ap: Airport) -> int:
+	var n := 0
+	for p in planes:
+		if p.airport == ap and p.kind == "departure" and p.phase in ["taxi", "holding", "lineup"]:
+			n += 1
+	return n
+
+
+## High traffic: start with a row of planes waiting to take off and one on final.
+func _seed_queue(ap: Airport) -> void:
+	if ap == null:
+		return
+	var hl := ap.runway_length / 2.0
+	var hx := -hl + 50.0
+	var spots := [Vector3(hx, 0, 75.0), Vector3(hx, 0, 75.0 + QUEUE_GAP), Vector3(hx + QUEUE_GAP, 0, ap.taxi_offset)]
+	for i in spots.size():
+		var p := _new_plane(ap, "departure")
+		var at: Vector3 = spots[i]
+		p.along = at.x + hl
+		p.cross = at.z
+		p.fm.flaps_deg = 5.0
+		p.fm.gear_pos = 1.0
+		p.sys.landing_lights = false
+		if i == 0:
+			p.phase = "holding"
+			p.heading = 0.0
+			p.hold_since = 0.0
+		else:
+			p.phase = "taxi"
+			p.heading = 0.0 if i == 1 else 270.0
+			p.path = [Vector3(hx, 0, 75.0)] if i == 1 else [Vector3(hx, 0, ap.taxi_offset), Vector3(hx, 0, 75.0)]
+		_step_plane(p, 0.0)
+	var a := _new_plane(ap, "arrival")
+	a.phase = "final"
+	a.along = -9000.0
+	a.speed = 72.0
+	a.height = Guidance.GS_TAN * (9000.0 + 300.0)
+	a.fm.flaps_deg = 30.0
+	a.fm.gear_pos = 1.0
 
 
 func _spawn_arrival(ap: Airport) -> void:
@@ -244,14 +372,32 @@ func _spawn_arrival(ap: Airport) -> void:
 
 
 func _spawn_departure(ap: Airport) -> void:
+	var hl := ap.runway_length / 2.0
+	var path: Array = []
+	var hdg := 90.0
+	if level == 2:
+		# High traffic: join the queue for holding point A1 (the player's queue too).
+		var hx := -hl + 50.0
+		var sx := ap.apron_center.x - 200.0
+		path = [Vector3(sx, 0, ap.taxi_offset), Vector3(hx, 0, ap.taxi_offset), Vector3(hx, 0, 75.0)]
+		hdg = 270.0
+		# Not on top of the player or another plane.
+		var sp: Vector3 = ap.to_global(path[0])
+		if Vector2(sp.x - w.fm.pos.x, sp.z - w.fm.pos.z).length() < 150.0:
+			return
+		for q in planes:
+			if q.airport == ap and Vector2(q.along - hl - sx, q.cross - ap.taxi_offset).length() < QUEUE_GAP * 1.5:
+				return
+	else:
+		var x := 0.0   # A3 midfield intersection
+		path = [Vector3(x - 260.0, 0, ap.taxi_offset), Vector3(x, 0, ap.taxi_offset), Vector3(x, 0, 75.0)]
 	var p := _new_plane(ap, "departure")
 	p.phase = "taxi"
-	var x := 0.0   # A3 midfield intersection
-	p.path = [Vector3(x - 260.0, 0, ap.taxi_offset), Vector3(x, 0, ap.taxi_offset), Vector3(x, 0, 75.0)]
+	p.path = path
 	var start: Vector3 = p.path[0]
-	p.along = start.x + ap.runway_length / 2.0
+	p.along = start.x + hl
 	p.cross = start.z
-	p.heading = 90.0
+	p.heading = hdg
 	p.speed = 0.0
 	p.fm.flaps_deg = 5.0
 	p.fm.gear_pos = 1.0
@@ -291,7 +437,7 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 			p.pitch = 2.5
 			p.heading = 90.0
 			# Go around if the player is on the runway or on a closer final.
-			if p.along > -4000.0 and p.along < -400.0 and (_player_on_runway(ap) or (_player_on_final(ap) and ap.to_local(w.fm.pos).x + hl > p.along)):
+			if p.along > -4000.0 and p.along < -400.0 and (_player_on_runway(ap) or (_player_on_final(ap) and ap.to_local(w.fm.pos).x + hl > p.along) or _ai_on_runway(ap, p)):
 				p.phase = "goaround"
 				_radio(ap, "", ap.airport_name + " Tower: " + p.callsign + ", go around, runway occupied.")
 			elif p.along > 0.0:
@@ -307,12 +453,12 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 			p.pitch = maxf(0.0, p.pitch - 2.0 * dt)
 			p.fm.spoilers = 1.0
 			p.sys.reverse = p.speed > 35.0
-			p.speed = maxf(30.0, p.speed - 5.0 * dt)   # firm braking, then roll to the high-speed exit
+			p.speed = maxf(30.0 if level != 2 else 38.0, p.speed - 5.0 * dt)   # firm braking, then roll to the high-speed exit
 			p.along += p.speed * dt
 			# Leave the runway at the first exit ahead once slow (midfield A3, else the end).
 			# First exit ahead: A2 (one third), A3 (midfield) or the end.
-			var exit_x := 0.0 if p.along < hl - 10.0 else hl - 50.0
-			if p.along >= exit_x + hl - 15.0 and p.speed <= 31.0 or p.along >= ap.runway_length - 60.0:
+			var exit_x := 0.0 if p.along < hl - 10.0 and level != 2 else hl - 50.0
+			if p.along >= exit_x + hl - 15.0 and (p.speed <= 31.0 or level == 2) or p.along >= ap.runway_length - 60.0:
 				p.phase = "taxi"
 				p.fm.spoilers = 0.0
 				p.sys.reverse = false
@@ -336,12 +482,16 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 					return
 				p.phase = "holding"
 				p.speed = 0.0
+				p.hold_since = _t
 		"holding":
 			p.heading = 0.0
 			p.wait += dt
-			var clear := not _player_on_runway(ap) and not _player_on_final(ap) and not _ai_landing_soon(ap)
+			var clear := not _player_on_runway(ap) and not _player_on_final(ap) and not _ai_landing_soon(ap) and not _ai_on_runway(ap, p)
 			if (w.atc.state == ATC.S.TAKEOFF or w.atc.takeoff_pending) and w.fm.on_ground and w.origin.code == ap.code and not w.monitor.took_off:
-				clear = false   # the player is cleared, or waiting: the player goes first
+				# The player is cleared or waiting: the player goes first - unless (high traffic)
+				# this plane was here first and the player has not been cleared yet.
+				if w.atc.state == ATC.S.TAKEOFF or not _goes_before_player(p):
+					clear = false
 			if clear and p.wait > 8.0:
 				p.phase = "lineup"
 				p.path = [Vector3(p.along - hl + 25.0, 0, 20.0), Vector3(p.along - hl + 60.0, 0, 0.0)]
@@ -369,6 +519,16 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 	p.visual.update_from(p.fm, p.sys, dt)
 
 
+## Another AI plane on the runway (lining up, taking off low or rolling out).
+func _ai_on_runway(ap: Airport, except: AIPlane) -> bool:
+	for q in planes:
+		if q == except or q.airport != ap:
+			continue
+		if q.phase in ["lineup", "rollout", "flare"] or (q.phase == "takeoff" and q.height < 30.0):
+			return true
+	return false
+
+
 func _ai_landing_soon(ap: Airport) -> bool:
 	for p in planes:
 		if p.airport == ap and p.kind == "arrival" and p.phase in ["final", "flare", "rollout"] and p.along > -6000.0:
@@ -383,6 +543,15 @@ func _follow_path(p: AIPlane, dt: float, speed: float) -> bool:
 		return true
 	var target: Vector3 = p.path[0]
 	var cur := Vector3(p.along - hl, 0, p.cross)
+	# Keep a gap behind the plane ahead (and behind the player): a queue on the taxiway.
+	p.stopped = _blocked_ahead(p, cur)
+	if p.stopped:
+		p.speed = move_toward(p.speed, 0.0, 4.0 * dt)
+		p.fm.steer_angle = 0.0
+		var step0 := FlightModel.heading_vector(deg_to_rad(p.heading)) * p.speed * dt
+		p.along += step0.x
+		p.cross += step0.z
+		return false
 	var to := target - cur
 	to.y = 0.0
 	var d := to.length()
@@ -397,6 +566,32 @@ func _follow_path(p: AIPlane, dt: float, speed: float) -> bool:
 	p.cross += step.z
 	p.fm.steer_angle = deg_to_rad(clampf(wrapf(desired - p.heading, -180, 180), -40, 40))
 	return false
+
+
+## True when another plane (or the player) is just ahead on the ground.
+func _blocked_ahead(p: AIPlane, cur: Vector3) -> bool:
+	var hl := p.airport.runway_length / 2.0
+	var fwd := FlightModel.heading_vector(deg_to_rad(p.heading))
+	for q in planes:
+		if q == p or q.airport != p.airport or q.height > 1.0:
+			continue
+		var rel := Vector3(q.along - hl, 0, q.cross) - cur
+		if _in_front(rel, fwd, QUEUE_GAP):
+			return true
+	if w.fm.on_ground:
+		var rel2: Vector3 = p.airport.to_local(w.fm.pos) - cur
+		rel2.y = 0.0
+		if _in_front(rel2, fwd, QUEUE_GAP + 10.0):
+			return true
+	return false
+
+
+static func _in_front(rel: Vector3, fwd: Vector3, gap: float) -> bool:
+	var ahead := rel.dot(fwd)
+	if ahead <= 1.0 or ahead > gap:
+		return false
+	var side := (rel - fwd * ahead).length()
+	return side < 25.0
 
 
 # ================================================================== apron vehicles

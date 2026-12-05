@@ -41,6 +41,40 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Traffic, queues, TCAS and accidents (v4.7)
+
+Other planes now share the airport with you, and mistakes have real consequences.
+
+- **Traffic setting** (Settings → Traffic, used by passenger flights and free flight):
+  - **None**: an empty sky.
+  - **Less**: a few planes come and go, as before.
+  - **High**: a busy airport.
+    - Up to 9 planes (fewer on low graphics quality).
+    - A row of planes waits at the holding point, and you join the end of the line.
+    - Arrivals land one after another between the departures.
+- **Your turn**: ATC tells you your place in the line, for example "Number 3 for departure: 1 landing and 1 departing ahead of you". The coach says "Wait your turn" until the runway is yours.
+- **Plane ahead**:
+  - On the ground, the coach warns when another plane is close in front and tells you to brake.
+  - Auto-taxi slows down and stops behind the plane in front.
+  - The AI planes also stop behind each other and behind you.
+- **TCAS** in the air:
+  - "TRAFFIC, TRAFFIC" when another plane is close.
+  - "CLIMB, CLIMB" or "DESCEND, DESCEND" when a collision is near, with a hand showing the move and DO IT FOR ME.
+  - "Clear of conflict" when the danger has passed.
+- **ATC go-around**: if the runway is still busy when you are on short final, the tower orders "Go around". The coach shows TOGA.
+- **Penalties**: entering the runway without a clearance (runway incursion) and landing on an occupied runway.
+- **Accidents**: hitting another plane on the ground, a mid-air collision, flying into terrain, leaving the paved surface, a very hard landing, a gear-up landing, a wingtip strike and landing in the water. Each accident plays out like this:
+  1. A red flash and a CRASH banner, impact sound, vibration and a camera shake.
+  2. A few seconds of slow motion with the camera circling the wreck. The effects depend on the accident: a fireball and black smoke, sparks and grey smoke for a belly slide, or spray and steam on water. In a collision, the other plane stops too.
+  3. An **Accident Report** with:
+     - the case number and type of accident;
+     - the plane at impact: speed, down rate, bank, pitch, gear and flaps, thrust;
+     - **what happened**, a timeline of the last minute;
+     - **why it happened**;
+     - **how to avoid it**.
+  4. Buttons: **Watch the crash** (replay of the last 20 s), **Rewind 10 s & retry**, **Practise** (the lesson that trains that skill), Fly Again and Main Menu.
+- Lessons keep the light traffic, so learning stays calm.
+
 ## Park, shut down and secure the plane (v4.6)
 
 A flight now ends the way it does for real pilots: parked at the gate with everything switched off.

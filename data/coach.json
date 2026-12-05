@@ -1,5 +1,57 @@
 [
  {
+  "id": "r_tcas_climb",
+  "kind": "recover",
+  "when": "not f.on_ground and w.tcas == 'CLIMB'",
+  "text": "TCAS: CLIMB! Another plane is close below you. Drag the stick DOWN to climb now.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "nose_up"
+  },
+  "do": "tcas",
+  "why": "TCAS is the anti-collision system: it talks to the other plane's TCAS and tells one pilot to climb and the other to descend. Always do what TCAS says - even if ATC says something else."
+ },
+ {
+  "id": "r_tcas_desc",
+  "kind": "recover",
+  "when": "not f.on_ground and w.tcas == 'DESCEND'",
+  "text": "TCAS: DESCEND! Another plane is close above you. Drag the stick UP gently to go down now.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "nose_down"
+  },
+  "do": "tcas",
+  "why": "TCAS tells the two planes to move apart in opposite directions. Follow it straight away and smoothly."
+ },
+ {
+  "id": "r_atc_ga",
+  "kind": "recover",
+  "when": "w.atc_go_around and not w.go_around_active and not f.on_ground",
+  "text": "ATC says GO AROUND - the runway is blocked! Slide THRUST all the way UP (TOGA).",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "up"
+  },
+  "do": "toga",
+  "target": 1.0,
+  "why": "Never land on a runway with another plane on it. Going around is normal and safe: full power, nose up, climb, and come back for another try."
+ },
+ {
+  "id": "r_traffic_ahead",
+  "kind": "recover",
+  "when": "f.on_ground and w.traffic_ahead_m < 130 and f.gs_kt > 3",
+  "text": "Plane ahead! Hold BRAKES and stop behind it.",
+  "highlight": "brakes",
+  "gesture": {
+   "type": "hold"
+  },
+  "do": "brake",
+  "why": "On the ground, keep at least one plane length behind the plane in front. Its jet blast is strong, and you can't see your wingtips from the cockpit."
+ },
+ {
   "id": "r_taxi_fast",
   "kind": "recover",
   "when": "f.on_ground and not w.on_runway and f.gs_kt > 30 and s.throttle > 0.05 and not s.reverse",
@@ -340,6 +392,13 @@
   "when": "w.shutting_down",
   "text": "Securing the plane...",
   "highlight": ""
+ },
+ {
+  "id": "s_queue_wait",
+  "kind": "wait",
+  "when": "f.on_ground and w.traffic_ahead_m < 170 and f.gs_kt <= 3 and w.taxiing",
+  "text": "You are in the queue behind {ahead}. Wait here - when it moves, follow it.",
+  "highlight": "nd"
  },
  {
   "id": "s_bat",
