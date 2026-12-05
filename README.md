@@ -41,6 +41,38 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## A real flight deck in every plane (v4.8)
+
+Four research passes looked at the 3D cockpit and camera, the 2D panel, how the planes differ, and the sound, radio and crew. The goal: it should feel like you are sitting in the left seat, not playing a game.
+
+- **You sit in a real cockpit.** Each plane has a 3D flight deck around your eye: the glareshield with the autopilot panel (FCU) above the screens, window frames and posts, rounded corners on the regional planes, a standby compass that turns with the heading, sun visors, and wipers that sweep in the rain. Below the glareshield you see your own sidestick (SC-320, SC-350) or yoke (SC-T72, SC-190). The default view puts the horizon in the middle of the windscreen.
+- **Each plane has its own deck** (`data/aircraft.json` → `flight_deck`):
+  - SC-320: blue-grey panel, THRUST quadrant IDLE / CL / FLX / TOGA, "Retard" call.
+  - SC-T72: warm brown cockpit with thick frames, POWER levers FI / CLB / MCT / TO, single strobe.
+  - SC-190: navy cockpit with big windows, IDLE / CLB / MCT / TO.
+  - SC-350: charcoal deck with the black painted window mask and a double strobe.
+- **The panel is hardware.** Painted metal plates with screws, dark glass bezels around the screens, and engraved labels. The thrust levers sit in a slotted quadrant with gates, the flap handle is a wing-shaped knob, the speedbrake is a paddle, and the buttons are real caps with lit legends. At night the panel dims and the labels glow warm.
+- **Your head moves like a pilot's.** You are pushed back on the takeoff run, dip at touchdown and feel runway bumps. The setting **Head movement** has three choices: Off, Normal and Strong.
+- **Calmer overlays.** Mission, trip and callout text sits in small smoked-glass boxes instead of floating outlined text. Traffic labels are smaller. In outside views the controls dim and the status line shows IAS / ALT / V/S / HDG.
+- **Flight deck sounds**:
+  - switch clicks and lever detent clunks;
+  - the gear lever, the gear motor and the lock thunk;
+  - airflow roar from the gear, flaps and spoilers;
+  - the flap motor;
+  - the touchdown thump and tyre chirp, then the nose wheel;
+  - runway joints;
+  - the avionics fan when the battery is on.
+
+  All of these stay inside the speaker-safe limiter.
+- **Radio and crew:**
+  - The radio has a key click and static before ATC speaks, and a squelch tail after.
+  - ATC uses real phrases: "report ready for taxi", "hold position".
+  - The first officer calls 100 knots, V1, Rotate and Positive rate; these show as `FO:` subtitles.
+  - The cabin crew calls "boarding complete", "cabin secure" and "doors disarmed", each with the cabin chime.
+- **Outside:** the turboprop has six-blade propellers that blur into a disc at power, and it no longer shows jet reverser sleeves.
+
+Tests: `test_v48_flight_deck`.
+
 ## Traffic, queues, TCAS and accidents (v4.7)
 
 Other planes now share the airport with you, and mistakes have real consequences.

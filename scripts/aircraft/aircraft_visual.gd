@@ -509,10 +509,10 @@ func _build_cockpit_interior() -> void:
 	_band(pl - 25.0, pr + 25.0, ge - 0.6, ge, edge, DECK_D * 0.94)
 	_band(pl - 25.0, pr + 25.0, te, te + 30.0, glare, DECK_D * 1.02)
 	# Autopilot panel (FCU) on the coaming, centred between the pilots, with live readouts.
-	_band(post - 13.0, post + 13.0, ge - 6.5, ge - 1.2, panel, DECK_D * 0.93, 13.0)
+	_band(post - 17.0, post + 17.0, ge - 6.5, ge - 1.2, panel, DECK_D * 0.93, 11.0)
 	_fcu_label = Label3D.new()
 	_fcu_label.font_size = 40
-	_fcu_label.pixel_size = 0.00038
+	_fcu_label.pixel_size = 0.0003
 	_fcu_label.modulate = Color(1.0, 0.68, 0.2)
 	_fcu_label.outline_size = 0
 	_fcu_label.shaded = false
@@ -559,8 +559,8 @@ func _build_cockpit_interior() -> void:
 	# Standby compass on top of the centre post.
 	_box(Vector3(0.05, 0.035, 0.04), frame, _at(post, te - 1.6, DECK_D * 0.97), Vector3.ZERO, _deck, LAYER_COCKPIT)
 	_compass = Label3D.new()
-	_compass.font_size = 32
-	_compass.pixel_size = 0.0003
+	_compass.font_size = 64
+	_compass.pixel_size = 0.00015
 	_compass.modulate = Color(0.95, 0.95, 0.9)
 	_compass.shaded = false
 	_compass.outline_size = 0
