@@ -237,6 +237,7 @@ func _ready() -> void:
 	audio = AudioManager.new()
 	audio.w = self
 	add_child(audio)
+	Lever.on_detent = audio.sfx.bind("detent", 1.0)
 	apply_settings()
 
 	_apply_start(start)
@@ -694,6 +695,7 @@ func _sim_step(dt: float) -> void:
 		finish_flight(eval_condition(str(data.goal)))
 		return
 	_shutdown_watch(dt)
+	_cabin_calls(dt)
 	for m in _messages:
 		m.t -= dt
 	_messages = _messages.filter(func(m): return m.t > 0.0)
@@ -838,6 +840,28 @@ func shutdown_missed() -> Array:
 	return out
 
 
+## The cabin crew talks to the flight deck: a chime and a short line, like the interphone.
+var _cabin := {}
+var _taxi_time := 0.0
+
+func cabin_call(text: String) -> void:
+	audio.chime("cabin")
+	ui.toast("CABIN: " + text)
+
+
+func _cabin_calls(dt: float) -> void:
+	if mode != "mission" or not fm.on_ground or monitor.took_off:
+		return
+	if sys.beacon and not _cabin.has("boarded"):
+		_cabin["boarded"] = true
+		cabin_call("Boarding complete, all doors closed.")
+	if fm.gs_kt > 3.0:
+		_taxi_time += dt
+	if _taxi_time > 20.0 and not _cabin.has("secure"):
+		_cabin["secure"] = true
+		cabin_call("Cabin secure for take-off.")
+
+
 ## Watches the shutdown for mistakes and connects the jet bridge when the passengers can leave.
 func _shutdown_watch(_dt: float) -> void:
 	if not landed or not fm.on_ground:
@@ -846,8 +870,7 @@ func _shutdown_watch(_dt: float) -> void:
 	if shutting_down and not _bridge_on and not sys.seatbelt_sign and sys.engines_stopped and dest_ap:
 		_bridge_on = true
 		dest_ap.set_bridge(true)
-		audio.chime("cabin")
-		ui.toast("The jet bridge is connecting - the passengers are leaving.")
+		cabin_call("Doors disarmed. The jet bridge is connecting - the passengers are leaving.")
 	var now := {"f0": sys.eng1_fuel, "f1": sys.eng2_fuel, "bcn": sys.beacon, "bat": sys.battery}
 	if not _sd_prev.is_empty():
 		for k in ["f0", "f1"]:
@@ -968,8 +991,10 @@ func _auto_retard() -> void:
 		_auto_retarded = true
 		ap.athr_on = false
 		sys.throttle = 0.0
-		ui.show_callout("Retard")
-		audio.say("Retard", true)
+		# Only the planes that really call it (Airbus-style autothrust) say "Retard".
+		if bool(spec.get("flight_deck", {}).get("retard", true)):
+			ui.show_callout("Retard")
+			audio.say("Retard", true)
 	# Go-around: TOGA while low on the approach. The guide then climbs straight ahead instead
 	# of showing the glide path, until safely up high.
 	if not fm.on_ground and landing_phase and fm.agl_ft < 1500.0 and sys.throttle > 0.95 and fm.vs_fpm > -1500.0 and not go_around_active:
@@ -1074,7 +1099,7 @@ func _rebuild_guidance() -> void:
 func _takeoff_callouts() -> void:
 	if not fm.on_ground and monitor.took_off and fm.vs_fpm > 300 and fm.agl_ft > 30 and not _to_calls.has("pos"):
 		_to_calls["pos"] = true
-		ui.show_callout("Positive rate")
+		ui.show_callout("FO: Positive rate")
 		audio.say("Positive rate")
 		return
 	if not fm.on_ground or sys.throttle < 0.75 or monitor.took_off:
@@ -1083,7 +1108,7 @@ func _takeoff_callouts() -> void:
 	for c in [["100", 100.0, "One hundred knots"], ["v1", v.v1, "V one"], ["vr", v.vr, "Rotate"]]:
 		if fm.ias_kt >= float(c[1]) and not _to_calls.has(c[0]):
 			_to_calls[c[0]] = true
-			ui.show_callout(c[2])
+			ui.show_callout("FO: " + c[2])   # the first officer's calls, as a subtitle
 			audio.say(c[2], true)
 
 

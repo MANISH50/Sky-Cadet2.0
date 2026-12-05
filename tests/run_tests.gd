@@ -92,6 +92,7 @@ func _ready() -> void:
 	test_v46_engine_sound()
 	await test_v47_traffic_queue()
 	await test_v47_crash()
+	await test_v48_flight_deck()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -1811,6 +1812,64 @@ func test_v46_engine_sound() -> void:
 	check(AudioManager.SOUND_NAMES == ["Simple", "Louder"] and int(GameState.settings.get("engine_sound", -1)) == 0, "setting: Simple (default) / Louder")
 	for m in res:
 		res[m].a.free()
+
+
+# ============================================================ v4.8
+func test_v48_flight_deck() -> void:
+	print("v4.8: real flight deck per plane, hardware sounds, crew and radio wording")
+	var seen := {}
+	for id in ["SC-320", "SC-T72", "SC-190", "SC-350"]:
+		var f = await _spawn({"mode": "free", "id": "free", "start": "gate_engines_running", "aircraft": id})
+		f.set_physics_process(false)
+		var d: Dictionary = f.spec.get("flight_deck", {})
+		check(not d.is_empty() and f.visual.deck == d, "%s has its own flight_deck block" % id)
+		var meshes := 0
+		for n in f.visual._deck.find_children("*", "MeshInstance3D", true, false):
+			meshes += 1
+		check(meshes >= 12 and meshes <= 70, "%s: the flight deck is built (glareshield, frames, controls)" % id, "%d meshes" % meshes)
+		check(f.visual._compass != null and f.visual._wipers.size() == 2, "%s: standby compass and two wipers" % id)
+		check(f.ui.controls["throttle"].kind == "thrust" and f.ui.yoke.control == str(d.control), "%s: %s and a real thrust quadrant" % [id, d.control])
+		seen[str(d.control) + "/" + str(d.thrust_name)] = true
+		# Default look: the horizon sits in the window band, above the panel.
+		var pitch: float = f.camera.default_pitch()
+		check(pitch < 0.0 and pitch > -0.3, "%s: default look puts the horizon in the windscreen" % id, "%.1f deg" % rad_to_deg(pitch))
+		f.queue_free()
+		await get_tree().process_frame
+	check(seen.size() >= 3, "planes differ: sidestick/yoke and THRUST/POWER levers", str(seen.keys()))
+	# Hardware sounds: one-shots mix on top, stay speaker-safe and silent when sound is off.
+	var a := AudioManager.new()
+	a.sound_mode = 1
+	a.chime("click")
+	a.sfx("touchdown", 1.0)
+	a.sfx("gear_thunk")
+	a.radio_key(1.0)
+	var peak := 0.0
+	var energy := 0.0
+	for i in int(AudioManager.MIX_RATE * 0.5):
+		a.set_mix(0.0, 0.0, 0.0, true, false, 0.0, 0.0, true)
+		var fr: Vector2 = a.next_frame()
+		peak = maxf(peak, absf(fr.x))
+		energy += fr.x * fr.x
+	check(energy > 1.0 and peak <= AudioManager.PEAK_CEILING + 0.001, "touchdown thump, switch click and radio key are heard and stay speaker-safe", "peak %.2f" % peak)
+	check(a._oneshots.size() > 0 and a._oneshots.size() <= AudioManager.MAX_ONESHOTS, "the radio squelch tail is still to come")
+	a.enabled = false
+	var before: int = a._oneshots.size()
+	a.sfx("bump")
+	check(a._oneshots.size() == before, "no hardware sounds when the sound is off")
+	a.free()
+	var hits := [0]
+	Lever.on_detent = func() -> void: hits[0] += 1
+	var lv := Lever.new("THRUST")
+	lv.detents = [{"v": 0.0, "label": "IDLE"}, {"v": 0.82, "label": "CL"}]
+	lv.set_value(0.5, true)
+	lv.set_value(0.82, true)
+	lv.set_value(0.82, true)
+	check(hits[0] == 1, "a lever dropping into a gate clunks once")
+	Lever.on_detent = Callable()
+	lv.free()
+	var src := FileAccess.get_file_as_string("res://scripts/core/atc.gd")
+	check(src.contains("report ready for taxi") and src.contains("hold position, you are not cleared to taxi") and not src.contains("call me when"), "ATC speaks like real ATC")
+	check(int(GameState.settings.get("head_motion", -1)) == 1, "Head movement setting (default Normal)")
 
 
 # ============================================================ v4.7

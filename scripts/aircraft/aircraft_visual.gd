@@ -30,6 +30,7 @@ var parked := false
 var spec_visual := {}   # data/aircraft.json "visual": scale, wing, engines, tail, main_wheels
 var size_scale := 1.0
 var _props: Array[Node3D] = []
+var _prop_discs: Array[MeshInstance3D] = []   # the blur disc a spinning propeller makes
 var night := 0.0       # set by the flight scene: dims/brightens cockpit lighting
 var _screen_mats: Array[StandardMaterial3D] = []
 var _flood: OmniLight3D
@@ -306,7 +307,8 @@ func _build_engines() -> void:
 		_reversers.append(rev)
 
 
-## Turboprops: slim nacelles under the high wing with four-blade propellers.
+## Turboprops: slim nacelles under the high wing with six-blade propellers. At power the
+## blades blur into a faint disc, as they do to the eye.
 func _build_props() -> void:
 	for side in [-1.0, 1.0]:
 		var eng := Node3D.new()
@@ -321,12 +323,23 @@ func _build_props() -> void:
 		var prop := Node3D.new()
 		prop.position = Vector3(0, 0, -1.5)
 		eng.add_child(prop)
-		for b in 4:
-			_box(Vector3(0.22, 3.6, 0.06), dark, Vector3.ZERO, Vector3(0, 0, b * 45.0), prop)
+		for b in 3:
+			_box(Vector3(0.2, 3.6, 0.05), dark, Vector3.ZERO, Vector3(0, 0, b * 60.0), prop)
 		_props.append(prop)
 		_fans.append(prop)
-		var rev := _cyl(0.62, 0.62, 0.4, grey, Vector3(0, 0, 1.0), Vector3(90, 0, 0), eng)
+		var dm := StandardMaterial3D.new()
+		dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		dm.albedo_color = Color(0.1, 0.1, 0.11, 0.0)
+		var disc := _cyl(1.8, 1.8, 0.02, dm, Vector3(0, 0, -1.5), Vector3(90, 0, 0), eng)
+		disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		disc.visible = false
+		_prop_discs.append(disc)
+		# Turboprops have no thrust-reverser sleeves (the blades go to reverse pitch instead).
+		var rev := MeshInstance3D.new()
 		rev.visible = false
+		eng.add_child(rev)
 		_reversers.append(rev)
 
 
@@ -414,6 +427,7 @@ func _dcol(k: String, def: Color) -> Color:
 func _deck_mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.albedo_color = c
 	_deck_mats.append([m, c])
 	return m
@@ -444,17 +458,25 @@ static func _place_strut(mi: MeshInstance3D, p: Vector3, q: Vector3) -> void:
 ## A curved band between two elevations across an azimuth range, facing the eye
 ## (glareshield face, ceiling, side sills). seg_deg keeps it smooth.
 func _band(az0: float, az1: float, el0: float, el1: float, mat: Material, d := DECK_D, seg_deg := 10.0) -> void:
+	# One curved strip on the sphere around the eye - a single mesh (one draw call).
 	var n := maxi(1, int(ceil(absf(az1 - az0) / seg_deg)))
-	var step := (az1 - az0) / n
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in n:
-		var az := az0 + step * (i + 0.5)
-		var el := (el0 + el1) * 0.5
-		var c := _at(az, el, d)
-		var w := 2.0 * d * sin(deg_to_rad(absf(step) * 0.5)) * 1.08
-		var h := absf(d * (tan(deg_to_rad(el1 - el)) - tan(deg_to_rad(el0 - el)))) * 1.02
-		var mi := _box(Vector3(w, h, 0.01), mat, Vector3.ZERO, Vector3.ZERO, _deck, LAYER_COCKPIT)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.transform = Transform3D(Basis.looking_at(-c.normalized(), Vector3.UP), c)
+		var a0 := lerpf(az0, az1, float(i) / n)
+		var a1 := lerpf(az0, az1, float(i + 1) / n)
+		var p00 := _at(a0, el0, d)
+		var p10 := _at(a1, el0, d)
+		var p11 := _at(a1, el1, d)
+		var p01 := _at(a0, el1, d)
+		for v in [p00, p10, p11, p00, p11, p01]:
+			st.add_vertex(v)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.layers = LAYER_COCKPIT
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_deck.add_child(mi)
 
 
 func _build_cockpit_interior() -> void:
@@ -630,7 +652,12 @@ func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 		_nose_wheel.rotation.y = -fm.steer_angle * 0.5 if fm.on_ground else 0.0
 	for i in 2:
 		_fans[i].rotation.z += sys.engines[i].n1 * 0.035 * dt * 60.0 * (0.6 if not _props.is_empty() else 0.2)
-		_reversers[i].visible = sys.reverse and fm.on_ground and sys.engines[i].state == AircraftSystems.Eng.RUNNING
+		_reversers[i].visible = _props.is_empty() and sys.reverse and fm.on_ground and sys.engines[i].state == AircraftSystems.Eng.RUNNING
+		if i < _prop_discs.size():
+			var blur := clampf((sys.engines[i].n1 - 40.0) / 40.0, 0.0, 1.0)
+			_prop_discs[i].visible = sys.engines[i].n1 > 30.0
+			(_prop_discs[i].material_override as StandardMaterial3D).albedo_color.a = 0.10 + 0.22 * blur
+			_props[i].visible = blur < 0.85
 	# Lights.
 	var powered := sys.battery
 	var beacon_on := powered and sys.beacon and fmod(_t, 1.2) < 0.15
@@ -638,7 +665,9 @@ func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 		b.light_energy = 6.0 if beacon_on else 0.0
 	for m in _beacon_meshes:
 		(m.material_override as StandardMaterial3D).emission_energy_multiplier = 8.0 if beacon_on else 0.0
-	var strobe_on := powered and sys.strobe and (fmod(_t, 1.0) < 0.06 or (fmod(_t, 1.0) > 0.14 and fmod(_t, 1.0) < 0.2))
+	# Wing strobes: a double flash on the Airbus-style planes, a single flash on the others.
+	var st := fmod(_t, 1.0) if str(deck.get("strobe", "double")) == "double" else fmod(_t, 1.2)
+	var strobe_on := powered and sys.strobe and (st < 0.06 or (str(deck.get("strobe", "double")) == "double" and st > 0.14 and st < 0.2))
 	for s in _strobes:
 		s.light_energy = 16.0 if strobe_on else 0.0
 	for n in _nav:

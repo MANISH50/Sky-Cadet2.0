@@ -789,3 +789,7 @@ func _v48_shots(pick := "", tag := "") -> void:
 			await _scenario("v48%s_final_%s" % [tag, plane], {"mode": "free", "id": "free", "start": "final", "aircraft": plane}, "COCKPIT", func(f): _quiet(f), 1.5)
 		if pick == "" or pick == plane or pick == "gate":
 			await _scenario("v48%s_gate_%s" % [tag, plane], {"mode": "free", "id": "free", "start": "gate_engines_running", "aircraft": plane}, "COCKPIT", func(f): _quiet(f), 1.0)
+	if pick == "" or pick == "extra":
+		await _scenario("v48%s_outside_T72" % tag, {"mode": "free", "id": "free", "start": "final", "aircraft": "SC-T72"}, "WIDE", func(f): _quiet(f), 1.5)
+		await _scenario("v48%s_night_320" % tag, {"mode": "free", "id": "free", "start": "final", "time": "night", "aircraft": "SC-320"}, "COCKPIT", func(f): _quiet(f), 1.5)
+		await _scenario("v48%s_night_T72" % tag, {"mode": "free", "id": "free", "start": "final", "time": "night", "aircraft": "SC-T72"}, "COCKPIT", func(f): _quiet(f), 1.5)

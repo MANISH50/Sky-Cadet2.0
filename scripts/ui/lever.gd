@@ -16,6 +16,9 @@ var kind := "plain"             # thrust, flap, spdbrk: how the handle is drawn
 var _touch := -1
 var target := -INF              # green "go here" mark from the coach (-INF = none)
 var _drawn_target := -INF
+## Called with no arguments when the handle drops into a gate (the flight sets it to the
+## detent "clunk" sound). Static so every lever shares it.
+static var on_detent := Callable()
 
 
 func _init(p_title := "") -> void:
@@ -26,9 +29,15 @@ func _init(p_title := "") -> void:
 func set_value(v: float, emit := false) -> void:
 	var nv := clampf(v, -1.0 if spring_center else 0.0, 1.0)
 	if not is_equal_approx(nv, value):
+		var was := value
 		value = nv
 		queue_redraw()
 		if emit:
+			if on_detent.is_valid() and not spring_center:
+				for d in detents:
+					if is_equal_approx(nv, float(d.v)) and not is_equal_approx(was, float(d.v)):
+						on_detent.call()
+						break
 			changed.emit(value)
 
 
@@ -43,7 +52,7 @@ func _draw_target(t: Rect2) -> void:
 	if target == -INF:
 		return
 	var on := absf(value - target) < 0.04
-	var pulse := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 1000.0 * 6.0)
+	var pulse := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 1000.0 * 3.5)
 	var col := Color(0.3, 1.0, 0.45, 1.0 if on else pulse)
 	var font := ThemeDB.fallback_font
 	if horizontal:

@@ -77,10 +77,10 @@ func request() -> void:
 			state = S.STARTUP
 		S.STARTUP:
 			if w.pushback_state in ["approaching", "connected", "pushing"]:
-				_say(o.name + " Ground", "%s, call me when the pushback is complete." % callsign)
+				_say(o.name + " Ground", "%s, report pushback complete." % callsign)
 				return
 			if not w.sys.both_engines_running:
-				_say(o.name + " Ground", "%s, call me when you are ready to taxi with both engines running." % callsign)
+				_say(o.name + " Ground", "%s, start-up approved, report ready for taxi." % callsign)
 				return
 			_pilot("%s, request taxi." % callsign)
 			_say(o.name + " Ground", "%s, taxi to holding point %s runway %s via Alpha. %s." % [callsign, o.hold_name, o.runway_name, _wind_text().capitalize()])
@@ -196,7 +196,7 @@ func update(dt: float) -> void:
 	# ------------------------------------------------ violations
 	if fm.gs_kt > 4.0 and fm.on_ground and state in [S.PARKED, S.CLEARANCE, S.STARTUP] and not _warned.has("taxi"):
 		_warned["taxi"] = true
-		_say(o.name + " Ground", "%s, stop immediately! You are not cleared to taxi." % callsign)
+		_say(o.name + " Ground", "%s, hold position, you are not cleared to taxi." % callsign)
 		violation.emit("Taxied without clearance", 15)
 	if fm.ias_kt > 50.0 and fm.on_ground and w.on_runway and state < S.TAKEOFF and not _warned.has("to"):
 		_warned["to"] = true
@@ -206,7 +206,7 @@ func update(dt: float) -> void:
 	if fm.on_ground and w.on_runway and state >= S.STARTUP and state < S.TAKEOFF and not w.monitor.took_off and not _warned.has("incursion") \
 			and w.traffic and (w.traffic.runway_busy_for_departure(o.code) or w.traffic.runway_occupied(o.code)):
 		_warned["incursion"] = true
-		_say(o.name + " Tower", "%s, STOP! You are on the runway without a clearance - there is traffic landing. Hold your position." % callsign)
+		_say(o.name + " Tower", "%s, hold position! You are on the runway without a clearance, traffic on final." % callsign)
 		violation.emit("Runway incursion - entered the runway without clearance with traffic landing", 20)
 	if fm.touchdown_event and w.monitor.took_off and w.traffic and w.traffic.runway_occupied(d.code) and not _warned.has("occ"):
 		_warned["occ"] = true

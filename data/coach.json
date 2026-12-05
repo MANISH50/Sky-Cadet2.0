@@ -80,7 +80,7 @@
   "id": "r_stall",
   "kind": "recover",
   "when": "not f.on_ground and f.stall_warning",
-  "text": "STALL! Drag the stick UP a little to lower the nose, and push THRUST up.",
+  "text": "Stall warning. Drag the stick UP a little to lower the nose, and push THRUST up.",
   "highlight": "yoke",
   "gesture": {
    "type": "drag",
@@ -420,7 +420,7 @@
   "id": "s_apu_master",
   "kind": "step",
   "when": "not s.both_engines_running and not s.apu_master and not w.took_off",
-  "text": "Wake up the small helper engine (APU): tap MASTER.",
+  "text": "Start the APU (the small engine in the tail): tap MASTER.",
   "highlight": "ovh.apu_master",
   "why": "The APU is a small engine in the tail. It gives air and power to start the big engines."
  },
@@ -435,7 +435,7 @@
   "id": "s_apu_wait",
   "kind": "wait",
   "when": "not s.both_engines_running and not s.apu_running and s.apu_n >= 1 and not w.took_off",
-  "text": "The helper engine is starting. Please wait...",
+  "text": "The APU is starting. Please wait...",
   "highlight": "btn.simrate",
   "do": "simrate",
   "eta": "w.eta_apu()"
@@ -590,7 +590,7 @@
   "id": "s_apu_off",
   "kind": "step",
   "when": "s.both_engines_running and s.apu_master",
-  "text": "Turn off the helper engine: tap MASTER (APU).",
+  "text": "Turn off the APU (the small engine in the tail): tap MASTER.",
   "highlight": "ovh.apu_master"
  },
  {
