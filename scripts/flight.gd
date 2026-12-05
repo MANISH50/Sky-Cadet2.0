@@ -727,6 +727,7 @@ func _check_traffic() -> void:
 			var where := "runway" if on_runway else "taxiway"
 			if fm.on_ground and p.fm.on_ground:
 				crash_kind = "collision"
+				if OS.get_environment("SKY_DEBUG") != "": print("DBG COLL atc=%s gs=%.0f landed=%s :: %s" % [atc_state, fm.gs_kt, landed, traffic.debug_dump(p.airport.code)])
 				monitor._crash("Collided with %s on the %s" % [p.callsign, where])
 			else:
 				crash_kind = "midair"

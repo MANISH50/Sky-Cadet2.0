@@ -458,8 +458,12 @@ func _player_needs_runway_first(ap: Airport, p: AIPlane) -> bool:
 func _player_close_in(ap: Airport, secs: float) -> bool:
 	if level >= 2:
 		return false
-	var pa := _player_final_along(ap)
-	return pa != INF and -pa / maxf(w.fm.gs_kt * 0.5144, 40.0) < secs
+	if w.fm.on_ground:
+		return false
+	# Any approach path (also curved island approaches): close to the field and low.
+	var thr: Vector3 = ap.to_global(Vector3(-ap.runway_length / 2.0, 0, 0))
+	var d := Vector2(w.fm.pos.x - thr.x, w.fm.pos.z - thr.z).length()
+	return w.fm.agl_ft < 6000.0 and d / maxf(w.fm.gs_kt * 0.5144, 40.0) < secs
 
 
 func _player_on_final(ap: Airport) -> bool:
@@ -478,7 +482,7 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 			p.pitch = 2.5
 			p.heading = 90.0
 			# Go around if the player is on the runway or on a closer final.
-			if p.along > -6000.0 and p.along < -400.0 and (_player_on_runway(ap) or (_player_on_final(ap) and ap.to_local(w.fm.pos).x + hl > p.along) or _ai_on_runway(ap, p) or _player_needs_runway_first(ap, p)):
+			if p.along > (-4000.0 if level >= 2 else -6000.0) and p.along < -400.0 and (_player_on_runway(ap) or (_player_on_final(ap) and ap.to_local(w.fm.pos).x + hl > p.along) or _ai_on_runway(ap, p) or _player_needs_runway_first(ap, p)):
 				p.phase = "goaround"
 				_radio(ap, "", ap.airport_name + " Tower: " + p.callsign + ", go around, runway occupied.")
 			elif p.along > 0.0:
@@ -538,7 +542,9 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 				p.path = [Vector3(p.along - hl + 25.0, 0, 20.0), Vector3(p.along - hl + 60.0, 0, 0.0)]
 				_radio(ap, "", ap.airport_name + " Tower: " + p.callsign + ", runway 09 at A3, cleared for takeoff.")
 		"lineup":
-			if _follow_path(p, dt, 5.0):
+			if _player_on_runway(ap) or _player_close_in(ap, 60.0):
+				p.speed = move_toward(p.speed, 0.0, 4.0 * dt)
+			elif _follow_path(p, dt, 5.0):
 				p.phase = "takeoff"
 				p.heading = 90.0
 				p.sys.landing_lights = true
@@ -572,7 +578,7 @@ func _ai_on_runway(ap: Airport, except: AIPlane) -> bool:
 
 func _ai_landing_soon(ap: Airport) -> bool:
 	for p in planes:
-		if p.airport == ap and p.kind == "arrival" and p.phase in ["final", "flare", "rollout"] and p.along > -6000.0:
+		if p.airport == ap and p.kind == "arrival" and p.phase in ["final", "flare", "rollout"] and p.along > -5500.0:
 			return true
 	return false
 
@@ -622,10 +628,10 @@ func _blocked_ahead(p: AIPlane, cur: Vector3) -> bool:
 			continue
 		# Only a queue in the same direction counts (two planes nose to nose would wait forever),
 		# and never while on the runway: the runway must be cleared.
-		if p.phase in ["lineup", "rollout"] or q.phase in ["lineup", "rollout", "takeoff"]:
+		if p.phase == "rollout":
 			continue
 		var qf := FlightModel.heading_vector(deg_to_rad(q.heading))
-		if qf.dot(fwd) < 0.0:
+		if qf.dot(fwd) < -0.3:
 			continue
 		var rel := Vector3(q.along - hl, 0, q.cross) - cur
 		if _in_front(rel, fwd, QUEUE_GAP):
