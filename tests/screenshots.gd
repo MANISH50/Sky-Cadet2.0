@@ -24,6 +24,10 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v48":
+		await _v48_shots(OS.get_environment("V48_ONLY"), OS.get_environment("V48_TAG"))
+		get_tree().quit()
+		return
 	if only == "v47":
 		await _v47_shots(OS.get_environment("V47_ONLY"))
 		get_tree().quit()
@@ -773,3 +777,15 @@ func _v47_shots(pick := "") -> void:
 	if pick == "" or pick == "report":
 		await _scenario("v47_report", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", _v47_collide, 8.0)
 	GameState.settings.traffic = 1
+
+
+# ============================================================ v4.8: realistic cockpits
+func _v48_shots(pick := "", tag := "") -> void:
+	GameState.settings.traffic = 1
+	for plane in ["SC-320", "SC-T72", "SC-190", "SC-350"]:
+		if pick != "" and pick != plane and pick != "final" and pick != "gate":
+			continue
+		if pick == "" or pick == plane or pick == "final":
+			await _scenario("v48%s_final_%s" % [tag, plane], {"mode": "free", "id": "free", "start": "final", "aircraft": plane}, "COCKPIT", func(f): _quiet(f), 1.5)
+		if pick == "" or pick == plane or pick == "gate":
+			await _scenario("v48%s_gate_%s" % [tag, plane], {"mode": "free", "id": "free", "start": "gate_engines_running", "aircraft": plane}, "COCKPIT", func(f): _quiet(f), 1.0)
