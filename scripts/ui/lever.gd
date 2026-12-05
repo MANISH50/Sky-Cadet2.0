@@ -12,6 +12,7 @@ var spring_center := false      # rudder: returns to 0 when released
 var horizontal := false
 var value := 0.0
 var handle_color := Color(0.85, 0.85, 0.88)
+var kind := "plain"             # thrust, flap, spdbrk: how the handle is drawn
 var _touch := -1
 var target := -INF              # green "go here" mark from the coach (-INF = none)
 var _drawn_target := -INF
@@ -110,27 +111,67 @@ func _snap() -> void:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.08, 0.09, 0.1, 0.85))
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.35, 0.37, 0.4), false, 1.5)
-	draw_string(font, Vector2(0, 26), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, Color(0.75, 0.75, 0.75))
+	PanelSkin.draw_plate(self, Rect2(Vector2.ZERO, size), false)
+	PanelSkin.engraved(self, Vector2(0, 24), title, size.x, 17)
 	var t := _track()
-	draw_rect(t, Color(0.02, 0.02, 0.02))
+	# The slot the lever runs in.
+	draw_rect(t.grow(2), Color(0, 0, 0, 0.55))
+	draw_rect(t, Color(0.015, 0.015, 0.018))
 	if horizontal:
 		var x := t.position.x + (value + 1.0) * 0.5 * t.size.x
-		draw_line(Vector2(t.get_center().x, t.position.y - 8), Vector2(t.get_center().x, t.end.y + 8), Color(0.5, 0.5, 0.5), 2)
-		draw_rect(Rect2(x - 18, t.position.y - 14, 36, 40), handle_color)
+		draw_line(Vector2(t.get_center().x, t.position.y - 8), Vector2(t.get_center().x, t.end.y + 8), PanelSkin.ink().darkened(0.3), 2)
+		var kr := Rect2(x - 18, t.position.y - 14, 36, 40)
+		draw_rect(kr, handle_color.darkened(0.15))
+		draw_rect(Rect2(kr.position, Vector2(kr.size.x, 6)), handle_color.lightened(0.1))
+		draw_rect(kr, Color(0, 0, 0, 0.6), false, 1.5)
 		_draw_target(t)
-		draw_string(font, Vector2(4, size.y - 8), "L", HORIZONTAL_ALIGNMENT_LEFT, 20, 18, Color(0.6, 0.6, 0.6))
-		draw_string(font, Vector2(size.x - 20, size.y - 8), "R", HORIZONTAL_ALIGNMENT_LEFT, 20, 18, Color(0.6, 0.6, 0.6))
+		PanelSkin.engraved(self, Vector2(4, size.y - 8), "L", 20, 17, HORIZONTAL_ALIGNMENT_LEFT)
+		PanelSkin.engraved(self, Vector2(size.x - 20, size.y - 8), "R", 20, 17, HORIZONTAL_ALIGNMENT_LEFT)
 		return
 	var hw := minf(size.x * 0.4, 50.0)
 	var lx := t.get_center().x + hw / 2.0 + 4.0
 	for d in detents:
 		var y := t.end.y - float(d.v) * t.size.y
-		draw_line(Vector2(t.position.x - 14, y), Vector2(lx - 2, y), Color(0.55, 0.55, 0.55), 2)
+		# Gate notch beside the slot and the engraved detent name.
+		draw_line(Vector2(t.position.x - 12, y), Vector2(t.position.x - 3, y), PanelSkin.ink().darkened(0.2), 2)
+		draw_line(Vector2(t.end.x + 3, y), Vector2(lx - 2, y), PanelSkin.ink().darkened(0.45), 1)
 		var active: bool = absf(value - float(d.v)) < 0.02
-		draw_string(font, Vector2(lx, y + 7), str(d.label), HORIZONTAL_ALIGNMENT_LEFT, size.x - lx - 2, 16, Color(0.3, 1, 0.5) if active else Color(0.75, 0.75, 0.75))
+		PanelSkin.engraved(self, Vector2(lx, y + 6), str(d.label), size.x - lx - 2, 15, HORIZONTAL_ALIGNMENT_LEFT,
+			Color(0.45, 1.0, 0.55) if active else Color(-1, 0, 0))
 	var hy := t.end.y - value * t.size.y
-	draw_rect(Rect2(t.get_center().x - hw / 2.0, hy - 14, hw, 28), handle_color)
-	draw_rect(Rect2(t.get_center().x - hw / 2.0, hy - 14, hw, 28), Color(0.2, 0.2, 0.2), false, 2)
+	var cx := t.get_center().x
+	match kind:
+		"thrust":
+			# Two thrust levers side by side, each a T-shaped grip on a stem.
+			for side in [-1.0, 1.0]:
+				var gx: float = cx + side * hw * 0.26
+				var gw := hw * 0.46
+				draw_rect(Rect2(gx - 3, hy, 6, t.end.y - hy + 4), Color(0.1, 0.1, 0.11))
+				var g := Rect2(gx - gw / 2.0, hy - 13, gw, 26)
+				draw_rect(g, Color(0.16, 0.16, 0.17))
+				draw_rect(Rect2(g.position, Vector2(g.size.x, 5)), Color(0.32, 0.32, 0.34))
+				for i in 3:
+					draw_line(Vector2(g.position.x + 3, g.position.y + 10 + i * 5), Vector2(g.end.x - 3, g.position.y + 10 + i * 5), Color(0.05, 0.05, 0.05), 1)
+				draw_rect(g, Color(0, 0, 0, 0.7), false, 1.5)
+		"flap":
+			# Flap lever knob shaped like a wing section.
+			var pts := PackedVector2Array()
+			for i in 13:
+				var u := float(i) / 12.0
+				pts.append(Vector2(cx - hw / 2.0 + u * hw, hy - 11.0 * sin(PI * pow(u, 0.6)) - 2.0))
+			for i in 13:
+				var u := 1.0 - float(i) / 12.0
+				pts.append(Vector2(cx - hw / 2.0 + u * hw, hy + 9.0 * sin(PI * pow(u, 0.8)) * 0.6 + 2.0))
+			draw_rect(Rect2(cx - 3, hy, 6, t.end.y - hy + 4), Color(0.1, 0.1, 0.11))
+			draw_colored_polygon(pts, Color(0.8, 0.8, 0.82))
+			draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.15, 0.15, 0.16), 1.5)
+		"spdbrk":
+			draw_rect(Rect2(cx - 3, hy, 6, t.end.y - hy + 4), Color(0.1, 0.1, 0.11))
+			var pr := Rect2(cx - hw / 2.0, hy - 9, hw, 18)
+			draw_rect(pr, Color(0.22, 0.22, 0.24))
+			draw_rect(Rect2(pr.position + Vector2(0, 7), Vector2(pr.size.x, 4)), Color(0.9, 0.9, 0.9))
+			draw_rect(pr, Color(0, 0, 0, 0.7), false, 1.5)
+		_:
+			draw_rect(Rect2(cx - hw / 2.0, hy - 14, hw, 28), handle_color)
+			draw_rect(Rect2(cx - hw / 2.0, hy - 14, hw, 28), Color(0.2, 0.2, 0.2), false, 2)
 	_draw_target(t)

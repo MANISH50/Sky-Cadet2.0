@@ -384,60 +384,222 @@ func _build_lights() -> void:
 	_nav.append(tail)
 
 
+# ===================================================================== flight deck
+## The captain's view of the flight deck, built from data/aircraft.json "flight_deck".
+## Everything is placed by angle from the pilot's eye (azimuth: + right of the nose,
+## elevation: + up), in real metres, so each plane's windows, posts and glareshield line up
+## with the camera exactly. Rule: no frame member inside |az| < 18 above the glareshield and
+## below 12 deg up, so the runway stays clear even in a crosswind crab.
+var deck := {}                 # data/aircraft.json "flight_deck"
+var eye_pos := EYE_POS         # pilot's eye in model units (the camera uses this)
+var rain := false              # wipers run in rain (set by the flight scene)
+var _deck: Node3D
+var _deck_mats: Array = []     # [material, base colour]
+var _deck_night := -1.0
+var _wipers: Array = []        # [MeshInstance3D, pivot az, pivot el, phase]
+var _compass: Label3D
+var _wiper_t := 0.0
+const DECK_D := 0.85           # metres from the eye to the window frame
+
+
+func _d(k: String, def):
+	return deck.get(k, def)
+
+
+func _dcol(k: String, def: Color) -> Color:
+	var c = deck.get(k, null)
+	return Color(c[0], c[1], c[2]) if c is Array and c.size() >= 3 else def
+
+
+func _deck_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c
+	_deck_mats.append([m, c])
+	return m
+
+
+## A point on a sphere around the eye (deck-local metres).
+static func _at(az: float, el: float, d := DECK_D) -> Vector3:
+	var ar := deg_to_rad(az)
+	var er := deg_to_rad(el)
+	return Vector3(sin(ar) * cos(er), sin(er), -cos(ar) * cos(er)) * d
+
+
+## A square bar from p to q (deck-local).
+func _strut(p: Vector3, q: Vector3, w: float, mat: Material) -> MeshInstance3D:
+	var mi := _box(Vector3(w, w, maxf(p.distance_to(q), 0.001)), mat, Vector3.ZERO, Vector3.ZERO, _deck, LAYER_COCKPIT)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_place_strut(mi, p, q)
+	return mi
+
+
+static func _place_strut(mi: MeshInstance3D, p: Vector3, q: Vector3) -> void:
+	var dir := (q - p).normalized()
+	var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
+	mi.transform = Transform3D(Basis.looking_at(dir, up), (p + q) * 0.5)
+	(mi.mesh as BoxMesh).size.z = maxf(p.distance_to(q), 0.001)
+
+
+## A curved band between two elevations across an azimuth range, facing the eye
+## (glareshield face, ceiling, side sills). seg_deg keeps it smooth.
+func _band(az0: float, az1: float, el0: float, el1: float, mat: Material, d := DECK_D, seg_deg := 10.0) -> void:
+	var n := maxi(1, int(ceil(absf(az1 - az0) / seg_deg)))
+	var step := (az1 - az0) / n
+	for i in n:
+		var az := az0 + step * (i + 0.5)
+		var el := (el0 + el1) * 0.5
+		var c := _at(az, el, d)
+		var w := 2.0 * d * sin(deg_to_rad(absf(step) * 0.5)) * 1.08
+		var h := absf(d * (tan(deg_to_rad(el1 - el)) - tan(deg_to_rad(el0 - el)))) * 1.02
+		var mi := _box(Vector3(w, h, 0.01), mat, Vector3.ZERO, Vector3.ZERO, _deck, LAYER_COCKPIT)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.transform = Transform3D(Basis.looking_at(-c.normalized(), Vector3.UP), c)
+
+
 func _build_cockpit_interior() -> void:
-	var L := LAYER_COCKPIT
-	var panel := _mat(Color(0.2, 0.22, 0.25), 0.8)
-	var frame := _mat(Color(0.16, 0.17, 0.18), 1.0)
-	var e := EYE_POS
-	# Glareshield across the front, below the windscreen.
-	_box(Vector3(2.6, 0.12, 0.7), panel, e + Vector3(0.55, -0.42, -0.95), Vector3(-8, 0, 0), self, L)
-	_box(Vector3(2.6, 0.55, 0.1), panel, e + Vector3(0.55, -0.72, -1.25), Vector3.ZERO, self, L)
-	# Window frames (cockpit centre line is x = 0; the captain sits 0.55 m left of it):
-	# thin centre post, the two side posts and the overhead panel edge.
-	var cx := -e.x
-	_box(Vector3(0.035, 0.7, 0.035), frame, e + Vector3(cx, 0.02, -1.2), Vector3(-30, 0, 0), self, L)
-	for side in [-1.0, 1.0]:
-		var sx: float = cx + side * 1.32
-		_box(Vector3(0.04, 0.75, 0.04), frame, e + Vector3(sx, 0.02, -0.62), Vector3(-20, 0, side * -8.0), self, L)
-		_box(Vector3(0.08, 0.08, 1.4), frame, e + Vector3(sx + side * 0.1, -0.38, -0.1), Vector3.ZERO, self, L)
-	_box(Vector3(2.9, 0.12, 1.0), panel, e + Vector3(cx, 0.42, -0.55), Vector3(12, 0, 0), self, L)
-	# FCU strip on the glareshield with live amber readouts.
-	_box(Vector3(1.1, 0.09, 0.16), _mat(Color(0.12, 0.13, 0.15), 0.6), e + Vector3(cx, -0.36, -0.86), Vector3(-8, 0, 0), self, L)
+	var e: Array = _d("eye", [])
+	if e.size() == 3:
+		eye_pos = Vector3(e[0], e[1], e[2])
+	_deck = Node3D.new()
+	_deck.name = "FlightDeck"
+	_deck.position = eye_pos
+	_deck.scale = Vector3.ONE / size_scale   # deck-local units are real metres
+	add_child(_deck)
+	var frame := _deck_mat(_dcol("frame", Color(0.17, 0.18, 0.2)))
+	var glare := _deck_mat(_dcol("glare", Color(0.11, 0.12, 0.14)))
+	var panel := _deck_mat(_dcol("panel", Color(0.24, 0.28, 0.32)))
+	var edge := _deck_mat(_dcol("glare", Color(0.11, 0.12, 0.14)).lightened(0.18))
+	var ge: float = float(_d("glare_el", -13.5))
+	var te: float = float(_d("top_el", 15.0))
+	var post: float = float(_d("post_az", 22.0))
+	var pil: Array = _d("pillar_az", [-42.0, 78.0])
+	var pl: float = float(pil[0])
+	var pr: float = float(pil[1])
+	var sw: Array = _d("side_win", [-18.0, 10.0, -100.0])
+	var fw: float = float(_d("frame_w", 0.04))
+	var mask: bool = _d("mask", false)
+	var corners: bool = _d("corners", false)
+	var fwm := fw * (1.35 if mask else 0.8)
+	# Glareshield: the dark coaming right above the instrument panel, its lit edge, and the
+	# ceiling above the windows.
+	_band(pl - 25.0, pr + 25.0, ge - 16.0, ge, glare, DECK_D * 0.95)
+	_band(pl - 25.0, pr + 25.0, ge - 0.6, ge, edge, DECK_D * 0.94)
+	_band(pl - 25.0, pr + 25.0, te, te + 30.0, glare, DECK_D * 1.02)
+	# Autopilot panel (FCU) on the coaming, centred between the pilots, with live readouts.
+	_band(post - 13.0, post + 13.0, ge - 6.5, ge - 1.2, panel, DECK_D * 0.93, 13.0)
 	_fcu_label = Label3D.new()
 	_fcu_label.font_size = 40
-	_fcu_label.pixel_size = 0.0011
-	_fcu_label.modulate = Color(1.0, 0.7, 0.2)
+	_fcu_label.pixel_size = 0.00038
+	_fcu_label.modulate = Color(1.0, 0.68, 0.2)
 	_fcu_label.outline_size = 0
 	_fcu_label.shaded = false
-	_fcu_label.position = e + Vector3(cx, -0.31, -0.8)
-	_fcu_label.rotation_degrees = Vector3(-50, 0, 0)
-	_fcu_label.layers = L
+	_fcu_label.layers = LAYER_COCKPIT
+	var fp := _at(post, ge - 2.4, DECK_D * 0.92)
+	_fcu_label.transform = Transform3D(Basis.looking_at(fp.normalized(), Vector3.UP), fp)
 	_fcu_label.text = "SPD ---   HDG ---   ALT -----"
-	add_child(_fcu_label)
-	# Glowing top edges of the five display units seen below the glareshield.
-	for i in 5:
-		var sm := _mat(Color(0.05, 0.1, 0.16))
-		sm.emission_enabled = true
-		sm.emission = Color(0.35, 0.65, 1.0)
-		sm.emission_energy_multiplier = 0.0
-		_screen_mats.append(sm)
-		var sx := cx + (i - 2) * 0.42
-		_box(Vector3(0.34, 0.03, 0.02), sm, e + Vector3(sx, -0.47, -1.08), Vector3(-10, 0, 0), self, L)
-	# Side consoles, sliding-window rails and the first officer's seat.
-	var console := _mat(Color(0.24, 0.26, 0.29), 0.8)
-	_box(Vector3(0.35, 0.25, 1.4), console, e + Vector3(-0.55, -0.55, 0.2), Vector3.ZERO, self, L)
-	_box(Vector3(0.35, 0.25, 1.4), console, e + Vector3(cx + 1.1, -0.55, 0.2), Vector3.ZERO, self, L)
-	var seat := _mat(Color(0.18, 0.2, 0.26), 0.9)
-	_box(Vector3(0.55, 0.75, 0.15), seat, e + Vector3(cx * 2.0, -0.1, 0.55), Vector3(-8, 0, 0), self, L)
-	_box(Vector3(0.3, 0.22, 0.12), seat, e + Vector3(cx * 2.0, 0.38, 0.6), Vector3.ZERO, self, L)
+	_deck.add_child(_fcu_label)
+	# Captain's display-control panel on the coaming (left), small lit knobs.
+	_band(pl + 8.0, pl + 24.0, ge - 5.5, ge - 1.5, panel, DECK_D * 0.93, 16.0)
+	# Window frame: pillars, centre post and the top frame.
+	var lo := ge - 1.0
+	for az in [pl, pr]:
+		_strut(_at(az, lo), _at(az, te + 1.0), fwm * 1.25, frame)
+	_strut(_at(post, lo), _at(post, te + 1.0), fwm, frame)
+	var tops := [pl, (pl + post) * 0.5, post, (post + pr) * 0.5, pr]
+	for i in tops.size() - 1:
+		_strut(_at(tops[i], te), _at(tops[i + 1], te), fwm * 1.2, frame)
+	if corners:
+		# Rounded window corners (regional and turboprop windscreens).
+		for az in [pl, post, pr]:
+			for dir in [-1.0, 1.0]:
+				if (az == pl and dir < 0) or (az == pr and dir > 0):
+					continue
+				_strut(_at(az, te - 4.0), _at(az + dir * 4.0, te), fwm, frame)
+				_strut(_at(az, lo + 3.5), _at(az + dir * 4.0, lo), fwm, frame)
+	# Side windows: sill, top frame, the sliding-window post and the rear post.
+	var s_lo: float = float(sw[0])
+	var s_hi: float = float(sw[1])
+	var s_back: float = float(sw[2])
+	for side in [-1.0, 1.0]:
+		var a0 := pl if side < 0 else pr
+		var a1 := s_back if side < 0 else pr + 32.0
+		_band(minf(a0, a1), maxf(a0, a1), s_lo - 30.0, s_lo, glare, DECK_D * 1.0, 12.0)
+		_band(minf(a0, a1), maxf(a0, a1), s_hi, te + 30.0, glare, DECK_D * 1.03, 12.0)
+		_strut(_at(a0, s_lo), _at(a1, s_lo), fwm * 1.5, frame)
+		_strut(_at(a0, s_hi), _at(a1, s_hi), fwm * 1.2, frame)
+		var mid := (a0 + a1) * 0.5
+		_strut(_at(mid, s_lo), _at(mid, s_hi), fwm, frame)
+		_strut(_at(a1, s_lo - 10.0), _at(a1, te + 10.0), fwm * 1.5, frame)
+	# Sun visors stowed against the top frame.
+	var visor := _deck_mat(Color(0.12, 0.14, 0.12))
+	_band(pl + 4.0, post - 6.0, te + 0.6, te + 3.6, visor, DECK_D * 0.99, 12.0)
+	# Standby compass on top of the centre post.
+	_box(Vector3(0.05, 0.035, 0.04), frame, _at(post, te - 1.6, DECK_D * 0.97), Vector3.ZERO, _deck, LAYER_COCKPIT)
+	_compass = Label3D.new()
+	_compass.font_size = 32
+	_compass.pixel_size = 0.0003
+	_compass.modulate = Color(0.95, 0.95, 0.9)
+	_compass.shaded = false
+	_compass.outline_size = 0
+	_compass.layers = LAYER_COCKPIT
+	var cp := _at(post, te - 1.6, DECK_D * 0.94)
+	_compass.transform = Transform3D(Basis.looking_at(cp.normalized(), Vector3.UP), cp)
+	_deck.add_child(_compass)
+	# Wipers, parked flat on the bottom of each windscreen.
+	var wiper := _deck_mat(Color(0.05, 0.05, 0.06))
+	for wa in [pl + 12.0, post + 12.0]:
+		var arm := _strut(_at(wa, ge + 0.3), _at(wa - 20.0, ge + 1.0), 0.012, wiper)
+		_wipers.append([arm, wa, ge + 0.3, 0.0 if wa < post else 0.6])
+	# Flight controls below the coaming (seen when the panel is hidden or looking down).
+	if str(_d("control", "sidestick")) == "yoke":
+		var col := _deck_mat(Color(0.1, 0.1, 0.11))
+		_strut(_at(0.0, -62.0, 0.7), _at(0.0, -38.0, 0.62), 0.06, col)
+		_strut(_at(-14.0, -36.0, 0.6), _at(14.0, -36.0, 0.6), 0.045, col)
+		for sx in [-14.0, 14.0]:
+			_strut(_at(sx, -36.0, 0.6), _at(sx * 1.05, -28.0, 0.58), 0.04, col)
+	else:
+		var stick := _deck_mat(Color(0.1, 0.1, 0.11))
+		_strut(_at(-62.0, -52.0, 0.55), _at(-62.0, -40.0, 0.5), 0.035, stick)
+	# Side consoles and the first officer's seat.
+	var console := _deck_mat(_dcol("panel", Color(0.24, 0.28, 0.32)).darkened(0.2))
+	_band(-140.0, s_back, -60.0, -30.0, console, 0.7, 20.0)
+	var seat := _deck_mat(Color(0.18, 0.2, 0.26))
+	_box(Vector3(0.55, 0.75, 0.15), seat, Vector3(1.1, -0.1, 0.4), Vector3(-8, 0, 0), _deck, LAYER_COCKPIT)
 	# Warm flood light for night flying.
 	_flood = OmniLight3D.new()
-	_flood.position = e + Vector3(cx, 0.35, -0.45)
+	_flood.position = Vector3(0.55, 0.35, -0.45)
 	_flood.omni_range = 2.2
 	_flood.light_color = Color(1.0, 0.82, 0.6)
 	_flood.light_energy = 0.0
 	_flood.shadow_enabled = false
-	add_child(_flood)
+	_deck.add_child(_flood)
+
+
+## Day: the deck is in shade against the bright sky; night: dark with a warm flood glow.
+func _update_deck(fm: FlightModel, dt: float) -> void:
+	if _deck == null:
+		return
+	if absf(night - _deck_night) > 0.02:
+		_deck_night = night
+		var lvl := lerpf(1.0, 0.3, night)
+		var warm := Color(1.0, 0.8, 0.6) * 0.08 * night
+		for pair in _deck_mats:
+			var c: Color = pair[1]
+			(pair[0] as StandardMaterial3D).albedo_color = Color(c.r * lvl + warm.r, c.g * lvl + warm.g, c.b * lvl + warm.b)
+	if _compass:
+		_compass.text = "%03d" % (int(roundf(fm.heading_deg)) % 360)
+	# Wipers: sweep in rain, park otherwise.
+	_wiper_t = _wiper_t + dt if rain else 0.0
+	var ge: float = float(_d("glare_el", -13.5))
+	for wp in _wipers:
+		var ang := 0.0
+		if rain:
+			ang = (0.5 - 0.5 * cos(_wiper_t * TAU * 0.55 + float(wp[3]))) * 60.0
+		var a0: float = wp[1]
+		var r := deg_to_rad(ang)
+		var tip := _at(a0 - 20.0 * cos(r), float(wp[2]) + 20.0 * sin(r) + 0.7 * cos(r))
+		_place_strut(wp[0], _at(a0, float(wp[2])), tip)
 
 
 ## Animate the model from the simulation state.
@@ -492,6 +654,7 @@ func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 		m.emission_energy_multiplier = (1.0 + night * 1.5) if powered else 0.0
 	if _flood:
 		_flood.light_energy = 0.5 * night if powered else 0.0
+	_update_deck(fm, dt)
 
 
 ## Live autopilot readout on the glareshield FCU.

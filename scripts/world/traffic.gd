@@ -237,9 +237,9 @@ func _make_label(col: Color) -> Label3D:
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.fixed_size = true
 	l.pixel_size = 0.0012
-	l.font_size = 30
-	l.outline_size = 10
-	l.outline_modulate = Color(0, 0, 0, 0.85)
+	l.font_size = 18
+	l.outline_size = 4
+	l.outline_modulate = Color(0, 0, 0, 0.7)
 	l.modulate = col
 	l.no_depth_test = true
 	l.render_priority = 10

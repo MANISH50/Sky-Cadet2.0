@@ -10,7 +10,11 @@ var mode := "COCKPIT"
 var target: Node3D
 var fm: FlightModel
 var look_yaw := 0.0
-var look_pitch := deg_to_rad(-6.0)
+var _auto_pitch := true      # follow default_pitch() until the pilot looks around
+var look_pitch := deg_to_rad(-9.0):
+	set(v):
+		look_pitch = v
+		_auto_pitch = false
 var orbit_yaw := deg_to_rad(210.0)
 var orbit_pitch := deg_to_rad(12.0)
 var orbit_dist := 70.0
@@ -22,9 +26,23 @@ var _shake := Vector3.ZERO
 var _t := 0.0
 var impact_shake := 0.0      # 1 = crash impact, decays quickly
 var crash_orbit := false     # slow automatic circle around the crash site
+var panel_px := 400.0         # height of the instrument panel at the bottom (0 = hidden)
+var top_px := 80.0            # height of the top button bar
+var head_motion := 0.6        # 0 off .. 1 full: the pilot's body moves with the plane
+# Pilot's head: a damped spring in the aircraft frame (m), pushed by accelerations.
+var _head := Vector3.ZERO
+var _head_v := Vector3.ZERO
+var _acc := Vector3.ZERO
+var _prev_vel := Vector3.ZERO
+var _rolled := 0.0
+var _noise := FastNoiseLite.new()
+const HEAD_W := 7.0           # ~1.1 Hz
+const HEAD_ZETA := 0.75       # nearly critically damped: no wobble
 
 
 func _ready() -> void:
+	_noise.frequency = 0.35
+	_auto_pitch = true
 	near = 0.1
 	far = 120000.0
 
@@ -49,7 +67,49 @@ func set_mode(m: String) -> void:
 
 func reset_look() -> void:
 	look_yaw = 0.0
-	look_pitch = deg_to_rad(-6.0)
+	look_pitch = default_pitch()
+	_auto_pitch = true
+
+
+## Look down just enough that the horizon sits a little above the middle of the windscreen
+## (the part of the screen between the top bar and the instrument panel), with the
+## glareshield showing right above the panel - where a pilot's eyes rest.
+func default_pitch() -> float:
+	var vh := 1080.0
+	if is_inside_tree():
+		vh = get_viewport().get_visible_rect().size.y
+	var f := (vh * 0.5) / tan(deg_to_rad(fov * 0.5))
+	var band_top := top_px
+	var band_bot := vh - panel_px
+	var want_y := band_top + (band_bot - band_top) * 0.55
+	return -atan((vh * 0.5 - want_y) / f)
+
+
+func reset_head() -> void:
+	_head = Vector3.ZERO
+	_head_v = Vector3.ZERO
+	_acc = Vector3.ZERO
+	_prev_vel = fm.vel if fm else Vector3.ZERO
+
+
+## Body motion felt in the seat: pushed back by thrust, forward when braking, down under G,
+## a dip at touchdown and runway bumps tied to distance rolled (not to frame rate).
+func _head_motion(dt: float) -> void:
+	if fm == null or dt <= 0.0:
+		return
+	var a_w := (fm.vel - _prev_vel) / dt
+	_prev_vel = fm.vel
+	if a_w.length() > 60.0:      # teleport (rewind, reset): ignore
+		a_w = Vector3.ZERO
+	_acc = _acc.lerp(fm.basis.inverse() * a_w, 1.0 - exp(-dt * 6.0))
+	var tgt := Vector3(clampf(-_acc.x * 0.004, -0.02, 0.02),
+		clampf(-(fm.g_load - 1.0) * 0.025, -0.04, 0.03),
+		clampf(_acc.z * 0.012, -0.05, 0.05))
+	if fm.touchdown_event:
+		_head_v.y -= clampf(-fm.touchdown_vs * 0.08, 0.03, 0.35)
+	_head_v += (HEAD_W * HEAD_W * (tgt - _head) - 2.0 * HEAD_ZETA * HEAD_W * _head_v) * dt
+	_head += _head_v * dt
+	_head = _head.clamp(Vector3(-0.05, -0.08, -0.08), Vector3(0.05, 0.05, 0.08))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -122,6 +182,9 @@ func update_camera(dt: float) -> void:
 	var tf := target.global_transform
 	match mode:
 		"COCKPIT":
+			if _auto_pitch:
+				look_pitch = default_pitch()
+				_auto_pitch = true
 			# Buffeting: runway roughness on the ground, turbulence and stall buffet in the air.
 			var shake_amp := 0.0
 			if fm:
@@ -130,8 +193,14 @@ func update_camera(dt: float) -> void:
 				else:
 					shake_amp = fm.turbulence * 0.01 + (0.02 if fm.stall_warning else 0.0)
 				shake_amp += clampf(absf(fm.g_load - 1.0) * 0.004, 0.0, 0.01)
-			_shake = _shake.lerp(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake_amp, minf(1.0, dt * 20.0))
-			var eye := tf * (AircraftVisual.EYE_POS + _shake)
+			# Smooth noise instead of white-noise jitter; on the ground it follows the distance rolled.
+			_head_motion(dt)
+			_rolled += (fm.gs_kt * 0.514 if fm and fm.on_ground else 40.0) * dt
+			var nz := Vector3(_noise.get_noise_2d(_rolled * 1.7, 0.0), _noise.get_noise_2d(0.0, _rolled * 1.7), 0.0)
+			var sc: float = maxf(0.3, (target.get("size_scale") if target.get("size_scale") != null else 1.0))
+			_shake = (nz * shake_amp * 1.6 + _head * head_motion) / sc
+			var eye_m: Vector3 = target.get("eye_pos") if target.get("eye_pos") != null else AircraftVisual.EYE_POS
+			var eye := tf * (eye_m + _shake)
 			var look := Basis.from_euler(Vector3(look_pitch, look_yaw, 0), EULER_ORDER_YXZ)
 			global_transform = Transform3D(tf.basis.orthonormalized() * look, eye)
 		"WIDE":

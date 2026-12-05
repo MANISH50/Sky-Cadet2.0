@@ -3,6 +3,7 @@ extends Control
 ## Virtual yoke / side-stick. Drag inside the pad; releases spring back to neutral.
 ## value.x = roll (-1 left .. +1 right), value.y = pitch (+1 = pull back / nose up).
 
+var control := "yoke"        # "yoke" or "sidestick": how the handle is drawn
 var value := Vector2.ZERO
 var invert_pitch := false
 var alarm := false          # set by the flight scene when the aircraft is out of control
@@ -92,7 +93,9 @@ func _draw() -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	_drawn_steady = steady
 	_drawn_easy = easy
-	draw_circle(c, r + 8.0, Color(0.08, 0.09, 0.1, 0.85))
+	PanelSkin.draw_plate(self, Rect2(Vector2.ZERO, size), false)
+	draw_circle(c, r + 8.0, Color(0.05, 0.055, 0.06))
+	draw_arc(c, r + 8.0, 0, TAU, 64, PanelSkin.paint().lightened(0.15), 1.5)
 	if alarm:
 		# Out of control: the stick pad glows red so the eye goes straight to it.
 		draw_arc(c, r + 6.0, 0, TAU, 64, Color(1.0, 0.25, 0.2, 0.55 + 0.45 * sin(t * 8.0)), 8.0)
@@ -110,7 +113,7 @@ func _draw() -> void:
 			for sgn in [-1.0, 1.0]:
 				var yy: float = c.y + sgn * r * _unshape_pos(f)
 				draw_line(Vector2(c.x - 10, yy), Vector2(c.x + 10, yy), Color(0.45, 0.47, 0.5), 2.0)
-	var lc := Color(0.78, 0.8, 0.84)
+	var lc := PanelSkin.ink()
 	draw_string(font, c + Vector2(-70, -r + 26), top, HORIZONTAL_ALIGNMENT_CENTER, 140, 19, lc)
 	draw_string(font, c + Vector2(-70, r - 30), bot, HORIZONTAL_ALIGNMENT_CENTER, 140, 19, lc)
 	draw_string(font, c + Vector2(-r + 4, 6), "TURN", HORIZONTAL_ALIGNMENT_LEFT, 60, 16, lc)
@@ -130,13 +133,34 @@ func _draw() -> void:
 		if live:
 			tag = "LET GO" if _ghost_drawn.length() < 0.06 else ("GOOD!" if on and _touch >= 0 else "FOLLOW")
 		draw_string(font, gp + Vector2(-50, -32), tag, HORIZONTAL_ALIGNMENT_CENTER, 100, 16, Color(0.4, 1.0, 0.5))
-	# Yoke-shaped knob.
 	var k := c + _knob * r
-	var col := Color(0.85, 0.85, 0.88) if _touch >= 0 else Color(0.65, 0.66, 0.7)
-	draw_rect(Rect2(k - Vector2(50, 10), Vector2(100, 20)), col)
-	draw_rect(Rect2(k - Vector2(56, 10), Vector2(14, 44)), col)
-	draw_rect(Rect2(k + Vector2(42, -10), Vector2(14, 44)), col)
-	draw_circle(k, 12, Color(0.25, 0.25, 0.28))
+	if control == "sidestick":
+		# Side-stick seen from above: rubber gimbal boot, shaft, and the grip with its red
+		# autopilot-disconnect button.
+		draw_circle(c, 34, Color(0.07, 0.07, 0.075))
+		for i in 4:
+			draw_arc(c, 12.0 + i * 6.0, 0, TAU, 32, Color(0.12, 0.12, 0.13), 2.0)
+		draw_line(c, k, Color(0.12, 0.12, 0.13), 14.0)
+		var gc := Color(0.2, 0.2, 0.21) if _touch >= 0 else Color(0.15, 0.15, 0.16)
+		draw_circle(k, 26, Color(0, 0, 0, 0.5))
+		draw_circle(k, 24, gc)
+		draw_circle(k + Vector2(-6, -7), 13, gc.lightened(0.12))
+		draw_circle(k + Vector2(9, -12), 5, Color(0.75, 0.12, 0.1))
+		draw_rect(Rect2(k + Vector2(-20, 14), Vector2(12, 8)), Color(0.08, 0.08, 0.08))
+	else:
+		# Control wheel ("yoke") seen from the seat: it turns with the roll input.
+		var col := Color(0.24, 0.24, 0.26) if _touch >= 0 else Color(0.18, 0.18, 0.2)
+		draw_set_transform(k, value.x * 0.6, Vector2.ONE)
+		draw_rect(Rect2(Vector2(-48, -9), Vector2(96, 18)), col)
+		draw_rect(Rect2(Vector2(-58, -16), Vector2(16, 48)), col)
+		draw_rect(Rect2(Vector2(42, -16), Vector2(16, 48)), col)
+		draw_rect(Rect2(Vector2(-58, -16), Vector2(16, 6)), col.lightened(0.2))
+		draw_rect(Rect2(Vector2(42, -16), Vector2(16, 6)), col.lightened(0.2))
+		draw_rect(Rect2(Vector2(-48, -9), Vector2(96, 4)), col.lightened(0.15))
+		draw_circle(Vector2(-50, 24), 3, Color(0.75, 0.12, 0.1))
+		draw_circle(Vector2.ZERO, 13, Color(0.1, 0.1, 0.11))
+		draw_circle(Vector2.ZERO, 7, PanelSkin.paint())
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Live caption: what this stick position does.
 	var parts := []
 	if easy:
@@ -167,4 +191,4 @@ func _draw() -> void:
 		cap = "Keep the handle in the green ring"
 	elif _touch < 0 and parts.is_empty():
 		cap = "Let go = plane flies straight" if steady else "Drag the handle to fly"
-	draw_string(font, Vector2(0, size.y - 2), cap, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(1.0, 0.85, 0.35))
+	PanelSkin.engraved(self, Vector2(0, size.y - 3), cap, size.x, 17)

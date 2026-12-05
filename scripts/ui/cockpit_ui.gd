@@ -60,6 +60,9 @@ var trip_label: Label
 var highlight: HighlightOverlay
 var pause_menu: PanelContainer
 var debrief: PanelContainer
+var panel_skin: PanelBg
+var _outside := false          # outside camera views: panel folded away, controls dimmed
+var _skin_night := -1.0
 var dim: ColorRect
 var callout_label: Label
 var finish_button: Button
@@ -297,13 +300,16 @@ func _build_main_panel() -> void:
 	root.add_child(main_panel)
 	var bg := ColorRect.new()
 	bg.name = "Bg"
-	bg.color = Color(0.17, 0.19, 0.22)
-	var pc: Array = w.spec.get("ui_theme", {}).get("panel", [])
-	if pc.size() == 3 and w.spec.get("id", "SC-320") != "SC-320":
-		bg.color = Color(pc[0], pc[1], pc[2]).lerp(Color(0.17, 0.19, 0.22), 0.35)
+	var deck: Dictionary = w.spec.get("flight_deck", {})
+	PanelSkin.setup(deck, 0.0)
+	bg.color = PanelSkin.paint()
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	main_panel.add_child(bg)
+	panel_skin = PanelBg.new()
+	panel_skin.name = "Skin"
+	bg.add_child(panel_skin)
 	yoke = YokePad.new()
+	yoke.control = str(deck.get("control", "yoke"))
 	controls["yoke"] = yoke
 	main_panel.add_child(yoke)
 	rudder_lever = Lever.new("STEER (on the ground)")
@@ -323,18 +329,22 @@ func _build_main_panel() -> void:
 	ewd.w = w
 	controls["ewd"] = ewd
 	main_panel.add_child(ewd)
-	throttle = Lever.new("THRUST")
-	throttle.detents = [{"v": 0.0, "label": "IDLE"}, {"v": 0.82, "label": "CL"}, {"v": 0.92, "label": "FLX"}, {"v": 1.0, "label": "TOGA"}]
+	throttle = Lever.new(str(deck.get("thrust_name", "THRUST")))
+	throttle.kind = "thrust"
+	var tl: Array = deck.get("thrust_labels", ["IDLE", "CL", "FLX", "TOGA"])
+	throttle.detents = [{"v": 0.0, "label": tl[0]}, {"v": 0.82, "label": tl[1]}, {"v": 0.92, "label": tl[2]}, {"v": 1.0, "label": tl[3]}]
 	throttle.changed.connect(func(v): w.on_throttle_moved(v))
 	controls["throttle"] = throttle
 	main_panel.add_child(throttle)
 	flaps = Lever.new("FLAPS")
+	flaps.kind = "flap"
 	flaps.snap_detents = true
 	flaps.detents = [{"v": 0.0, "label": "0"}, {"v": 0.25, "label": "1"}, {"v": 0.5, "label": "5"}, {"v": 0.75, "label": "15"}, {"v": 1.0, "label": "30"}]
 	flaps.changed.connect(func(v): w.sys.flaps_lever = int(roundf(v * 4.0)))
 	controls["flaps"] = flaps
 	main_panel.add_child(flaps)
 	speedbrake = Lever.new("SPD BRK")
+	speedbrake.kind = "spdbrk"
 	speedbrake.detents = [{"v": 0.0, "label": "RET"}, {"v": 0.5, "label": "1/2"}, {"v": 1.0, "label": "FULL"}]
 	speedbrake.changed.connect(func(v): w.sys.speedbrake = v)
 	controls["speedbrake"] = speedbrake
@@ -378,6 +388,9 @@ func _layout() -> void:
 	if root == null:
 		return
 	var vs := root.get_viewport_rect().size
+	if w and w.camera:
+		w.camera.panel_px = 0.0 if panel_hidden else PANEL_H
+		w.camera.top_px = TOP_H
 	top_bar.position = Vector2(8, 4)
 	top_bar.size = Vector2(vs.x - 16, TOP_H - 8)
 	var ph := PANEL_H if not panel_hidden else 0.0
@@ -428,8 +441,11 @@ func _layout() -> void:
 	td.size = Vector2(col_w / 2.0 - 4, bh)
 	# Hide the instrument displays (not the controls) when the panel is collapsed.
 	for d in [pfd, nd, ewd]:
-		d.visible = not panel_hidden
-	bg.visible = not panel_hidden
+		d.visible = not (panel_hidden or _outside)
+	bg.visible = not (panel_hidden or _outside)
+	panel_skin.size = bg.size
+	panel_skin.displays = [pfd, nd, ewd]
+	panel_skin.queue_redraw()
 	# Popups: centred in the space above the panel.
 	var avail_top := TOP_H + 4
 	var avail_h := vs.y - PANEL_H - avail_top - 6
@@ -449,14 +465,14 @@ func _layout() -> void:
 	instructor.position = Vector2(vs.x - instructor.size.x - 12, TOP_H + 6)
 	atc_strip.position = Vector2(12, TOP_H + 6)
 	atc_strip.size = Vector2(minf(820.0, vs.x * 0.45), 170)
+	mission_strip.reset_size()
 	mission_strip.position = Vector2(12, vs.y - PANEL_H - 44)
-	mission_strip.size = Vector2(vs.x * 0.6, 40)
-	trip_label.position = Vector2(12, vs.y - PANEL_H - 118)
-	trip_label.size = Vector2(vs.x * 0.7, 70)
+	trip_label.reset_size()
+	trip_label.position = Vector2(12, vs.y - PANEL_H - 44 - trip_label.get_combined_minimum_size().y - 6)
 	alert_label.position = Vector2(vs.x * 0.25, vs.y - PANEL_H - 150)
 	alert_label.size = Vector2(vs.x * 0.5, 60)
-	callout_label.position = Vector2(vs.x * 0.3, vs.y * 0.33)
-	callout_label.size = Vector2(vs.x * 0.4, 70)
+	callout_label.reset_size()
+	callout_label.position = Vector2((vs.x - callout_label.get_combined_minimum_size().x) * 0.5, vs.y * 0.3)
 	finish_button.position = Vector2(vs.x - 320, vs.y - PANEL_H - 80)
 	finish_button.size = Vector2(300, 66)
 	for p in [pause_menu, debrief]:
@@ -743,6 +759,20 @@ func hide_instruction() -> void:
 
 
 # ============================================================ ATC + alerts
+## Dark smoked-glass data block (no outlined game text over the windscreen).
+func _glass_box() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.025, 0.03, 0.62)
+	sb.set_corner_radius_all(3)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
+	sb.border_color = Color(1, 1, 1, 0.06)
+	sb.set_border_width_all(1)
+	return sb
+
+
 func _build_atc_strip() -> void:
 	atc_strip = RichTextLabel.new()
 	atc_strip.bbcode_enabled = true
@@ -753,16 +783,15 @@ func _build_atc_strip() -> void:
 	atc_strip.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	root.add_child(atc_strip)
 	mission_strip = Label.new()
-	mission_strip.add_theme_font_size_override("font_size", 22)
-	mission_strip.add_theme_constant_override("outline_size", 6)
-	mission_strip.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	mission_strip.add_theme_font_size_override("font_size", 20)
+	mission_strip.add_theme_color_override("font_color", Color(0.55, 0.95, 0.6))
+	mission_strip.add_theme_stylebox_override("normal", _glass_box())
 	root.add_child(mission_strip)
 	# Where we are in the trip: "CRUISE · 38 km to Harbour Field · start going down in 14 km".
 	trip_label = Label.new()
-	trip_label.add_theme_font_size_override("font_size", 22)
-	trip_label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
-	trip_label.add_theme_constant_override("outline_size", 7)
-	trip_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	trip_label.add_theme_font_size_override("font_size", 20)
+	trip_label.add_theme_color_override("font_color", Color(0.6, 0.9, 1.0))
+	trip_label.add_theme_stylebox_override("normal", _glass_box())
 	trip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(trip_label)
 
@@ -792,10 +821,9 @@ func _build_alerts() -> void:
 	root.add_child(alert_label)
 	callout_label = Label.new()
 	callout_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	callout_label.add_theme_font_size_override("font_size", 44)
-	callout_label.add_theme_constant_override("outline_size", 8)
-	callout_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	callout_label.add_theme_color_override("font_color", Color(1, 1, 0.6))
+	callout_label.add_theme_font_size_override("font_size", 30)
+	callout_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.3))
+	callout_label.add_theme_stylebox_override("normal", _glass_box())
 	callout_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(callout_label)
 
@@ -1289,6 +1317,17 @@ func _show_debrief_panel() -> void:
 # ============================================================ per-frame refresh
 func refresh(dt: float) -> void:
 	var sys: AircraftSystems = w.sys
+	# Panel lighting follows the time of day (warm integral lighting at night).
+	var nf: float = w.world.night_factor() if w.world else 0.0
+	if absf(nf - _skin_night) > 0.05:
+		_skin_night = nf
+		PanelSkin.night = nf
+		(main_panel.get_node("Bg") as ColorRect).color = PanelSkin.paint()
+		for c in main_panel.get_children():
+			(c as CanvasItem).queue_redraw()
+		panel_skin.queue_redraw()
+		for b in top_bar.get_children():
+			(b as CanvasItem).queue_redraw()
 	if w.crash_seq:
 		instructor.visible = false
 		finish_button.visible = false
@@ -1395,8 +1434,27 @@ func refresh(dt: float) -> void:
 	(_btns["btn.rewind"] as TouchButton).disabled = not w.recorder.can_rewind()
 	_callout_t -= dt
 	callout_label.visible = _callout_t > 0.0
-	mission_strip.text = w.status_text()
-	trip_label.text = w.phase_text()
+	# Outside views look like a camera, not a game screen: the displays fold away, the
+	# controls stay usable but dimmed, and one line of flight data remains.
+	var out: bool = w.camera.mode != "COCKPIT" and not replay_mode
+	if out != _outside:
+		_outside = out
+		for c in [yoke, rudder_lever, throttle, flaps, speedbrake, controls["gear"], controls["rev"], controls["brakes"], controls["pbrake"], controls["trim_up"], controls["trim_dn"]]:
+			(c as CanvasItem).modulate.a = 0.6 if out else 1.0
+		_layout()
+	var st: String = w.status_text()
+	if _outside:
+		st = "IAS %d   ALT %d   V/S %+d   HDG %03d     %s" % [int(w.fm.ias_kt), int(w.fm.alt_ft), int(roundf(w.fm.vs_fpm / 50.0) * 50.0), int(roundf(w.fm.heading_deg)) % 360, st]
+	var pt: String = w.phase_text()
+	if st != mission_strip.text or pt != trip_label.text:
+		mission_strip.text = st
+		trip_label.text = pt
+		mission_strip.reset_size()
+		trip_label.reset_size()
+		trip_label.position.y = mission_strip.position.y - trip_label.size.y - 6
+	if not replay_mode:
+		mission_strip.self_modulate.a = 1.0 if st != "" else 0.0
+		trip_label.self_modulate.a = 1.0 if pt != "" else 0.0
 	finish_button.visible = w.can_finish() and not debrief.visible
 	if finish_button.visible:
 		finish_button.text = w.finish_label()

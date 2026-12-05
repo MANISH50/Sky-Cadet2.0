@@ -422,6 +422,7 @@ func show_settings() -> void:
 	_delay_row()
 	_option_row("Traffic", ["None", "Less", "High"], "traffic", "Other planes at the airports (passenger and free flights).  None: you have the sky to yourself.  Less: a few planes.  High: rows of planes wait to take off and land one after another - wait your turn, follow ATC, and watch for TRAFFIC alerts.")
 	_option_row("Engine sound", AudioManager.SOUND_NAMES, "engine_sound", "Simple: the normal engine sound.  Louder: a higher, louder and wider jet whine that drags down slowly when you bring the thrust back. A safety limiter keeps it within what phone speakers can handle.")
+	_option_row("Head movement", ["Off", "Normal", "Strong"], "head_motion", "In the cockpit your head moves like a real pilot's: pushed back on the takeoff run, a dip at touchdown, small bumps on the runway. Choose Off if it makes you uncomfortable.")
 	_option_row("Graphics quality", GameState.QUALITY_NAMES, "quality", "Low for older phones (fewer clouds, trees and effects, no shadows). High adds shadows, MSAA and full effects.")
 	for opt in [["coach", "Coach: tell me every step (plain English)"], ["hand_hints", "Show me with a hand when I'm stuck"], ["traffic_labels", "Labels on other aircraft and vehicles"], ["flight_guidance", "Flight director & sky-path hoops"], ["haptics", "Vibration (touchdown, stall, warnings)"]]:
 		var cb2 := CheckButton.new()

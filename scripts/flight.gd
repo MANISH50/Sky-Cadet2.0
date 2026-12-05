@@ -195,6 +195,7 @@ func _ready() -> void:
 
 	visual = AircraftVisual.new()
 	visual.spec_visual = spec.get("visual", {})
+	visual.deck = spec.get("flight_deck", {})
 	add_child(visual)
 	effects = Effects.new()
 	add_child(effects)
@@ -226,6 +227,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.target = visual
 	camera.fm = fm
+	camera.head_motion = [0.0, 0.6, 1.0][clampi(int(GameState.settings.get("head_motion", 1)), 0, 2)]
 	camera.set_mode("COCKPIT")
 	camera.current = true
 
@@ -598,6 +600,7 @@ func _physics_process(delta: float) -> void:
 		if finished:
 			break
 	visual.night = world.night_factor()
+	visual.rain = effects.wet and sys.battery and fm.alt_ft < 9000.0 and (fm.gs_kt > 1.0 or sys.engines[0].n1 > 10.0)
 	visual.update_from(fm, sys, delta)
 	if Engine.get_physics_frames() % 10 == 0:
 		visual.set_fcu(ap, sys.battery)
@@ -2274,6 +2277,7 @@ func rewind(seconds := 10.0) -> void:
 		for p in traffic.planes.duplicate():
 			if p.phase == "wreck":
 				traffic._remove(p)
+	camera.reset_head()
 	sim_rate = 1
 	_messages.clear()
 	# Forget what the assists and the coach were holding before the jump back in time.

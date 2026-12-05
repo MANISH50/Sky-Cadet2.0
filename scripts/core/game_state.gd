@@ -29,6 +29,7 @@ var settings := {
 	"voice": true,
 	"sound": true,
 	"engine_sound": 0,          # 0 Simple, 1 Louder (higher, broader, speaker-safe)
+	"head_motion": 1,           # 0 off, 1 normal, 2 strong: the pilot's body moves with the plane
 	"traffic": 1,               # 0 none, 1 less, 2 high (planes queue to take off and land)
 	"invert_pitch": false,     # false = drag down to pull back (like a real stick)
 	"sensitivity": 1.0,

@@ -11,7 +11,8 @@
    "handling": {"pitch_rate": 4.5, "roll_rate": 16, "pitch_lag": 3.0, "roll_lag": 2.5},
    "engines": {"kind": "jet", "speed_lapse": 0.0022, "spool": 1.0, "fuel_flow": 1.0},
    "visual": {"scale": 1.0, "wing": "low", "engines": "wing", "tail": "normal", "main_wheels": 4},
-   "ui_theme": {"name": "Standard", "panel": [0.08, 0.09, 0.11], "accent": [0.2, 0.9, 1.0], "dials": false, "eicas": false, "font_scale": 1.0}
+   "ui_theme": {"name": "Standard", "panel": [0.08, 0.09, 0.11], "accent": [0.2, 0.9, 1.0], "dials": false, "eicas": false, "font_scale": 1.0},
+   "flight_deck": {"control": "sidestick", "alert_page": "ECAM", "glare_el": -13.5, "top_el": 15, "post_az": 22, "pillar_az": [-42, 78], "side_win": [-18, 10, -100], "frame_w": 0.04, "frame": [0.17, 0.18, 0.2], "glare": [0.11, 0.12, 0.14], "panel": [0.24, 0.28, 0.32], "corners": false, "mask": false, "thrust_name": "THRUST", "thrust_labels": ["IDLE", "CL", "FLX", "TOGA"], "retard": true, "strobe": "double"}
   },
   "SC-T72": {
    "id": "SC-T72", "name": "Cadet Prop 72", "kind": "High-wing twin turboprop",
@@ -23,7 +24,8 @@
    "handling": {"pitch_rate": 4.5, "roll_rate": 17, "pitch_lag": 3.2, "roll_lag": 2.8},
    "engines": {"kind": "turboprop", "speed_lapse": 0.0042, "spool": 1.5, "fuel_flow": 0.32},
    "visual": {"scale": 0.75, "wing": "high", "engines": "prop", "tail": "T", "main_wheels": 4},
-   "ui_theme": {"name": "Classic", "panel": [0.25, 0.24, 0.22], "accent": [1.0, 0.85, 0.45], "dials": true, "eicas": false, "font_scale": 1.15}
+   "ui_theme": {"name": "Classic", "panel": [0.25, 0.24, 0.22], "accent": [1.0, 0.85, 0.45], "dials": true, "eicas": false, "font_scale": 1.15},
+   "flight_deck": {"control": "yoke", "alert_page": "TP", "glare_el": -15, "top_el": 12, "post_az": 20, "pillar_az": [-40, 76], "side_win": [-20, 8, -95], "frame_w": 0.055, "frame": [0.24, 0.23, 0.21], "glare": [0.17, 0.16, 0.15], "panel": [0.3, 0.29, 0.27], "corners": true, "mask": false, "thrust_name": "POWER", "thrust_labels": ["FI", "CLB", "MCT", "TO"], "retard": false, "strobe": "single"}
   },
   "SC-190": {
    "id": "SC-190", "name": "Cadet Jet 190", "unlock": {"missions": 3, "school": true, "text": "Unlocks after 3 passenger flights or the whole Flying School"}, "kind": "Regional jet, rear engines, T-tail",
@@ -35,7 +37,8 @@
    "handling": {"pitch_rate": 5.0, "roll_rate": 20, "pitch_lag": 3.4, "roll_lag": 3.0},
    "engines": {"kind": "jet", "speed_lapse": 0.0022, "spool": 1.15, "fuel_flow": 0.7},
    "visual": {"scale": 0.85, "wing": "low", "engines": "rear", "tail": "T", "main_wheels": 4},
-   "ui_theme": {"name": "Compact", "panel": [0.05, 0.08, 0.16], "accent": [0.35, 1.0, 0.5], "dials": false, "eicas": false, "font_scale": 0.95}
+   "ui_theme": {"name": "Compact", "panel": [0.05, 0.08, 0.16], "accent": [0.35, 1.0, 0.5], "dials": false, "eicas": false, "font_scale": 0.95},
+   "flight_deck": {"control": "yoke", "alert_page": "EICAS", "glare_el": -12, "top_el": 17, "post_az": 19, "pillar_az": [-48, 82], "side_win": [-17, 12, -105], "frame_w": 0.045, "frame": [0.12, 0.13, 0.16], "glare": [0.07, 0.08, 0.11], "panel": [0.2, 0.23, 0.27], "corners": true, "mask": false, "thrust_name": "THRUST", "thrust_labels": ["IDLE", "CLB", "MCT", "TO"], "retard": false, "strobe": "single"}
   },
   "SC-350": {
    "id": "SC-350", "name": "Cadet Heavy 350", "unlock": {"missions": 6, "lesson": "L7_landing", "text": "Unlocks after 6 passenger flights or the Landing lesson"}, "kind": "Wide-body long-range twin",
@@ -47,7 +50,8 @@
    "handling": {"pitch_rate": 3.6, "roll_rate": 12, "pitch_lag": 2.2, "roll_lag": 1.9},
    "engines": {"kind": "jet", "speed_lapse": 0.0022, "spool": 0.8, "fuel_flow": 2.9},
    "visual": {"scale": 1.6, "wing": "low", "engines": "wing", "tail": "normal", "main_wheels": 6},
-   "ui_theme": {"name": "Wide", "panel": [0.02, 0.02, 0.03], "accent": [0.95, 0.95, 0.95], "dials": false, "eicas": true, "font_scale": 1.05, "auto_athr": true}
+   "ui_theme": {"name": "Wide", "panel": [0.02, 0.02, 0.03], "accent": [0.95, 0.95, 0.95], "dials": false, "eicas": true, "font_scale": 1.05, "auto_athr": true},
+   "flight_deck": {"control": "sidestick", "alert_page": "ECAM", "glare_el": -12.5, "top_el": 16, "post_az": 21, "pillar_az": [-44, 80], "side_win": [-17, 11, -102], "frame_w": 0.05, "frame": [0.09, 0.09, 0.1], "glare": [0.08, 0.08, 0.09], "panel": [0.16, 0.17, 0.19], "corners": false, "mask": true, "thrust_name": "THRUST", "thrust_labels": ["IDLE", "CL", "FLX", "TOGA"], "retard": true, "strobe": "double"}
   }
  }
 }
