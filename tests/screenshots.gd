@@ -769,7 +769,7 @@ func _v47_shots(pick := "") -> void:
 				f.fm.place_on_ground(deps[deps.size() - 1].fm.pos + Vector3(-120, 0, 0), 90.0)
 			f.camera.top_height = 420.0, 3.0)
 	if pick == "" or pick == "crash":
-		await _scenario("v47_crash", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", _v47_collide, 1.2)
+		await _scenario("v47_crash", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", _v47_collide, 0.2)
 	if pick == "" or pick == "report":
 		await _scenario("v47_report", {"mode": "mission", "id": "M1_first_revenue"}, "COCKPIT", _v47_collide, 8.0)
 	GameState.settings.traffic = 1

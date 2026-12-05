@@ -2471,7 +2471,7 @@ func accident_report() -> Dictionary:
 		if not best.is_empty():
 			chain.append({"t": -back, "text": "%d ft above ground, %d kt, %+d ft/min, bank %d°" % [int(best.agl), int(best.ias), int(roundf(float(best.vs) / 50.0) * 50), int(best.bank)]})
 	for e in flight_log.events:
-		if float(e.t) >= t_end - 60.0 and str(e.kind) != "liftoff":
+		if float(e.t) >= t_end - 60.0 and str(e.kind) not in ["liftoff", "crash"]:
 			chain.append({"t": float(e.t) - t_end, "text": str(e.text)})
 	chain.sort_custom(func(a, b): return float(a.t) < float(b.t))
 	var lesson_id := str(info.get("lesson", ""))

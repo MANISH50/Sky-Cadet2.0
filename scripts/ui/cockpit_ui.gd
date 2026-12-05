@@ -1104,7 +1104,9 @@ func _accident_view(vb: VBoxContainer, acc: Dictionary) -> void:
 	var t1 := _acc_label("ACCIDENT REPORT", 30, Color(1, 1, 1))
 	t1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(t1)
-	hh.add_child(_acc_label("Case %s" % acc.get("case", ""), 22, Color(1, 0.8, 0.75)))
+	var case_l := _acc_label("Case %s" % acc.get("case", ""), 22, Color(1, 0.8, 0.75))
+	case_l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hh.add_child(case_l)
 	vb.add_child(head)
 	vb.add_child(_acc_label(str(acc.get("title", "")).to_upper(), 34, Color(1, 0.4, 0.3)))
 	vb.add_child(_acc_label(str(acc.get("reason", "")), 22, Color(0.92, 0.92, 0.95)))
@@ -1287,6 +1289,10 @@ func _show_debrief_panel() -> void:
 # ============================================================ per-frame refresh
 func refresh(dt: float) -> void:
 	var sys: AircraftSystems = w.sys
+	if w.crash_seq:
+		instructor.visible = false
+		finish_button.visible = false
+		return
 	var ap: Autopilot = w.ap
 	yoke.invert_pitch = GameState.settings.invert_pitch
 	elevator = yoke.value.y

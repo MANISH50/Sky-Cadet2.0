@@ -1886,7 +1886,7 @@ func test_v47_crash() -> void:
 	check(ok, "crash reasons are sorted into accident types")
 	var info_ok := true
 	for k in ["collision", "midair", "terrain", "offpaved", "hard", "belly", "wingtip", "water"]:
-		var info := f.accident_info(k)
+		var info: Dictionary = f.accident_info(k)
 		info_ok = info_ok and str(info.get("why", "")) != "" and (info.get("avoid", []) as Array).size() >= 2 and not GameState.lesson_by_id(str(info.get("lesson", ""))).is_empty()
 	check(info_ok, "every accident type explains why, how to avoid it, and links a real lesson")
 	var p = f.traffic.planes.filter(func(q): return q.kind == "departure")[0]
