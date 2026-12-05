@@ -38,7 +38,7 @@ func step(dt: float, cockpit: bool, raining: bool) -> void:
 		while _spawn >= 1.0 and drops.size() < MAX_DROPS:
 			_spawn -= 1.0
 			var p := Vector2(randf_range(band.position.x, band.end.x), randf_range(band.position.y, band.end.y))
-			drops.append([p, randf_range(1.5, 4.0), 0.0, 0 if p.x < band.get_center().x else 1])
+			drops.append([p, randf_range(2.0, 5.0), 0.0, 0 if p.x < band.get_center().x else 1])
 	else:
 		_spawn = 0.0
 	# In the airflow the drops run up and outward across the glass.
@@ -91,15 +91,17 @@ func step(dt: float, cockpit: bool, raining: bool) -> void:
 func _draw() -> void:
 	if glare > 0.01:
 		# Washed-out glass plus a bright bloom around the sun.
-		draw_rect(band, Color(1.0, 0.95, 0.8, 0.22 * glare))
+		draw_rect(band, Color(1.0, 0.95, 0.8, 0.30 * glare))
 		for i in 6:
 			var r := 60.0 + i * 70.0
-			draw_circle(sun_px, r, Color(1.0, 0.93, 0.75, 0.10 * glare * (1.0 - i / 6.0)))
+			draw_circle(sun_px, r, Color(1.0, 0.93, 0.75, 0.16 * glare * (1.0 - i / 6.0)))
 	for d in drops:
 		var p: Vector2 = d[0]
 		var r: float = d[1]
 		var streak: float = d[2]
 		if streak > 1.0:
 			draw_line(p, p + Vector2(0, streak), Color(0.85, 0.9, 1.0, 0.18), r * 0.7)
-		draw_circle(p, r, Color(0.75, 0.8, 0.88, 0.22))
-		draw_circle(p + Vector2(-r * 0.3, -r * 0.3), r * 0.35, Color(1, 1, 1, 0.35))
+		# A water bead: dark rim (it refracts the darker ground), clear middle, bright glint.
+		draw_circle(p, r + 1.0, Color(0.15, 0.18, 0.22, 0.30))
+		draw_circle(p, r * 0.8, Color(0.85, 0.9, 0.95, 0.30))
+		draw_circle(p + Vector2(-r * 0.3, -r * 0.3), r * 0.35, Color(1, 1, 1, 0.6))

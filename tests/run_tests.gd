@@ -1910,11 +1910,11 @@ func test_v49_realism() -> void:
 	v.update_from(f.fm, f.sys, 0.016)
 	check(absf(v._wings[0][0].rotation.z - float(v._wings[0][2])) > 0.005, "the wings flex under load")
 	f.fm.g_load = 1.0
-	# Landing-light beams at night.
+	# Landing lights at night.
 	v.night = 1.0
 	f.sys.landing_lights = true
 	v.update_from(f.fm, f.sys, 0.016)
-	check(v._cones.size() == 2 and v._cones[0].visible and v._cone_mat.albedo_color.a > 0.05, "landing-light beams show at night")
+	check(v._landing[0].light_energy > 12.0, "landing lights shine brighter at night", "%.1f" % v._landing[0].light_energy)
 	# Glance: look out at the wing, let go - the view comes back.
 	f.camera.look_yaw = 1.2
 	f.camera.look_pitch = 0.1

@@ -24,6 +24,10 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "v49":
+		await _v49_shots()
+		get_tree().quit()
+		return
 	if only == "v48":
 		await _v48_shots(OS.get_environment("V48_ONLY"), OS.get_environment("V48_TAG"))
 		get_tree().quit()
@@ -780,6 +784,32 @@ func _v47_shots(pick := "") -> void:
 
 
 # ============================================================ v4.8: realistic cockpits
+func _v49_shots() -> void:
+	GameState.settings.traffic = 0
+	var fin := {"mode": "free", "id": "free", "start": "final", "aircraft": "SC-320"}
+	await _scenario("v49_overhead", fin, "COCKPIT", func(f):
+		_quiet(f)
+		f.sys.beacon = true; f.sys.strobe = true; f.sys.landing_lights = true
+		f.camera.glance_return = false
+		f.camera.look_pitch = deg_to_rad(30.0), 1.0)
+	var rain := fin.duplicate(); rain["weather"] = "rain"
+	await _scenario("v49_rain", rain, "COCKPIT", func(f): _quiet(f), 3.0)
+	for visor in [false, true]:
+		var sun := {"mode": "free", "id": "free", "start": "final", "aircraft": "SC-T72", "time": "sunset"}
+		await _scenario("v49_sunset_visor_%s" % ("down" if visor else "up"), sun, "COCKPIT", func(f):
+			_quiet(f)
+			f.camera.glance_return = false
+			var to_sun: Vector3 = f.world.sun.global_transform.basis.z
+			var fwd: Vector3 = -f.fm.basis.z
+			f.camera.look_yaw = -atan2(fwd.cross(to_sun).y, fwd.dot(to_sun)) * -1.0
+			f.visual.visor_down = visor, 1.5)
+	var night := fin.duplicate(); night["time"] = "night"; night["weather"] = "rain"
+	await _scenario("v49_night_beams", night, "COCKPIT", func(f): _quiet(f); f.sys.landing_lights = true, 1.5)
+	GameState.settings.left_hand = 1
+	await _scenario("v49_left_hand", {"mode": "free", "id": "free", "start": "gate_engines_running", "aircraft": "SC-190"}, "COCKPIT", func(f): _quiet(f), 1.0)
+	GameState.settings.left_hand = 0
+
+
 func _v48_shots(pick := "", tag := "") -> void:
 	GameState.settings.traffic = 1
 	for plane in ["SC-320", "SC-T72", "SC-190", "SC-350"]:

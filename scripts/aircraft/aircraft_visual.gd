@@ -225,32 +225,6 @@ func _build_wings() -> void:
 		ll.shadow_enabled = false
 		wing.add_child(ll)
 		_landing.append(ll)
-		# The beam itself, seen in haze, rain and at night: a faint additive cone.
-		if _cone_mat == null:
-			_cone_mat = StandardMaterial3D.new()
-			_cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			_cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			_cone_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			_cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			_cone_mat.no_depth_test = false
-			_cone_mat.albedo_color = Color(1.0, 0.95, 0.85, 0.0)
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.15
-		cone.bottom_radius = 9.0
-		cone.height = 70.0
-		cone.radial_segments = 12
-		cone.rings = 1
-		cone.cap_top = false
-		cone.cap_bottom = false
-		var cm := MeshInstance3D.new()
-		cm.mesh = cone
-		cm.material_override = _cone_mat
-		cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# Cylinder axis is +Y: tip at the light, opening forward (-Z) along the beam.
-		cm.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0, 0, -35.0))
-		cm.visible = false
-		ll.add_child(cm)
-		_cones.append(cm)
 
 
 func _build_tail() -> void:
@@ -443,8 +417,6 @@ var _axles: Array = []         # [Node3D, wheel radius, base y]
 var _strut_s := 0.0            # oleo compression 0..1 (spring)
 var _strut_v := 0.0
 var _was_ground := true
-var _cones: Array = []         # landing-light beams (visible in haze, rain and at night)
-var _cone_mat: StandardMaterial3D
 var _contrails: Array = []
 var _deck: Node3D
 var _deck_mats: Array = []     # [material, base colour]
@@ -688,29 +660,29 @@ const OVHD_LIGHTS := [
 func _build_overhead_3d(te: float) -> void:
 	var plate := _deck_mat(_dcol("panel", Color(0.24, 0.28, 0.32)))
 	var d := DECK_D * 0.86
-	_band(-26.0, 26.0, te + 5.0, te + 26.0, plate, d, 13.0)
+	_band(-26.0, 26.0, te + 7.0, te + 30.0, plate, d, 13.0)
 	for i in OVHD_LIGHTS.size():
 		var row := i / 6
 		var colm := i % 6
 		var az := -20.0 + colm * 8.0
-		var el := te + 20.0 - row * 9.0
+		var el := te + 24.0 - row * 9.0
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.albedo_color = Color(0.06, 0.07, 0.08)
-		var pos := _at(az, el, d * 0.985)
-		var mi := _box(Vector3(0.034, 0.022, 0.006), m, Vector3.ZERO, Vector3.ZERO, _deck, LAYER_COCKPIT)
+		var pos := _at(az, el, d * 0.94)
+		var mi := _box(Vector3(0.03, 0.017, 0.006), m, Vector3.ZERO, Vector3.ZERO, _deck, LAYER_COCKPIT)
 		mi.transform = Transform3D(Basis.looking_at(-pos.normalized(), Vector3.UP), pos)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_ovhd.append([OVHD_LIGHTS[i][0], mi, m, OVHD_LIGHTS[i][2]])
 		var lb := Label3D.new()
 		lb.text = OVHD_LIGHTS[i][1]
-		lb.font_size = 48
-		lb.pixel_size = 0.00012
+		lb.font_size = 64
+		lb.pixel_size = 0.00022
 		lb.outline_size = 0
 		lb.shaded = false
 		lb.modulate = Color(0.88, 0.89, 0.87)
 		lb.layers = LAYER_COCKPIT
-		var lp := _at(az, el - 2.6, d * 0.98)
+		var lp := _at(az, el + 2.8, d * 0.94)
 		lb.transform = Transform3D(Basis.looking_at(lp.normalized(), Vector3.UP), lp)
 		_deck.add_child(lb)
 
@@ -833,11 +805,6 @@ func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 			(n.material_override as StandardMaterial3D).emission_energy_multiplier = 4.0 if (powered and sys.nav_lights) else 0.0
 	for ll in _landing:
 		ll.light_energy = (8.0 + 10.0 * night) if (powered and sys.landing_lights) else 0.0
-	if _cone_mat:
-		var beam := (0.05 + 0.10 * night + (0.06 if rain else 0.0)) if (powered and sys.landing_lights) else 0.0
-		_cone_mat.albedo_color.a = beam
-		for cn in _cones:
-			cn.visible = beam > 0.0 and (night > 0.2 or rain)
 	_taxi.light_energy = 5.0 if (powered and sys.taxi_lights and fm.gear_pos > 0.9) else 0.0
 	_cabin_mat.emission_energy_multiplier = 1.2 if powered else 0.0
 	for m in _screen_mats:

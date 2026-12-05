@@ -41,6 +41,31 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## More of the real flight deck (v4.9)
+
+- **Overhead panel:** look up (drag the view) to see the overhead lights. BAT, APU, PUMPS, ENG1, ENG2, XPDR, BCN, NAV, STROBE, TAXI, LAND and BELTS light up as you set the switches.
+- **Look around like a pilot:** drag the windscreen to glance at the wing or the runway. A moment after you let go, the view drifts back to straight ahead. Setting: **Look-around** has two choices, Return and Stay.
+- **Rain on the windscreen:** drops gather on the glass and run up it in the airflow, and the wipers sweep them away.
+- **Low sun and the sun visor:**
+  - A low sun ahead washes out the glass.
+  - **OVHD > SUN VISOR** pulls the tinted visor down and softens the glare.
+- **Crew checklists:** in CHKL, **READ WITH FO** makes the first officer read each item ("Flaps?"). You answer **CHECKED**. The FO only moves on when the item is really done, and says when the checklist is complete.
+- **Height callouts in words:** "Twenty five hundred, One thousand, Five hundred, ... Minimums, One hundred, Fifty, Forty, Thirty, Twenty, Ten".
+- **Each plane sounds different** (`data/aircraft.json` → `sound`):
+  - SC-190: a quieter, higher note (the engines are at the back).
+  - SC-350: a deep big-fan roar.
+  - SC-T72: the slow "wow-wow" beat of two propellers.
+- **Outside:**
+  - The wheels roll, and the struts squash at touchdown and settle.
+  - The wings flex under g, about 2.5 times more on the long-span SC-350.
+  - Contrails form behind the jets above FL260.
+  - The landing lights shine brighter at night.
+- **Settings:**
+  - **Panel lights** (Night / Dim / Full) for a dark room.
+  - **Hand: Left-handed** puts the stick on the right and the thrust levers on the left.
+
+Tests: `test_v49_realism`.
+
 ## A real flight deck in every plane (v4.8)
 
 Four research passes looked at the 3D cockpit and camera, the 2D panel, how the planes differ, and the sound, radio and crew. The goal: it should feel like you are sitting in the left seat, not playing a game.
