@@ -656,6 +656,15 @@ func _steps(f, seconds: float) -> void:
 
 
 func _v46_shots(pick := "") -> void:
+	if pick == "settings":
+		var m: Node = load("res://scenes/main_menu.tscn").instantiate()
+		add_child(m)
+		await _frames(20)
+		m.show_settings()
+		await _frames(20)
+		_save("v46_settings")
+		m.queue_free()
+		return
 	if pick == "bridge":
 		await _v46_bridge()
 		return

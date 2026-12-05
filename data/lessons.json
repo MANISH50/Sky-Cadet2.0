@@ -52,7 +52,7 @@
         "why": "Detents let the pilot set exact, certified thrust settings without looking at the gauges."
       },
       {
-        "text": "These are FLAPS. They help the plane fly slowly for takeoff and landing. Up the lever = more flaps.",
+        "text": "These are FLAPS - panels at the back of the wing. Lever UP = flaps OUT (fly slowly for takeoff and landing). Lever down to 0 = flaps IN (back inside the wing).",
         "highlight": "flaps",
         "why": "Flaps make the wing bigger and more curved so it lifts more at low speed. Too fast with flaps out and they can be damaged - that's why each has a speed limit."
       },
@@ -502,7 +502,7 @@
         "do": "fly"
       },
       {
-        "text": "Now drag FLAPS down one step (to 1).",
+        "text": "Flaps partly in: drag the FLAPS lever one step down, to 1.",
         "highlight": "flaps",
         "cond": "s.flaps_lever <= 1",
         "gesture": {
@@ -514,7 +514,7 @@
         "target": 0.25
       },
       {
-        "text": "Drag FLAPS down to 0.",
+        "text": "Flaps in: drag the FLAPS lever to 0. This pulls the flaps back into the wing.",
         "highlight": "flaps",
         "cond": "s.flaps_lever == 0",
         "why": "Above {s_speed} knots: FLAPS UP (0). Clean aircraft!",
@@ -999,7 +999,7 @@
         "do": "set_spd:200"
       },
       {
-        "text": "Now drag FLAPS up one step (to 1).",
+        "text": "Flaps out a little: drag the FLAPS lever up one step, to 1.",
         "highlight": "flaps",
         "cond": "s.flaps_lever >= 1",
         "gesture": {
@@ -1024,7 +1024,7 @@
         "watch": true
       },
       {
-        "text": "Drag FLAPS up one more step (to 5).",
+        "text": "Flaps out more: drag the FLAPS lever up one more step, to 5.",
         "highlight": "flaps",
         "cond": "s.flaps_lever >= 2",
         "gesture": {
@@ -1057,7 +1057,7 @@
         "do": "gear_down"
       },
       {
-        "text": "Drag FLAPS all the way up to 30.",
+        "text": "Flaps fully out: drag the FLAPS lever all the way up, to 30.",
         "why": "FLAPS 15, then FLAPS 30 (full) once below 185 knots. Set SPEED to Vapp {vapp}.",
         "highlight": "flaps",
         "cond": "s.flaps_lever == 4",
@@ -1260,7 +1260,7 @@
         "say": "Nice landing. Now let's park the plane."
       },
       {
-        "text": "Clean up: drag FLAPS all the way DOWN to 0 (flaps up).",
+        "text": "Flaps in: drag the FLAPS lever to 0. This pulls the flaps back into the wing.",
         "highlight": "flaps",
         "cond": "s.flaps_lever == 0",
         "why": "Flaps are only needed to fly slowly. On the ground they go back in so stones and snow don't damage them.",
@@ -1495,7 +1495,7 @@
         "do": "gear_down"
       },
       {
-        "text": "Flaps all the way down to 30 for landing.",
+        "text": "Flaps fully out for landing: drag the FLAPS lever all the way up, to 30.",
         "highlight": "flaps",
         "cond": "s.flaps_lever >= 4",
         "do": "flaps_full_vapp",
@@ -1604,7 +1604,7 @@
         "why": "Full thrust is only needed for the first few seconds. Climb thrust is plenty and keeps the speed below the flap limit."
       },
       {
-        "text": "Flaps one step UP.",
+        "text": "Flaps in one step: drag the FLAPS lever one step down.",
         "highlight": "flaps",
         "cond": "s.flaps_lever <= 3",
         "do": "flaps_next_down"

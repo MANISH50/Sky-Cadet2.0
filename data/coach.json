@@ -138,7 +138,7 @@
   "id": "al_flaps",
   "kind": "step",
   "when": "w.landed and f.on_ground and f.gs_kt < 25 and (w.atc_state == 'LANDED' or w.atc_state == 'TAXI_IN') and s.flaps_lever > 0",
-  "text": "Off the runway soon: drag FLAPS all the way DOWN to 0 (flaps up).",
+  "text": "Flaps in: drag the FLAPS lever to 0. This pulls the flaps back into the wing. Do it now - you're leaving the runway.",
   "highlight": "flaps",
   "gesture": {
    "type": "drag",
@@ -146,7 +146,7 @@
   },
   "do": "flaps0",
   "target": 0.0,
-  "why": "After landing the flaps go back in, so they are not damaged by stones and snow while taxiing."
+  "why": "Flaps make the wing bigger for flying slowly. On the ground they go back in, so stones and snow can't damage them."
  },
  {
   "id": "al_splr",
@@ -801,7 +801,7 @@
   "id": "s_flaps_up",
   "kind": "step",
   "when": "not f.on_ground and s.flaps_lever > 0 and f.ias_kt > 175 and not w.landing_phase",
-  "text": "Fold the flaps away: drag FLAPS down to 0.",
+  "text": "Flaps in: drag the FLAPS lever to 0. This pulls the flaps back into the wing.",
   "highlight": "flaps",
   "gesture": {
    "type": "drag",
@@ -997,7 +997,7 @@
   "id": "s_flaps1",
   "kind": "step",
   "when": "not f.on_ground and w.landing_phase and s.flaps_lever < 1 and f.ias_kt < 225 and w.dist_to_dest_m < 32000",
-  "text": "Drag FLAPS up one step (to 1).",
+  "text": "Flaps out a little: drag the FLAPS lever up one step, to 1.",
   "highlight": "flaps",
   "gesture": {
    "type": "drag",
@@ -1011,7 +1011,7 @@
   "id": "s_flaps5_app",
   "kind": "step",
   "when": "not f.on_ground and w.landing_phase and s.flaps_lever == 1 and f.ias_kt < 205 and w.dist_to_dest_m < 26000",
-  "text": "Drag FLAPS up one more step (to 5).",
+  "text": "Flaps out more: drag the FLAPS lever up one more step, to 5.",
   "highlight": "flaps",
   "gesture": {
    "type": "drag",
@@ -1033,7 +1033,7 @@
   "id": "s_flaps15",
   "kind": "step",
   "when": "not f.on_ground and w.landing_phase and s.gear_down and s.flaps_lever == 2 and f.ias_kt < 195 and w.dist_to_dest_m < 16000",
-  "text": "Drag FLAPS up to 15.",
+  "text": "Flaps out more: drag the FLAPS lever up to 15.",
   "highlight": "flaps",
   "gesture": {
    "type": "drag",
@@ -1047,7 +1047,7 @@
   "id": "s_flaps30",
   "kind": "step",
   "when": "not f.on_ground and w.landing_phase and s.gear_down and s.flaps_lever == 3 and f.ias_kt < 182",
-  "text": "Drag FLAPS all the way up to 30 (full).",
+  "text": "Flaps fully out: drag the FLAPS lever all the way up, to 30.",
   "highlight": "flaps",
   "gesture": {
    "type": "drag",

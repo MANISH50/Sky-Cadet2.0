@@ -68,6 +68,14 @@ A flight now ends the way it does for real pilots: parked at the gate with every
   The after-flight review gets a **SHUT DOWN** score and a tip.
 - **New lesson 16, "Taxi In, Park & Shut Down"**: it starts just after touchdown and ends cold & dark, in the plane you chose. The landing lessons (15, Circuit, Go Around, Crosswind) offer it at the end.
 - **Checklists**: new AFTER LANDING list; the PARKING list becomes PARKING & SHUTDOWN. Both tick themselves.
+- **Clearer flaps words**: "Flaps out" = lever up, the flaps slide out to fly slowly; "Flaps in" = lever to 0, the flaps go back into the wing.
+- **Engine sound setting** (Settings, and in the pause menu):
+  - **Simple** is the original sound.
+  - **Louder** has a higher, louder and wider (stereo) jet whine, plus a fan buzz at high thrust. Its pitch drags down slowly when you bring the thrust back.
+  - Speaker safety in Louder:
+    - a soft limiter caps the peak at 0.85 of full scale;
+    - deep bass is filtered out;
+    - the volume is never boosted above 0 dB.
 
 ## Landing practice, emergencies, flight review and an island (v4.5)
 

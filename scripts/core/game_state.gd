@@ -28,6 +28,7 @@ var progress := {
 var settings := {
 	"voice": true,
 	"sound": true,
+	"engine_sound": 0,          # 0 Simple, 1 Louder (higher, broader, speaker-safe)
 	"invert_pitch": false,     # false = drag down to pull back (like a real stick)
 	"sensitivity": 1.0,
 	"auto_trim": true,

@@ -89,6 +89,7 @@ func _ready() -> void:
 	await test_v45_goaround_route()
 	await test_v45_places()
 	await test_v46_shutdown()
+	test_v46_engine_sound()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -1766,3 +1767,45 @@ func test_v46_shutdown() -> void:
 	# --- landing lesson: offers the taxi-in & shutdown lesson next.
 	var l8 = GameState.lessons.filter(func(l): return l.id == "L8_shutdown")
 	check(l8.size() == 1 and l8[0].get("school", false) and str(l8[0].start) == "rollout", "lesson 'Taxi In, Park & Shut Down' exists (rollout start, your plane)")
+
+
+## Engine sound setting: LOUDER is louder and wider than SIMPLE, its pitch drags down slowly
+## after a thrust cut, and the output never goes past the speaker-safe ceiling.
+func test_v46_engine_sound() -> void:
+	print("v4.6: engine sound Simple / Louder, speaker-safe")
+	var res := {}
+	for mode in [0, 1]:
+		var a := AudioManager.new()
+		a.sound_mode = mode
+		var peak := 0.0
+		var sum := 0.0
+		var diff := 0.0
+		var n := 0
+		# Worst case: full thrust outside, fast on the runway, warning chimes on top.
+		a.chime("warning")
+		a.chime("stall")
+		for i in int(AudioManager.MIX_RATE * 2.0):
+			a.set_mix(100.0, 100.0, 1.0, false, false, 160.0, 160.0, true)
+			var fr: Vector2 = a.next_frame()
+			peak = maxf(peak, maxf(absf(fr.x), absf(fr.y)))
+			sum += fr.x * fr.x
+			diff += absf(fr.x - fr.y)
+			n += 1
+		res[mode] = {"peak": peak, "rms": sqrt(sum / n), "width": diff / n, "a": a}
+	check(res[1].peak <= AudioManager.PEAK_CEILING + 0.001, "LOUDER never goes above the speaker-safe peak", "peak %.3f" % res[1].peak)
+	check(res[0].peak <= 1.0, "SIMPLE stays within full scale", "peak %.3f" % res[0].peak)
+	check(res[1].rms > res[0].rms * 1.15, "LOUDER is louder than SIMPLE", "rms %.3f vs %.3f" % [res[1].rms, res[0].rms])
+	check(res[1].width > 0.01 and res[0].width < 0.0001, "LOUDER is wider (stereo), SIMPLE unchanged (mono)", "%.4f / %.4f" % [res[1].width, res[0].width])
+	check(AudioManager.LOUDER_DB <= 0.0, "player volume never boosted above 0 dB")
+	# The drag: cut the thrust from full to idle; the whine pitch slides down over seconds.
+	var a1: AudioManager = res[1].a
+	var hi := a1.whine_hz_s
+	for i in int(AudioManager.MIX_RATE * 1.0):
+		a1.set_mix(20.0, 60.0, 0.0, false, false, 160.0, 160.0, true)
+		a1.next_frame()
+	var target := 520.0 + 60.0 * 34.0
+	var frac := (a1.whine_hz_s - target) / (hi - target)
+	check(frac > 0.5 and frac < 0.8, "LOUDER: after a thrust cut the pitch drags down slowly (still high after 1 s)", "%.0f%% of the way still to go" % (frac * 100.0))
+	check(AudioManager.SOUND_NAMES == ["Simple", "Louder"] and int(GameState.settings.get("engine_sound", -1)) == 0, "setting: Simple (default) / Louder")
+	for m in res:
+		res[m].a.free()

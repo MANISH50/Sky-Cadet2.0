@@ -994,6 +994,11 @@ func _build_pause_menu() -> void:
 		b.custom_minimum_size = Vector2(0, 70)
 		b.pressed.connect(d[1])
 		vb.add_child(b)
+	var snd := CheckButton.new()
+	snd.text = "Louder engine sound (speaker-safe)"
+	snd.button_pressed = int(GameState.settings.get("engine_sound", 0)) == 1
+	snd.toggled.connect(func(v): GameState.settings.engine_sound = 1 if v else 0; GameState.save_progress())
+	vb.add_child(snd)
 	for opt in [["coach", "Coach: tell me every step"], ["hand_hints", "Show me with a hand when I'm stuck"], ["traffic_labels", "Traffic labels"], ["voice", "Voice callouts & ATC speech"], ["invert_pitch", "Invert pitch (drag up = nose up)"], ["auto_trim", "Auto-trim assist"], ["steady_stick", "Steady stick: let go = plane flies straight"], ["easy_stick", "Easy stick (Beginner): stick sets climb & turn"], ["speed_helper", "Speed helper: thrust set for you after takeoff"], ["show_guidance", "Taxi guidance chevrons"]]:
 		var cb := CheckButton.new()
 		cb.text = opt[1]
