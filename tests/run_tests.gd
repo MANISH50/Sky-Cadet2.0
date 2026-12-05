@@ -839,7 +839,7 @@ func _obedient_flight(plane: String, mission := "M1_first_revenue") -> void:
 				t += dt
 	var air_t: float = f.first_airborne_t - f.traffic_wait_t
 	check(f.monitor.took_off and f.first_airborne_t > 0.0 and air_t <= (270.0 if plane == "SC-350" else 240.0), tag + "the beginner is in the air within 4 minutes of cold & dark (not counting traffic; the heavy gets 4.5)", "%.0f s + %.0f s waiting for traffic" % [air_t, f.traffic_wait_t])
-	check(not f.monitor.penalties.any(func(p): return "paved" in str(p.text)), tag + "taxi stays on the paved surface")
+	check(not f.monitor.penalties.any(func(p): return "paved" in str(p.text)), tag + "taxi stays on the paved surface", str(f.monitor.penalties) + " " + str(f.flight_log.events.filter(func(e): return "paved" in str(e.text) or "grass" in str(e.text)).map(func(e): return "%.0f s" % float(e.t))))
 	check(f.landed, tag + "the beginner landed", "%.0f s, last step %s" % [t, last_id])
 	check(f.monitor.crash_reason == "", tag + "no crash", f.monitor.crash_reason)
 	check(f.finished and f.atc.state == ATC.S.SECURED and f.sys.cold_and_dark, tag + "parked at the gate at %s and shut down (cold & dark) - mission complete" % f.dest.name, "atc %s, %d steps shown, next %s" % [f.atc.state_name, ids.size(), f.shutdown_next()])

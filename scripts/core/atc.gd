@@ -172,7 +172,8 @@ func update(dt: float) -> void:
 		S.LANDING:
 			# Runway blocked when the player is close in: order a go-around.
 			if not fm.on_ground and not w.go_around_active and not w.atc_go_around and fm.agl_ft < 800.0 and w.dist_to_dest_m < 6000.0 \
-					and w.traffic and w.traffic.runway_occupied(d.code):
+					and w.traffic and w.traffic.runway_occupied(d.code) \
+					and w.traffic.runway_free_eta(d.code) > w.dist_to_dest_m / maxf(fm.gs_kt * 0.5144, 30.0) - 8.0:
 				_say(d.name + " Tower", "%s, GO AROUND, I say again GO AROUND, %s is still on the runway. Climb straight ahead." % [callsign, w.traffic.blocking_name(d.code)])
 				w.order_go_around("ATC: go around - runway occupied")
 				if OS.get_environment("SKY_DEBUG") != "": print("DBG GA ", w.traffic.debug_dump(d.code))

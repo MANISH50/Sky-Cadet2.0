@@ -374,7 +374,13 @@ func _seed_queue(ap: Airport) -> void:
 	a.fm.gear_pos = 1.0
 
 
+func _spawn_arrival_dbg(ap: Airport) -> void:
+	if OS.get_environment("SKY_DEBUG") != "":
+		print("DBG SPAWN arrival at %s, player final along %s" % [ap.code, str(_player_final_along(ap))])
+
+
 func _spawn_arrival(ap: Airport) -> void:
+	_spawn_arrival_dbg(ap)
 	var p := _new_plane(ap, "arrival")
 	p.phase = "final"
 	p.along = -15000.0
@@ -444,8 +450,16 @@ func _player_needs_runway_first(ap: Airport, p: AIPlane) -> bool:
 	if pa == INF or pa < -14000.0:
 		return false
 	var player_eta := -pa / maxf(w.fm.gs_kt * 0.5144, 40.0)
-	var ai_clear := -p.along / maxf(p.speed, 1.0) + 45.0
-	return player_eta < ai_clear + 20.0
+	var ai_clear := -p.along / maxf(p.speed, 1.0) + 75.0
+	return player_eta < ai_clear + 25.0
+
+
+## Less traffic: the player will reach the runway within `secs` seconds (AI departures wait).
+func _player_close_in(ap: Airport, secs: float) -> bool:
+	if level >= 2:
+		return false
+	var pa := _player_final_along(ap)
+	return pa != INF and -pa / maxf(w.fm.gs_kt * 0.5144, 40.0) < secs
 
 
 func _player_on_final(ap: Airport) -> bool:
@@ -464,7 +478,7 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 			p.pitch = 2.5
 			p.heading = 90.0
 			# Go around if the player is on the runway or on a closer final.
-			if p.along > -4000.0 and p.along < -400.0 and (_player_on_runway(ap) or (_player_on_final(ap) and ap.to_local(w.fm.pos).x + hl > p.along) or _ai_on_runway(ap, p) or _player_needs_runway_first(ap, p)):
+			if p.along > -6000.0 and p.along < -400.0 and (_player_on_runway(ap) or (_player_on_final(ap) and ap.to_local(w.fm.pos).x + hl > p.along) or _ai_on_runway(ap, p) or _player_needs_runway_first(ap, p)):
 				p.phase = "goaround"
 				_radio(ap, "", ap.airport_name + " Tower: " + p.callsign + ", go around, runway occupied.")
 			elif p.along > 0.0:
@@ -513,7 +527,7 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 		"holding":
 			p.heading = 0.0
 			p.wait += dt
-			var clear := not _player_on_runway(ap) and not _player_on_final(ap) and not _ai_landing_soon(ap) and not _ai_on_runway(ap, p)
+			var clear := not _player_on_runway(ap) and not _player_on_final(ap) and not _player_close_in(ap, 150.0) and not _ai_landing_soon(ap) and not _ai_on_runway(ap, p)
 			if (w.atc.state == ATC.S.TAKEOFF or w.atc.takeoff_pending) and w.fm.on_ground and w.origin.code == ap.code and not w.monitor.took_off:
 				# The player is cleared or waiting: the player goes first - unless (high traffic)
 				# this plane was here first and the player has not been cleared yet.
@@ -605,6 +619,13 @@ func _blocked_ahead(p: AIPlane, cur: Vector3) -> bool:
 	var fwd := FlightModel.heading_vector(deg_to_rad(p.heading))
 	for q in planes:
 		if q == p or q.airport != p.airport or q.height > 1.0:
+			continue
+		# Only a queue in the same direction counts (two planes nose to nose would wait forever),
+		# and never while on the runway: the runway must be cleared.
+		if p.phase in ["lineup", "rollout"] or q.phase in ["lineup", "rollout", "takeoff"]:
+			continue
+		var qf := FlightModel.heading_vector(deg_to_rad(q.heading))
+		if qf.dot(fwd) < 0.0:
 			continue
 		var rel := Vector3(q.along - hl, 0, q.cross) - cur
 		if _in_front(rel, fwd, QUEUE_GAP):
