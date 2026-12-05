@@ -41,6 +41,7 @@ class AIPlane:
 	var type_id := "SC-320"
 	var hold_since := -1.0    # sim time it reached the holding point
 	var stopped := false      # waiting behind another plane
+	var face_player_t := 0.0  # seconds stuck nose-to-nose with the player
 	var radius := 17.0        # half the wingspan (collision size), metres
 
 
@@ -170,6 +171,14 @@ func runway_free_eta(code: String) -> float:
 
 
 ## Name of the aircraft the player is waiting for.
+func debug_dump(code: String) -> String:
+	var out := []
+	for p in planes:
+		if p.airport.code == code:
+			out.append("%s %s %s along=%.0f h=%.0f spd=%.0f" % [p.callsign, p.kind, p.phase, p.along, p.height, p.speed])
+	return " | ".join(out)
+
+
 func blocking_name(code: String) -> String:
 	for p in planes:
 		if p.airport.code == code and p.phase in ["final", "flare", "rollout", "lineup", "takeoff"]:
@@ -206,6 +215,11 @@ func update(dt: float) -> void:
 				_spawn_departure(ap)
 	for p in planes.duplicate():
 		_step_plane(p, dt)
+		# Nose to nose with the player on a taxiway: the AI plane gives way (turns off and
+		# clears the taxiway) so nobody is stuck.
+		if p.face_player_t > 4.0 and p in planes:
+			_radio(p.airport, "", p.airport.airport_name + " Ground: " + p.callsign + ", give way to the arriving traffic, hold clear.")
+			_remove(p)
 	for v in vehicles:
 		_step_vehicle(v, dt)
 	_label_t -= dt
@@ -421,6 +435,19 @@ func _player_on_runway(ap: Airport) -> bool:
 	return w.fm.on_ground and ap.is_on_runway_local(l.x, l.z)
 
 
+## Less traffic: the player has priority. An AI arrival that would still be on the runway when the
+## player gets there goes around (in High traffic the tower sends the player around instead).
+func _player_needs_runway_first(ap: Airport, p: AIPlane) -> bool:
+	if level >= 2:
+		return false
+	var pa := _player_final_along(ap)
+	if pa == INF or pa < -14000.0:
+		return false
+	var player_eta := -pa / maxf(w.fm.gs_kt * 0.5144, 40.0)
+	var ai_clear := -p.along / maxf(p.speed, 1.0) + 45.0
+	return player_eta < ai_clear + 20.0
+
+
 func _player_on_final(ap: Airport) -> bool:
 	var l: Vector3 = ap.to_local(w.fm.pos)
 	var along: float = l.x + ap.runway_length / 2.0
@@ -437,7 +464,7 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 			p.pitch = 2.5
 			p.heading = 90.0
 			# Go around if the player is on the runway or on a closer final.
-			if p.along > -4000.0 and p.along < -400.0 and (_player_on_runway(ap) or (_player_on_final(ap) and ap.to_local(w.fm.pos).x + hl > p.along) or _ai_on_runway(ap, p)):
+			if p.along > -4000.0 and p.along < -400.0 and (_player_on_runway(ap) or (_player_on_final(ap) and ap.to_local(w.fm.pos).x + hl > p.along) or _ai_on_runway(ap, p) or _player_needs_runway_first(ap, p)):
 				p.phase = "goaround"
 				_radio(ap, "", ap.airport_name + " Tower: " + p.callsign + ", go around, runway occupied.")
 			elif p.along > 0.0:
@@ -545,6 +572,10 @@ func _follow_path(p: AIPlane, dt: float, speed: float) -> bool:
 	var cur := Vector3(p.along - hl, 0, p.cross)
 	# Keep a gap behind the plane ahead (and behind the player): a queue on the taxiway.
 	p.stopped = _blocked_ahead(p, cur)
+	if p.stopped and w.fm.on_ground and _player_head_on(p, cur):
+		p.face_player_t += dt
+	else:
+		p.face_player_t = 0.0
 	if p.stopped:
 		p.speed = move_toward(p.speed, 0.0, 4.0 * dt)
 		p.fm.steer_angle = 0.0
@@ -584,6 +615,17 @@ func _blocked_ahead(p: AIPlane, cur: Vector3) -> bool:
 		if _in_front(rel2, fwd, QUEUE_GAP + 10.0):
 			return true
 	return false
+
+
+## The player is close in front of this AI plane and pointing back at it.
+func _player_head_on(p: AIPlane, cur: Vector3) -> bool:
+	var rel: Vector3 = p.airport.to_local(w.fm.pos) - cur
+	rel.y = 0.0
+	if rel.length() > QUEUE_GAP + 40.0:
+		return false
+	var fwd := FlightModel.heading_vector(deg_to_rad(p.heading))
+	var pf := p.airport.global_transform.basis.inverse() * FlightModel.heading_vector(deg_to_rad(w.fm.heading_deg))
+	return Vector2(pf.x, pf.z).normalized().dot(Vector2(fwd.x, fwd.z)) < -0.3
 
 
 static func _in_front(rel: Vector3, fwd: Vector3, gap: float) -> bool:

@@ -175,6 +175,7 @@ func update(dt: float) -> void:
 					and w.traffic and w.traffic.runway_occupied(d.code):
 				_say(d.name + " Tower", "%s, GO AROUND, I say again GO AROUND, %s is still on the runway. Climb straight ahead." % [callsign, w.traffic.blocking_name(d.code)])
 				w.order_go_around("ATC: go around - runway occupied")
+				if OS.get_environment("SKY_DEBUG") != "": print("DBG GA ", w.traffic.debug_dump(d.code))
 			if fm.on_ground and fm.gs_kt < 40.0 and w.landed:
 				_say(d.name + " Tower", "%s, vacate when able, contact Ground on 121.9." % callsign)
 				state = S.LANDED
@@ -208,6 +209,7 @@ func update(dt: float) -> void:
 		violation.emit("Runway incursion - entered the runway without clearance with traffic landing", 20)
 	if fm.touchdown_event and w.monitor.took_off and w.traffic and w.traffic.runway_occupied(d.code) and not _warned.has("occ"):
 		_warned["occ"] = true
+		if OS.get_environment("SKY_DEBUG") != "": print("DBG OCC ", w.traffic.debug_dump(d.code))
 		_say(d.name + " Tower", "%s, you landed on an occupied runway!" % callsign)
 		violation.emit("Landed while another plane was still on the runway", 25)
 	if fm.touchdown_event and state in [S.DEPARTURE, S.APPROACH] and not _warned.has("ldg"):

@@ -2139,6 +2139,8 @@ func _auto_taxi(lineup: bool) -> void:
 	if not lineup and at_hold_point and atc.state == ATC.S.TAXI:
 		target_kt = 0.0
 	# Queue: stop well behind the plane in front.
+	if traffic_ahead_m < 110.0 and OS.get_environment("SKY_DEBUG") != "" and randf() < 0.01:
+		print("DBG AHEAD %.0f %s :: %s" % [traffic_ahead_m, traffic_ahead_name, traffic.debug_dump(dest.code if landed else origin.code)])
 	if traffic_ahead_m < 110.0:
 		target_kt = 0.0 if traffic_ahead_m < 85.0 else minf(target_kt, 6.0)
 	if fm.gs_kt < target_kt - 2.0:
