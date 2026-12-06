@@ -16,6 +16,7 @@ general/text_to_speech=true
 [autoload]
 
 GameState="*res://scripts/core/game_state.gd"
+Store="*res://scripts/core/store.gd"
 
 [display]
 

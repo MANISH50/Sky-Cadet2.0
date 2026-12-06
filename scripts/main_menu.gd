@@ -14,7 +14,12 @@ var _sys := AircraftSystems.new()
 func _ready() -> void:
 	_build_backdrop()
 	_build_ui()
-	show_home()
+	Store.changed.connect(_on_store_changed)
+	if GameState.open_shop:
+		GameState.open_shop = false
+		show_shop()
+	else:
+		show_home()
 
 
 func _build_backdrop() -> void:
@@ -111,6 +116,13 @@ func _build_ui() -> void:
 	rank.add_theme_constant_override("outline_size", 6)
 	rank.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	left.add_child(rank)
+	var fp := Button.new()
+	fp.name = "FullPilot"
+	fp.text = "★ Full Pilot" if not GameState.full_pilot else "★ Full Pilot - unlocked"
+	fp.custom_minimum_size = Vector2(480, 64)
+	fp.add_theme_font_size_override("font_size", 28)
+	fp.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+	fp.pressed.connect(show_shop)
 	for d in [["Flight School", show_lessons], ["Passenger Flights", show_missions], ["Challenges", show_challenges], ["Free Flight", show_free], ["Hangar", show_hangar], ["Pilot Logbook", show_logbook], ["Settings", show_settings]]:
 		var b := Button.new()
 		b.text = d[0]
@@ -118,6 +130,7 @@ func _build_ui() -> void:
 		b.add_theme_font_size_override("font_size", 32)
 		b.pressed.connect(d[1])
 		left.add_child(b)
+	left.add_child(fp)
 	var right := PanelContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(right)
@@ -163,7 +176,7 @@ func show_hangar() -> void:
 		var open: bool = GameState.plane_unlocked(id) or id == cur
 		if not open:
 			body += "\n🔒 " + GameState.plane_unlock_text(id) + "  (or switch on \"Unlock all planes\" in Settings)"
-		_card(("✔ " if id == cur else ("🔒 " if not open else "")) + "%s  (%s)" % [sp.name, id], body, -1, not open, _pick_plane.bind(pid), "SELECTED" if id == cur else "FLY THIS PLANE")
+		_card(("✔ " if id == cur else ("🔒 " if not open else "")) + "%s  (%s)" % [sp.name, id], body, -1, not open, _pick_plane.bind(pid), "SELECTED" if id == cur else "FLY THIS PLANE", GameState.premium_locked("plane", id))
 
 
 func _pick_plane(pid: String) -> void:
@@ -208,7 +221,11 @@ func _theme() -> Theme:
 	return t
 
 
+var _page := ""
+
+
 func _clear(header: String, intro := "") -> void:
+	_page = ""
 	for c in _content.get_children():
 		c.queue_free()
 	var h := Label.new()
@@ -224,7 +241,7 @@ func _clear(header: String, intro := "") -> void:
 		_content.add_child(l)
 
 
-func _card(title: String, body: String, stars: int, locked: bool, action: Callable, button := "FLY") -> void:
+func _card(title: String, body: String, stars: int, locked: bool, action: Callable, button := "FLY", premium := false) -> void:
 	var pc := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.1, 0.13, 0.18, 0.95)
@@ -251,6 +268,12 @@ func _card(title: String, body: String, stars: int, locked: bool, action: Callab
 	var btn := Button.new()
 	btn.text = "LOCKED" if locked else button
 	btn.disabled = locked
+	if premium:
+		# Behind the Full Pilot unlock: the button opens the Full Pilot page.
+		btn.text = "★ FULL\nPILOT"
+		btn.disabled = false
+		btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+		action = show_shop
 	btn.custom_minimum_size = Vector2(170, 80)
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.pressed.connect(action)
@@ -285,7 +308,7 @@ func show_lessons() -> void:
 		header = sec
 		var stars := int(GameState.progress.lessons.get(l.id, 0))
 		var id: String = l.id
-		_card(l.title, l.summary + _best_str(id), stars, not GameState.lesson_unlocked(i), func(): GameState.start_lesson(id), "START")
+		_card(l.title, l.summary + _best_str(id), stars, not GameState.lesson_unlocked(i), func(): GameState.start_lesson(id), "START", GameState.premium_locked("lesson", id))
 
 
 func show_missions() -> void:
@@ -300,7 +323,7 @@ func show_missions() -> void:
 			info += "\n✈ Needs the %s - change plane in the HANGAR." % " or ".join(m.planes.map(func(p): return str(GameState.aircraft_spec(p).name)))
 		elif m.has("planes"):
 			info += "\n✈ Made for: %s" % ", ".join(m.planes.map(func(p): return str(GameState.aircraft_spec(p).name)))
-		_card(m.title, info + _best_str(id), stars, not GameState.mission_unlocked(i) or not fits, func(): GameState.start_mission(id))
+		_card(m.title, info + _best_str(id), stars, not GameState.mission_unlocked(i) or not fits, func(): GameState.start_mission(id), "FLY", GameState.premium_locked("mission", id))
 
 
 ## Can the chosen plane fly this mission (short island runway, heavy-only routes)?
@@ -328,11 +351,11 @@ func show_challenges() -> void:
 	for c in GameState.challenges:
 		var stars := int(GameState.progress.challenges.get(c.id, 0))
 		var id: String = c.id
-		_card(c.title, "%s\nGOAL: %s" % [c.brief, c.goal_text], stars, false, func(): GameState.start_challenge(id))
+		_card(c.title, "%s\nGOAL: %s" % [c.brief, c.goal_text], stars, false, func(): GameState.start_challenge(id), "FLY", GameState.premium_locked("challenge", id))
 
 
 func show_free() -> void:
-	_clear("Free Flight", "Practise anything, no score. Pick the airport, the time of day and the weather first.")
+	_clear("Free Flight", "Practise anything, no score. Pick the airport, the time of day and the weather first." + ("" if GameState.full_pilot else "\nFree version: the Cadet 320 by day in clear weather. ★ options come with Full Pilot."))
 	var ap_id := str(GameState.settings.get("free_airport", "SKC"))
 	if ap_id == "GUL" and str(GameState.settings.get("aircraft", "SC-320")) in ["SC-320", "SC-350"]:
 		ap_id = "SKC"   # the island runway is too short for the big jets
@@ -369,12 +392,91 @@ func _choice_row(title: String, opts: Array, key: String) -> void:
 		b.button_pressed = str(GameState.settings.get(key, "")) == o[0]
 		b.custom_minimum_size = Vector2(190, 64)
 		var v: String = o[0]
+		var kind: String = {"free_time": "time", "free_weather": "weather"}.get(key, "")
+		if kind != "" and GameState.premium_locked(kind, v):
+			b.text = "★ " + str(o[1])
+			b.button_pressed = false
+			b.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+			b.pressed.connect(show_shop)
+			hb.add_child(b)
+			continue
 		b.pressed.connect(func():
 			GameState.settings[key] = v
 			GameState.save_progress()
 			show_free())
 		hb.add_child(b)
 	_content.add_child(hb)
+
+# ===================================================================== Full Pilot page
+func _on_store_changed() -> void:
+	if _page == "shop" and is_inside_tree():
+		show_shop()
+
+
+func show_shop() -> void:
+	var owned := GameState.full_pilot
+	_clear("★ Full Pilot", "Thank you for flying SkyCadet! Everything is unlocked on this device." if owned else "One payment, no ads, no subscription. Unlock the whole flight academy:")
+	_page = "shop"
+	var fp := find_child("FullPilot", true, false) as Button
+	if fp:
+		fp.text = "★ Full Pilot - unlocked" if owned else "★ Full Pilot"
+	var items := Label.new()
+	items.text = "\n".join([
+		"✓  All 20 Flight School lessons - flying, landing, circuits, go-arounds, engine failure, crosswind, taxi-in and shutdown",
+		"✓  All 10 passenger flights, including night, rain, low cloud and the island runway",
+		"✓  All 7 challenges, any time (the daily challenge is free for everyone)",
+		"✓  Every plane: Cadet Prop 72, Jet 190 and Heavy 350",
+		"✓  Free flight at sunset and night, in rain, low cloud and crosswind",
+		"✓  Free updates: new content added later is included"])
+	items.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	items.add_theme_font_size_override("font_size", 24)
+	items.add_theme_color_override("font_color", Color(0.75, 1.0, 0.8) if owned else Color(0.9, 0.92, 0.96))
+	_content.add_child(items)
+	if not owned:
+		var free := Label.new()
+		free.text = "Free for everyone: the first 4 lessons (cockpit, start-up, taxi, takeoff), the first passenger flight, the daily challenge and free flight in the Cadet 320."
+		free.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		free.add_theme_font_size_override("font_size", 20)
+		free.add_theme_color_override("font_color", Color(0.7, 0.75, 0.82))
+		_content.add_child(free)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	_content.add_child(row)
+	if not owned:
+		var buy := Button.new()
+		buy.name = "Buy"
+		var price: String = Store.price_text
+		if Store.busy:
+			buy.text = "Waiting for Google Play..."
+			buy.disabled = true
+		elif Store.can_test_unlock:
+			buy.text = "UNLOCK FOR TESTING (debug build)"
+		else:
+			buy.text = ("UNLOCK FULL PILOT  ·  " + price) if price != "" else "UNLOCK FULL PILOT"
+		buy.custom_minimum_size = Vector2(520, 90)
+		buy.add_theme_font_size_override("font_size", 30)
+		buy.pressed.connect(func(): Store.buy())
+		row.add_child(buy)
+	var restore := Button.new()
+	restore.name = "Restore"
+	restore.text = "RESTORE PURCHASE"
+	restore.custom_minimum_size = Vector2(320, 90)
+	restore.pressed.connect(func(): Store.restore())
+	row.add_child(restore)
+	if Store.status != "":
+		var st := Label.new()
+		st.name = "Status"
+		st.text = Store.status
+		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		st.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+		_content.add_child(st)
+	var note := Label.new()
+	note.text = "Paid once through Google Play and linked to your Google account: reinstall or change phone and tap RESTORE PURCHASE. SkyCadet is a flight-training game for learning the basics, not certified pilot training."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_font_size_override("font_size", 18)
+	note.add_theme_color_override("font_color", Color(0.6, 0.65, 0.72))
+	_content.add_child(note)
+
 
 func show_logbook() -> void:
 	var p: Dictionary = GameState.progress

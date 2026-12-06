@@ -24,6 +24,7 @@ var progress := {
 	"badges": {},       # id -> date earned
 	"daily_done": "",   # date of the last completed daily challenge
 	"reviews": {},      # id -> best after-flight review score
+	"full_pilot": false, # the Full Pilot unlock was bought (checked again with Google Play at start)
 }
 var settings := {
 	"voice": true,
@@ -290,22 +291,86 @@ func record_result(kind: String, id: String, stars: int, xp: int, flight_seconds
 	save_progress()
 
 
+# ===================================================================== Full Pilot (free / paid)
+## The free part of the game: the first four main lessons, the first passenger flight, the
+## daily challenge and free flight in the Cadet 320 by day in clear weather. Everything else
+## comes with the one-time Full Pilot unlock (Google Play in-app purchase, see store.gd).
+const FREE_LESSONS := ["L1_cockpit", "L2_start", "L3_taxi", "L4_takeoff"]
+const FREE_MISSIONS := ["M1_first_revenue"]
+const FREE_PLANES := ["SC-320"]
+const FREE_TIMES := ["day"]
+const FREE_WEATHER := ["clear"]
+var open_shop := false   # the main menu opens the Full Pilot page when it appears
+
+var full_pilot: bool:
+	get: return bool(progress.get("full_pilot", false))
+
+
+func set_full_pilot(on: bool) -> void:
+	if full_pilot == on:
+		return
+	progress["full_pilot"] = on
+	save_progress()
+
+
+## Is this content behind the Full Pilot unlock? kind: lesson, mission, challenge, plane, time, weather.
+func premium_locked(kind: String, id: String) -> bool:
+	if full_pilot:
+		return false
+	match kind:
+		"lesson": return not FREE_LESSONS.has(id)
+		"mission": return not FREE_MISSIONS.has(id)
+		"challenge": return true          # the daily challenge stays free (start_challenge)
+		"plane": return not FREE_PLANES.has(id)
+		"time": return not FREE_TIMES.has(id)
+		"weather": return not FREE_WEATHER.has(id)
+	return false
+
+
+func _to_shop() -> void:
+	open_shop = true
+	go_to_menu()
+
+
+## Free players fly the free plane (a plane picked before may now be locked).
+func _free_plane() -> void:
+	if premium_locked("plane", str(settings.get("aircraft", "SC-320"))):
+		settings["aircraft"] = FREE_PLANES[0]
+
+
 func start_lesson(id: String) -> void:
+	if premium_locked("lesson", id):
+		_to_shop()
+		return
+	_free_plane()
 	session = {"mode": "lesson", "id": id}
 	get_tree().change_scene_to_file("res://scenes/flight.tscn")
 
 
 func start_mission(id: String) -> void:
+	if premium_locked("mission", id):
+		_to_shop()
+		return
+	_free_plane()
 	session = {"mode": "mission", "id": id}
 	get_tree().change_scene_to_file("res://scenes/flight.tscn")
 
 
 func start_challenge(id: String, daily := false) -> void:
+	if not daily and premium_locked("challenge", id):
+		_to_shop()
+		return
+	_free_plane()
 	session = {"mode": "challenge", "id": id, "daily": daily}
 	get_tree().change_scene_to_file("res://scenes/flight.tscn")
 
 
 func start_free_flight(start: String) -> void:
+	_free_plane()
+	if premium_locked("time", str(settings.get("free_time", "day"))):
+		settings["free_time"] = FREE_TIMES[0]
+	if premium_locked("weather", str(settings.get("free_weather", "clear"))):
+		settings["free_weather"] = FREE_WEATHER[0]
 	session = {"mode": "free", "id": "free", "start": start, "airport": str(settings.get("free_airport", "SKC")),
 		"time": str(settings.get("free_time", "day")), "weather": str(settings.get("free_weather", "clear"))}
 	get_tree().change_scene_to_file("res://scenes/flight.tscn")

@@ -19,6 +19,7 @@ func check(cond: bool, name: String, detail := "") -> void:
 func _ready() -> void:
 	if OS.has_environment("ONLY"):
 		GameState.persist = false
+		GameState.progress.full_pilot = true
 		GameState.settings.assist = 1
 		for n in OS.get_environment("ONLY").split(","):
 			await call(n)
@@ -41,6 +42,7 @@ func _ready() -> void:
 		return
 	print("== SkyCadet tests ==")
 	GameState.persist = false
+	GameState.progress.full_pilot = true
 	GameState.settings.assist = 1
 	test_atmosphere()
 	test_vspeeds()
@@ -95,6 +97,7 @@ func _ready() -> void:
 	await test_v48_flight_deck()
 	await test_v49_realism()
 	await test_landing_guide()
+	await test_full_pilot()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -2014,6 +2017,60 @@ func test_landing_guide() -> void:
 	check(not LandingGuide.wanted(l) and not l.ui.landing_guide.visible, "not shown in the lessons (the instructor guides those)")
 	l.queue_free()
 	await get_tree().process_frame
+
+
+## Full Pilot: free / paid content, the shop page and Google Play purchase handling.
+func test_full_pilot() -> void:
+	print("Full Pilot unlock (free and paid content, shop, purchases)")
+	var saved: bool = GameState.full_pilot
+	var saved_plane = GameState.settings.get("aircraft", "SC-320")
+	GameState.progress.full_pilot = false
+	check(not GameState.premium_locked("lesson", "L1_cockpit") and not GameState.premium_locked("lesson", "L4_takeoff"), "free: the first four lessons")
+	check(GameState.premium_locked("lesson", "S1_level") and GameState.premium_locked("lesson", "L7_landing") and GameState.premium_locked("lesson", "E3_engfail"), "paid: the other lessons")
+	check(not GameState.premium_locked("mission", "M1_first_revenue") and GameState.premium_locked("mission", "M2_return_crosswind"), "free: the first passenger flight; paid: the rest")
+	check(GameState.premium_locked("challenge", "C1_butter"), "paid: the challenges (the daily one stays free)")
+	check(not GameState.premium_locked("plane", "SC-320") and GameState.premium_locked("plane", "SC-T72") and GameState.premium_locked("plane", "SC-350"), "free: the Cadet 320; paid: the other planes")
+	check(not GameState.premium_locked("time", "day") and GameState.premium_locked("time", "night") and GameState.premium_locked("weather", "rain"), "free flight: day and clear are free")
+	GameState.settings.aircraft = "SC-T72"
+	GameState._free_plane()
+	check(str(GameState.settings.aircraft) == "SC-320", "a free player who picked a paid plane before flies the Cadet 320")
+	# The menu: locked cards open the Full Pilot page.
+	var menu = load("res://scenes/main_menu.tscn").instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	menu.show_lessons()
+	await get_tree().process_frame
+	var full_btns := 0
+	for b in menu._content.find_children("*", "Button", true, false):
+		if str(b.text).contains("FULL"):
+			full_btns += 1
+	check(full_btns == GameState.lessons.size() - 4, "Flight School: every paid lesson has a FULL PILOT button", str(full_btns))
+	menu.show_shop()
+	await get_tree().process_frame
+	var buy = menu._content.find_child("Buy", true, false)
+	check(buy != null and menu._content.find_child("Restore", true, false) != null, "the Full Pilot page has BUY and RESTORE PURCHASE")
+	# Without Google Play (tests, debug APK) a debug build offers a test unlock.
+	check(not Store.has_play and Store.can_test_unlock, "no Google Play here: debug builds offer a test unlock")
+	Store.buy()
+	check(GameState.full_pilot, "UNLOCK FOR TESTING unlocks everything")
+	check(not GameState.premium_locked("lesson", "E3_engfail") and not GameState.premium_locked("plane", "SC-350"), "...and nothing is locked any more")
+	await get_tree().process_frame
+	check(menu._content.find_child("Buy", true, false) == null, "the page then says thank you instead of BUY")
+	# Google Play answers (simulated): a purchase, a refund, a cancel.
+	GameState.progress.full_pilot = false
+	Store._on_purchases({"response_code": 0, "result_array": [{"product_ids": ["full_pilot"], "purchase_state": 1, "is_acknowledged": true, "purchase_token": "t"}]}, false)
+	check(GameState.full_pilot, "a completed Google Play purchase unlocks Full Pilot")
+	Store._on_purchases({"response_code": 0, "result_array": []}, true)
+	check(not GameState.full_pilot, "Google Play no longer lists it (refunded): locked again")
+	Store._on_purchases({"response_code": 0, "result_array": [{"product_ids": ["full_pilot"], "purchase_state": 2, "is_acknowledged": false, "purchase_token": "t"}]}, false)
+	check(not GameState.full_pilot and Store.status.contains("pending"), "a pending payment does not unlock yet")
+	Store._on_purchases({"response_code": 1}, false)
+	check(not GameState.full_pilot and Store.status.contains("cancelled"), "cancelling the purchase changes nothing")
+	menu.queue_free()
+	await get_tree().process_frame
+	GameState.progress.full_pilot = saved
+	GameState.settings.aircraft = saved_plane
+	Store.status = ""
 
 
 func _tap() -> InputEventMouseButton:

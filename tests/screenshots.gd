@@ -7,6 +7,7 @@ var out_dir := "user://shots"
 
 func _ready() -> void:
 	GameState.persist = false
+	GameState.progress.full_pilot = not OS.has_environment("FREE")
 	if OS.has_environment("QUALITY"):
 		GameState.settings.quality = int(OS.get_environment("QUALITY"))
 	var args := OS.get_cmdline_user_args()
@@ -24,6 +25,22 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "shop":
+		# Free version menus (FREE=1): locked cards and the Full Pilot page.
+		var m: Node = load("res://scenes/main_menu.tscn").instantiate()
+		add_child(m)
+		await _frames(20)
+		m.show_lessons()
+		await _frames(10)
+		_save("free_lessons")
+		m.show_free()
+		await _frames(10)
+		_save("free_freeflight")
+		m.show_shop()
+		await _frames(10)
+		_save("free_shop")
+		get_tree().quit()
+		return
 	if only == "sweep":
 		await _sweep(OS.get_environment("SWEEP_ONLY"))
 		get_tree().quit()
