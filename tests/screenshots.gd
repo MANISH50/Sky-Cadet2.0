@@ -24,6 +24,10 @@ func _ready() -> void:
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
 		await _scenario("final_cockpit", {"mode": "lesson", "id": "L7_landing"}, "COCKPIT", func(f): pass, 2.0)
 		await _scenario("final_orbit", {"mode": "lesson", "id": "L7_landing"}, "ORBIT", func(f): pass)
+	if only == "sweep":
+		await _sweep(OS.get_environment("SWEEP_ONLY"))
+		get_tree().quit()
+		return
 	if only == "v49":
 		await _v49_shots()
 		get_tree().quit()
@@ -784,6 +788,65 @@ func _v47_shots(pick := "") -> void:
 
 
 # ============================================================ v4.8: realistic cockpits
+## Whole-game sweep: start every lesson, mission, challenge and free-flight variant, let it
+## run (guidance-following hands in the air), log the state and grab a screenshot.
+func _sweep(pick := "") -> void:
+	GameState.settings.traffic = 1
+	var list: Array = []
+	for l in GameState.lessons:
+		list.append(["lesson_" + l.id, {"mode": "lesson", "id": l.id}, "SC-320"])
+	for m in GameState.missions:
+		list.append(["mission_" + m.id, {"mode": "mission", "id": m.id}, ""])
+	for c in GameState.challenges:
+		list.append(["challenge_" + c.id, {"mode": "challenge", "id": c.id}, ""])
+	for plane in ["SC-320", "SC-T72", "SC-190", "SC-350"]:
+		for st in ["gate_cold", "gate_engines_running", "runway", "airborne_climb", "final"]:
+			list.append(["free_%s_%s" % [plane, st], {"mode": "free", "id": "free", "start": st, "aircraft": plane}, plane])
+		for tw in [["night", "rain"], ["sunset", "low_cloud"], ["day", "crosswind"]]:
+			list.append(["free_%s_final_%s_%s" % [plane, tw[0], tw[1]], {"mode": "free", "id": "free", "start": "final", "aircraft": plane, "time": tw[0], "weather": tw[1]}, plane])
+		for l in ["L4_takeoff", "L7_landing", "L8_shutdown"]:
+			list.append(["lesson_%s_%s" % [l, plane], {"mode": "lesson", "id": l}, plane])
+	for item in list:
+		if pick != "" and not str(item[0]).contains(pick):
+			continue
+		if item[2] != "":
+			GameState.settings.aircraft = item[2]
+		print("SWEEP_BEGIN ", item[0])
+		GameState.session = item[1]
+		var f: Node = load("res://scenes/flight.tscn").instantiate()
+		add_child(f)
+		await _frames(3)
+		f.audio.enabled = false
+		f.audio.voice_enabled = false
+		var coach0: String = f.ui.instr_text.get_parsed_text() if f.ui.instr_text else ""
+		f.lesson_next()
+		_fly(f, 8.0)
+		await _frames(30)
+		_save("sweep_" + str(item[0]))
+		print("SWEEP_END %s | crash=%s agl=%.0f ias=%.0f vs=%.0f ground=%s phase=%s | coach0=%s | coach=%s" % [item[0], f.monitor.crash_reason, f.fm.agl_ft, f.fm.ias_kt, f.fm.vs_fpm, f.fm.on_ground, f.phase_text(), coach0.replace("\n", " ").left(90), (f.ui.instr_text.get_parsed_text() if f.ui.instr_text else "").replace("\n", " ").left(90)])
+		f.queue_free()
+		get_tree().paused = false
+		Engine.time_scale = 1.0
+		await _frames(3)
+	GameState.settings.aircraft = "SC-320"
+	# Every popup once, the pause menu and the debrief.
+	GameState.session = {"mode": "free", "id": "free", "start": "gate_engines_running"}
+	var p: Node = load("res://scenes/flight.tscn").instantiate()
+	add_child(p)
+	await _frames(3)
+	p.audio.enabled = false
+	p.audio.voice_enabled = false
+	for pn in ["overhead", "pedestal", "fcu", "checklist", "atc"]:
+		print("SWEEP_BEGIN popup_" + pn)
+		p.ui.open_panel(pn)
+		await _frames(20)
+		_save("sweep_popup_" + pn)
+		print("SWEEP_END popup_" + pn)
+	p.ui.open_panel("")
+	p.queue_free()
+	await _frames(3)
+
+
 func _v49_shots() -> void:
 	GameState.settings.traffic = 0
 	var fin := {"mode": "free", "id": "free", "start": "final", "aircraft": "SC-320"}
