@@ -94,6 +94,7 @@ func _ready() -> void:
 	await test_v47_crash()
 	await test_v48_flight_deck()
 	await test_v49_realism()
+	await test_landing_guide()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -1974,6 +1975,52 @@ func test_v49_realism() -> void:
 	GameState.settings.left_hand = 0
 	g.queue_free()
 	await get_tree().process_frame
+
+
+## Landing guide card: shown on approaches outside the lessons, per-plane numbers, ticks steps off.
+func test_landing_guide() -> void:
+	print("Landing guide card (free and passenger flights)")
+	var f = await _spawn({"mode": "free", "id": "free", "start": "final", "aircraft": "SC-T72"})
+	f.set_physics_process(false)
+	for i in 30:
+		f._sim_step(1.0 / 60.0)
+	f.ui.refresh(1.0 / 60.0)
+	check(LandingGuide.wanted(f) and f.ui.landing_guide.visible, "the guide is on screen on a free-flight final")
+	var list: Array = LandingGuide.steps(f)
+	check(list.size() == 11 and str(list[1][0]).contains("180"), "steps use this plane's own flap limits (T72 flaps 1 below 180 kt)", str(list[1][0]))
+	f.sys.flaps_lever = 0
+	f.sys.gear_down = false
+	list = LandingGuide.steps(f)
+	check(LandingGuide.current(list) == 0 and not list[3][1], "with flaps and gear up, 'slow down' is the step to do now")
+	f.sys.flaps_lever = 4
+	f.sys.gear_down = true
+	f.sys.spoilers_armed = true
+	list = LandingGuide.steps(f)
+	check(list[1][1] and list[3][1] and list[5][1] and list[6][1], "flaps, gear and spoilers are ticked off")
+	var top: float = f.ui.landing_guide.position.y + f.ui.landing_guide.size.y
+	check(top <= f.ui.trip_label.position.y and f.ui.landing_guide.position.y >= 74.0, "the card sits above the phase card, below the top bar")
+	f.ui.landing_guide.gui_input.emit(_tap())
+	f.ui.refresh(1.0 / 60.0)
+	check(f.ui.landing_guide.collapsed and not f.ui.landing_guide.body.visible, "a tap folds it to one line")
+	GameState.settings.landing_guide = false
+	f.ui.refresh(1.0 / 60.0)
+	check(not f.ui.landing_guide.visible, "it can be switched off in Settings")
+	GameState.settings.landing_guide = true
+	f.queue_free()
+	await get_tree().process_frame
+	var l = await _spawn({"mode": "lesson", "id": "L7_landing"})
+	l.set_physics_process(false)
+	l.ui.refresh(1.0 / 60.0)
+	check(not LandingGuide.wanted(l) and not l.ui.landing_guide.visible, "not shown in the lessons (the instructor guides those)")
+	l.queue_free()
+	await get_tree().process_frame
+
+
+func _tap() -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = true
+	return e
 
 
 # ============================================================ v4.7

@@ -427,7 +427,7 @@ func show_settings() -> void:
 	_option_row("Panel lights", ["Night", "Dim", "Full"], "panel_light", "Brightness of the instrument panel and screens. Night or Dim is easier on the eyes in a dark room.")
 	_option_row("Hand", ["Right-handed", "Left-handed"], "left_hand", "Left-handed: the stick goes on the right side of the panel and the thrust levers on the left.")
 	_option_row("Graphics quality", GameState.QUALITY_NAMES, "quality", "Low for older phones (fewer clouds, trees and effects, no shadows). High adds shadows, MSAA and full effects.")
-	for opt in [["coach", "Coach: tell me every step (plain English)"], ["hand_hints", "Show me with a hand when I'm stuck"], ["traffic_labels", "Labels on other aircraft and vehicles"], ["flight_guidance", "Flight director & sky-path hoops"], ["haptics", "Vibration (touchdown, stall, warnings)"]]:
+	for opt in [["coach", "Coach: tell me every step (plain English)"], ["hand_hints", "Show me with a hand when I'm stuck"], ["landing_guide", "Landing guide card on every approach"], ["traffic_labels", "Labels on other aircraft and vehicles"], ["flight_guidance", "Flight director & sky-path hoops"], ["haptics", "Vibration (touchdown, stall, warnings)"]]:
 		var cb2 := CheckButton.new()
 		cb2.text = opt[1]
 		cb2.button_pressed = GameState.settings.get(opt[0], true)

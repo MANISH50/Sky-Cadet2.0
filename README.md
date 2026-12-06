@@ -41,6 +41,36 @@ takeoff**, and a captain's check ride. No instructor here: an examiner scores yo
 Start cold & dark at the gate, ready to taxi, lined up on the runway, on an ILS approach or on short
 final.
 
+## Landing guide and play-test fixes (v4.10)
+
+- **Landing guide card** in passenger and free flights (not in the lessons, where the
+  instructor already guides you). On every approach a card on the left of the windscreen shows:
+  - the distance to the runway;
+  - your height against the glide path ("on the path", "300 ft HIGH - go down more");
+  - your speed against the speed to aim for;
+  - the landing steps in order: slow down, flaps, gear, spoilers, landing speed, glide path,
+    flare, reverse and brakes.
+  - Each step is ticked off when done, and the next one is highlighted.
+  - The speeds are this plane's own limits.
+  - Tap the card to fold it to one line. Turn it off in Settings.
+- **Approach speeds per plane:** the coach's slow-down, flap, gear and flaps-in speeds come from
+  each plane's own limits, so the turboprop no longer overspeeds its flaps.
+- **Speed protection:** the automatic thrust never aims for a speed above the current flap, gear
+  or maximum-speed limit.
+- **Traffic on final:** AI arrivals are not added beside you on a long final. One behind you
+  slows down to stay 5 km back instead of overtaking.
+- **Engine failure on takeoff (E3):** DO IT FOR ME keeps the plane on the centre line through the
+  takeoff run.
+- **Play-test fixes from flying every lesson, mission and challenge:**
+  - engine-failure coaching;
+  - crosswind runway keeping;
+  - the go-around TOGA call;
+  - the island line-up;
+  - the taxi lesson stop;
+  - the crash debrief;
+  - the flare timing;
+  - the instructor box size.
+
 ## More of the real flight deck (v4.9)
 
 - **Overhead panel:** look up (drag the view) to see the overhead lights. BAT, APU, PUMPS, ENG1, ENG2, XPDR, BCN, NAV, STROBE, TAXI, LAND and BELTS light up as you set the switches.

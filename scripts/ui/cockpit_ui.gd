@@ -57,6 +57,7 @@ var checklist_tabs: HFlowContainer
 var checklist_index := 0
 var mission_strip: Label
 var trip_label: Label
+var landing_guide: LandingGuide
 var highlight: HighlightOverlay
 var pause_menu: PanelContainer
 var debrief: PanelContainer
@@ -822,6 +823,9 @@ func _build_atc_strip() -> void:
 	trip_label.add_theme_stylebox_override("normal", _glass_box())
 	trip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(trip_label)
+	# Landing guide card (passenger and free flights): steps and numbers on every approach.
+	landing_guide = LandingGuide.new()
+	root.add_child(landing_guide)
 
 
 func add_atc(station: String, text: String, is_pilot: bool) -> void:
@@ -1549,6 +1553,10 @@ func refresh(dt: float) -> void:
 	if not replay_mode:
 		mission_strip.self_modulate.a = 1.0 if st != "" else 0.0
 		trip_label.self_modulate.a = 1.0 if pt != "" else 0.0
+	if panel == "" and not replay_mode and not _outside:
+		landing_guide.step(w, (trip_label.position.y if pt != "" else mission_strip.position.y) - 8.0)
+	else:
+		landing_guide.visible = false
 	finish_button.visible = w.can_finish() and not debrief.visible
 	if finish_button.visible:
 		finish_button.text = w.finish_label()
