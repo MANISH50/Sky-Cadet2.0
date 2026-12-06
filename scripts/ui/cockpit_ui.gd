@@ -478,6 +478,7 @@ func _layout() -> void:
 	if panel != "" and popups.has(panel):
 		instr_w = clampf(vs.x - popups[panel].size.x - 34.0, 420.0, instr_w)
 	instr_text.custom_minimum_size.x = instr_w - 40.0
+	check_label.custom_minimum_size.x = instr_w - 40.0
 	instructor.size = Vector2(instr_w, 0)
 	instructor.reset_size()
 	instructor.position = Vector2(vs.x - instructor.size.x - 12, TOP_H + 6)
@@ -549,6 +550,9 @@ func _build_instructor() -> void:
 	check_label.add_theme_color_override("default_color", Color(0.55, 0.9, 1.0))
 	check_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	check_label.visible = false
+	# Same width as the instruction text: a wrapped fit_content label with no width
+	# measures one word per line and stretched the box down over the panel.
+	check_label.custom_minimum_size = Vector2(760, 0)
 	vb.add_child(check_label)
 	# Wait timer: countdown text + bar.
 	timer_box = HBoxContainer.new()
@@ -717,7 +721,11 @@ func set_check(text: String) -> void:
 	var on := text != "" and browse_index < 0
 	if on:
 		if check_label.text != text:
+			var relayout := check_label.text.count("\n") != text.count("\n")
 			check_label.text = text
+			if relayout and check_label.visible:
+				instructor.reset_size()
+				call_deferred("_layout")
 	if check_label.visible != on:
 		check_label.visible = on
 		instructor.reset_size()
@@ -740,6 +748,8 @@ func set_doit(on: bool) -> void:
 
 func toast(text: String) -> void:
 	toast_label.text = text
+	# Keep the toast clear of the instructor / coach box at the top right.
+	toast_label.offset_right = -(instructor.size.x + 24.0) if instructor.visible else 0.0
 	_toast_t = 3.5
 
 
