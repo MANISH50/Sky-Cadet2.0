@@ -435,6 +435,53 @@ Lessons are data: each step has instructor text, the control to highlight and a 
 1. Install [Godot 4.3](https://godotengine.org/download) (standard build).
 2. Open `Games/SkyCadet/project.godot` and press Play. On desktop the mouse acts as one finger.
 
+## Free version and Full Pilot (v4.11)
+SkyCadet is free to download. The **free tier** covers:
+- lessons 1-4 (cockpit, start-up, taxi, take-off);
+- the first mission;
+- the SC-320;
+- free flight by day in clear weather.
+
+A one-time in-app purchase, **Full Pilot** (product id `full_pilot`), unlocks everything else:
+- all lessons, missions and challenges;
+- every plane;
+- sunset/night, rain, low cloud and crosswind.
+
+The daily challenge stays free. Locked cards show **★ FULL PILOT** and open the shop page (menu → ★ Full Pilot), which has Buy and Restore purchase.
+
+- `scripts/core/store.gd` (autoload `Store`) talks to the Google Play Billing plugin (`GodotGooglePlayBilling` singleton, plugin 2.0.0):
+  - buys the product;
+  - acknowledges it, otherwise Google refunds it after 3 days;
+  - restores it and handles pending purchases.
+
+  The unlock is removed if Play reports the purchase was refunded.
+- Without the plugin (desktop, the debug APK), a **debug build** offers "Unlock for testing". A release build without the plugin only explains that Google Play is needed.
+- `GameState.premium_locked(kind, id)` holds the free/paid rules. Change the `FREE_*` lists there to move content between tiers.
+
+### Putting it on Google Play (things only you can do)
+1. Create a Google Play developer account (one-time $25) at play.google.com/console.
+2. Create an **upload key** once and keep it safe:
+   `keytool -genkeypair -v -keystore skycadet-upload.keystore -alias skycadet -keyalg RSA -keysize 2048 -validity 10000`.
+   Use the same password for the store and the key, because Godot takes one password.
+3. Add these GitHub repository secrets (Settings → Secrets and variables → Actions):
+   - `SKYCADET_KEYSTORE_BASE64`: the output of `base64 -w0 skycadet-upload.keystore`;
+   - `SKYCADET_KEY_ALIAS`: e.g. `skycadet`;
+   - `SKYCADET_KEY_PASSWORD`.
+
+   Push again. The **SkyCadet-play-aab** artifact is now `SkyCadet-play.aab`. Without the secrets you get `SkyCadet-play-TEST-SIGNED.aab`, which Play will not accept.
+4. In Play Console:
+   1. Create the app, package `com.skycadet.flightacademy`, and opt in to Play App Signing.
+   2. Upload the AAB to **Internal testing**. An app must have one upload before you can add products.
+   3. Under Monetize → In-app products, create `full_pilot`, set its price and activate it.
+5. Add yourself as a **license tester** (Settings → License testing) to test purchases for free. Install the app from the internal-testing link, not the debug APK. Billing only works on apps installed from Play.
+6. Before production, fill in:
+   - the store listing (screenshots: `tests/screenshots.tscn`);
+   - the content rating and data safety (no data collected);
+   - a privacy-policy URL;
+   - the target audience.
+
+   The version code is the CI run number, so every upload is higher than the last.
+
 ## Building the Android APK
 **From the Godot editor:** Editor → Manage Export Templates → download 4.3 templates. Then set
 up the Android SDK, a JDK 17 and a debug keystore in Editor Settings → Export → Android
@@ -442,7 +489,9 @@ up the Android SDK, a JDK 17 and a debug keystore in Editor Settings → Export 
 Then Project → Export → **Android** → Export Project (`export/SkyCadet.apk`).
 
 **From GitHub Actions:** the workflow `.github/workflows/skycadet-android.yml` runs the tests
-and builds a debug APK, which you can download from the run's artifacts.
+and builds a debug APK (**SkyCadet-debug-apk**), which you can download from the run's artifacts. The
+`play-release` job builds the signed Google Play AAB (**SkyCadet-play-aab**, preset "Android Play",
+gradle build with the billing plugin; see above).
 
 ## Tests
 ```
