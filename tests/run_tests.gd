@@ -98,6 +98,7 @@ func _ready() -> void:
 	await test_v49_realism()
 	await test_landing_guide()
 	await test_full_pilot()
+	await test_menu_scroll()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -2183,3 +2184,107 @@ func test_v47_crash() -> void:
 	f.queue_free()
 	await get_tree().process_frame
 	GameState.settings.traffic = 1
+
+
+func _menu_mouse(p: Vector2, down := false, motion := false) -> void:
+	var e: InputEvent
+	if motion:
+		e = InputEventMouseMotion.new()
+	else:
+		e = InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+	e.position = p
+	e.global_position = p
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if (down or motion) else 0
+	get_tree().root.push_input(e, true)   # menu (canvas) coordinates, whatever the window size
+
+
+## Swipe the finger up by `dist` px; returns how far the list moved during the drag.
+func _menu_swipe(menu, p: Vector2, dist: float, steps := 20) -> int:
+	var v0: int = menu._scroll.scroll_vertical
+	_menu_mouse(p, true)
+	await get_tree().process_frame
+	var q := p
+	for i in steps:
+		q.y -= dist / steps
+		_menu_mouse(q, true, true)
+		await get_tree().process_frame
+	var moved: int = menu._scroll.scroll_vertical - v0
+	_menu_mouse(q, false)
+	for i in 5:
+		await get_tree().process_frame
+	return moved
+
+
+func test_menu_scroll() -> void:
+	print("Main menu touch scrolling (drag anywhere, taps still work)")
+	var menu = load("res://scenes/main_menu.tscn").instantiate()
+	add_child(menu)
+	for i in 3:
+		await get_tree().process_frame
+	menu.show_missions()
+	for i in 5:
+		await get_tree().process_frame
+	var fired := []
+	var btn: Button = null
+	for b in menu._content.find_children("*", "Button", true, false):
+		b.pressed.connect(func(): fired.append(b.text))
+		var c: Vector2 = b.get_global_rect().get_center()
+		if btn == null and menu._scroll_rect().has_point(c) and menu._scroll_rect().has_point(c - Vector2(0, 300)):
+			btn = b
+	check(btn != null, "a card button on screen to drag from")
+	if btn == null:
+		menu.queue_free()
+		return
+	var moved: int = await _menu_swipe(menu, btn.get_global_rect().get_center(), 300)
+	check(moved > 250, "a drag that starts on a card button scrolls the list", str(moved))
+	check(fired.is_empty(), "...and does not press the button", str(fired))
+	var card: Control = null
+	for c in menu._content.get_children():
+		if c is PanelContainer and menu._scroll_rect().has_point(c.get_global_rect().position + Vector2(40, 40)):
+			card = c
+			break
+	var before: int = menu._scroll.scroll_vertical
+	if card:
+		await _menu_swipe(menu, card.get_global_rect().position + Vector2(40, 40), 200)
+	check(card != null and menu._scroll.scroll_vertical > before + 150, "a drag on the card text scrolls too", str(menu._scroll.scroll_vertical - before))
+	# A flick keeps gliding after the finger lifts.
+	var v0: int = menu._scroll.scroll_vertical
+	await _menu_swipe(menu, Vector2(menu._scroll_rect().get_center().x, menu._scroll_rect().end.y - 100), 240, 4)
+	var at_lift: int = menu._scroll.scroll_vertical
+	for i in 20:
+		await get_tree().process_frame
+	check(menu._scroll.scroll_vertical > at_lift + 20 or menu._scroll.scroll_vertical >= menu._scroll.get_v_scroll_bar().max_value - menu._scroll.size.y - 1, "a flick glides on after the finger lifts", "%d -> %d" % [at_lift, menu._scroll.scroll_vertical])
+	# A new page opens at the top; an option tap on Settings keeps the place.
+	menu.show_settings()
+	for i in 4:
+		await get_tree().process_frame
+	check(menu._scroll.scroll_vertical == 0, "a new page opens at the top", str(menu._scroll.scroll_vertical))
+	menu._scroll.scroll_vertical = 600
+	for i in 3:
+		await get_tree().process_frame
+	var cb: CheckButton = null
+	for x in menu._content.find_children("*", "CheckButton", true, false):
+		if menu._scroll_rect().has_point(x.get_global_rect().get_center()):
+			cb = x
+			break
+	var saved_settings: Dictionary = GameState.settings.duplicate(true)
+	if cb:
+		var was := cb.button_pressed
+		var p := cb.get_global_rect().get_center()
+		_menu_mouse(p, true)
+		await get_tree().process_frame
+		_menu_mouse(p, false)
+		for i in 5:
+			await get_tree().process_frame
+		check(GameState.settings != saved_settings, "a short tap on a Settings toggle still toggles it", str(was))
+	else:
+		check(false, "a Settings toggle on screen")
+	check(absi(menu._scroll.scroll_vertical - 600) <= 2, "...and the page stays where it was", str(menu._scroll.scroll_vertical))
+	GameState.settings = saved_settings
+	# Lighter backdrop below High quality.
+	check(not menu._sun.shadow_enabled or Quality.level() >= 2, "menu backdrop: no sun shadows below High quality")
+	check(menu._scroll.get_v_scroll_bar().custom_minimum_size.x >= 20, "a finger-sized scrollbar")
+	menu.queue_free()
+	await get_tree().process_frame

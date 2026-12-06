@@ -9,6 +9,22 @@ var _content: VBoxContainer
 var _ui: Control
 var _fm := FlightModel.new()
 var _sys := AircraftSystems.new()
+var _sun: DirectionalLight3D
+var _scroll: ScrollContainer
+# Touch scrolling (see _input): drags anywhere on the list scroll it, even when
+# they start on a card or button; a short tap still presses the button.
+const DRAG_START_PX := 14.0
+var _press := false
+var _dragging := false
+var _press_y := 0.0
+var _press_scroll := 0.0
+var _scroll_f := 0.0
+var _fling := 0.0
+var _last_y := 0.0
+var _last_t := 0
+var _last_header := ""
+var _keep_scroll := -1
+var _keep_frames := 0
 
 
 func _ready() -> void:
@@ -41,8 +57,9 @@ func _build_backdrop() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-25, -40, 0)
 	sun.light_color = Color(1.0, 0.85, 0.7)
-	sun.shadow_enabled = true
 	add_child(sun)
+	_sun = sun
+	_apply_quality()
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(2000, 2000)
@@ -64,7 +81,16 @@ func _build_backdrop() -> void:
 	_cam.current = true
 
 
+## The turntable backdrop is decoration: keep it light so the menu stays smooth
+## on phones (no sun shadows below High, 3D resolution and AA from Settings).
+func _apply_quality() -> void:
+	Quality.apply_viewport(get_viewport())
+	if _sun:
+		_sun.shadow_enabled = Quality.level() >= 2
+
+
 func _process(dt: float) -> void:
+	_scroll_step(dt)
 	_t += dt
 	_plane.update_from(_fm, _sys, dt)
 	var a := _t * 0.12 + 0.6
@@ -137,10 +163,30 @@ func _build_ui() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right.add_child(scroll)
+	_scroll = scroll
+	scroll.scroll_deadzone = 100000   # its own drag is replaced by _input below
+	# A finger-sized scrollbar.
+	var bar := scroll.get_v_scroll_bar()
+	bar.custom_minimum_size.x = 22
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0.06)
+	track.set_corner_radius_all(11)
+	bar.add_theme_stylebox_override("scroll", track)
+	for st in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var g := StyleBoxFlat.new()
+		g.bg_color = Color(0.75, 0.82, 0.9, 0.55 if st == "grabber" else 0.8)
+		g.set_corner_radius_all(11)
+		bar.add_theme_stylebox_override(st, g)
 	_content = VBoxContainer.new()
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", 12)
-	scroll.add_child(_content)
+	# Keep the cards clear of the finger-sized scrollbar.
+	var gutter := MarginContainer.new()
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", 30)
+	gutter.mouse_filter = Control.MOUSE_FILTER_PASS
+	scroll.add_child(gutter)
+	gutter.add_child(_content)
 	_update_rank()
 
 
@@ -226,6 +272,12 @@ var _page := ""
 
 func _clear(header: String, intro := "") -> void:
 	_page = ""
+	# Rebuilding the same page (an option tap) keeps the list where it was;
+	# a new page opens at the top.
+	_keep_scroll = _scroll.scroll_vertical if header == _last_header else 0
+	_keep_frames = 3
+	_last_header = header
+	_fling = 0.0
 	for c in _content.get_children():
 		c.queue_free()
 	var h := Label.new()
@@ -519,6 +571,7 @@ func show_logbook() -> void:
 
 
 func show_settings() -> void:
+	_apply_quality()
 	_clear("Settings")
 	_option_row("Assist level", GameState.ASSIST_NAMES, "assist", "Beginner: auto-rudder, stall and bank protection, flare cue, gentler scoring.  Pro: no aids, no guidance, stricter scoring, +25% XP.")
 	_delay_row()
@@ -621,3 +674,89 @@ func _delay_row() -> void:
 			show_settings())
 		hb.add_child(b)
 	_content.add_child(hb)
+
+
+# --- Touch scrolling -------------------------------------------------------
+# Godot's ScrollContainer only drags when the finger lands on something that
+# lets the touch through; cards, buttons and toggles cover most of the list
+# and swallowed it. So the menu handles drags itself, before the GUI sees them.
+# Touch arrives as emulated mouse events (emulate_mouse_from_touch).
+
+func _scroll_rect() -> Rect2:
+	var r := _scroll.get_global_rect()
+	var bar := _scroll.get_v_scroll_bar()
+	if bar.visible:
+		r.size.x -= bar.size.x + 4.0   # leave the scrollbar to itself
+	return r
+
+
+func _input(event: InputEvent) -> void:
+	if _scroll == null or not _scroll.is_visible_in_tree():
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_press = _scroll_rect().has_point(event.position)
+			_dragging = false
+			if _press:
+				_fling = 0.0
+				_press_y = event.position.y
+				_press_scroll = _scroll.scroll_vertical
+				_scroll_f = _press_scroll
+				_last_y = event.position.y
+				_last_t = Time.get_ticks_usec()
+		else:
+			if _dragging:
+				# A drag is not a tap: move the release away so the button the
+				# finger ended on does not fire, but still resets its look.
+				event.position = Vector2(-10000, -10000)
+				event.global_position = event.position
+				if Time.get_ticks_usec() - _last_t > 80000:
+					_fling = 0.0   # finger rested before lifting: no glide
+			_press = false
+			_dragging = false
+	elif event is InputEventMouseMotion and _press:
+		var y: float = event.position.y
+		if not _dragging and absf(y - _press_y) > DRAG_START_PX:
+			_dragging = true
+			_press_y = y   # no jump when the drag kicks in
+			_press_scroll = _scroll.scroll_vertical
+			# Let this one motion through, far away, so a pressed button sees
+			# the finger "leave" and will not fire on release.
+			event.position = Vector2(-10000, -10000)
+			event.global_position = event.position
+			_last_y = y
+			_last_t = Time.get_ticks_usec()
+			return
+		if _dragging:
+			var now := Time.get_ticks_usec()
+			var dt := maxf((now - _last_t) / 1000000.0, 0.001)
+			var v := -(y - _last_y) / dt
+			_fling = lerpf(_fling, v, 0.5) if dt < 0.1 else v
+			_last_y = y
+			_last_t = now
+			_scroll_f = _press_scroll - (y - _press_y)
+			_scroll.scroll_vertical = int(round(_scroll_f))
+			get_viewport().set_input_as_handled()
+	elif (event is InputEventScreenDrag) and _dragging:
+		get_viewport().set_input_as_handled()   # the built-in drag must not scroll too
+
+
+## Glide after a flick (frame-rate independent) and restore the scroll after a rebuild.
+func _scroll_step(dt: float) -> void:
+	if _scroll == null:
+		return
+	if _keep_frames > 0:
+		_keep_frames -= 1
+		_scroll.scroll_vertical = _keep_scroll
+		_scroll_f = _keep_scroll
+		return
+	if _press or absf(_fling) < 20.0:
+		_fling = 0.0 if not _press else _fling
+		return
+	_scroll_f += _fling * minf(dt, 0.1)
+	var top := _scroll.get_v_scroll_bar().max_value - _scroll.size.y
+	if _scroll_f <= 0.0 or _scroll_f >= top:
+		_scroll_f = clampf(_scroll_f, 0.0, maxf(top, 0.0))
+		_fling = 0.0
+	_scroll.scroll_vertical = int(round(_scroll_f))
+	_fling *= exp(-3.5 * minf(dt, 0.1))

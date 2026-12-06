@@ -482,6 +482,13 @@ The daily challenge stays free. Locked cards show **★ FULL PILOT** and open th
 
    The version code is the CI run number, so every upload is higher than the last.
 
+## Menu touch scrolling (v4.11)
+- You can drag the menu lists from anywhere, including from cards, buttons and Settings toggles. A short tap still presses. Once the finger moves more than 14 px, the touch becomes a scroll and the button no longer fires.
+- A flick glides on after the finger lifts, at any frame rate. The scrollbar is finger-sized.
+- A new page opens at the top. Tapping an option keeps Settings and Free Flight where they were.
+- The 3D backdrop follows the graphics quality: sun shadows only on High; 3D resolution and AA come from Settings.
+- `main_menu.gd` `_input` and `_scroll_step` handle this. The test is `test_menu_scroll`.
+
 ## Building the Android APK
 **From the Godot editor:** Editor → Manage Export Templates → download 4.3 templates. Then set
 up the Android SDK, a JDK 17 and a debug keystore in Editor Settings → Export → Android
