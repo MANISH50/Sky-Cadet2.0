@@ -490,7 +490,7 @@ Then Project → Export → **Android** → Export Project (`export/SkyCadet.apk
 
 **From GitHub Actions:** the workflow `.github/workflows/skycadet-android.yml` runs the tests
 and builds a debug APK (**SkyCadet-debug-apk**), which you can download from the run's artifacts. The
-`play-release` job builds the signed Google Play AAB (**SkyCadet-play-aab**, preset "Android Play",
+`play-release` job builds the billing plugin from source and the signed Google Play AAB (**SkyCadet-play-aab**, preset "Android Play",
 gradle build with the billing plugin; see above).
 
 ## Tests
