@@ -2099,7 +2099,8 @@ func _coach_assist(dt: float) -> void:
 	var level := clampf(-fm.roll_deg * 0.05 - rad_to_deg(fm.p) * 0.02, -0.6, 0.6)
 	if _help.has("brake"):
 		fm.brake = 1.0
-	if _help.has("straight") and fm.on_ground:
+	# Keep straight on the runway (also while the rotate help lifts off: an engine may have failed).
+	if fm.on_ground and (_help.has("straight") or (_help.has("rotate") and on_runway and absf(ui.rudder) < 0.08)):
 		var hdg_err := wrapf(fm.heading_deg - rwy_hdg, -180.0, 180.0)
 		fm.rudder = clampf(-runway_cross * 0.03 - hdg_err * 0.12, -1.0, 1.0)
 	if _help.has("taxi") or _help.has("lineup"):

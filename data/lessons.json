@@ -1669,7 +1669,8 @@
         "text": "Keep on the white line with small STEER moves.",
         "highlight": "rudder",
         "cond": "f.ias_kt >= w.vr",
-        "eta": "w.eta_speed(w.vr)"
+        "eta": "w.eta_speed(w.vr)",
+        "do": "keep_straight"
       },
       {
         "text": "Engine failed - keep going! Drag the stick DOWN slowly to lift off.",
