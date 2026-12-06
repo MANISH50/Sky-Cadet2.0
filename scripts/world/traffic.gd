@@ -19,6 +19,7 @@ var _t := 0.0
 var _seeded := false
 const QUEUE_GAP := 70.0      # metres kept behind the plane ahead on the taxiway
 const ARRIVAL_GAP := 7500.0  # metres between planes on final (high traffic)
+const FINAL_GAP_BEHIND := 5000.0  # an AI arrival behind the player on final keeps at least this far back
 
 
 class AIPlane:
@@ -311,14 +312,15 @@ func _new_plane(ap: Airport, kind: String) -> AIPlane:
 ## High traffic: a new arrival only when the plane ahead on final is far enough ahead, and
 ## never just in front of the player on the same final.
 func _arrival_slot_free(ap: Airport) -> bool:
+	# Never spawn right next to the player on a long final (any traffic level).
+	var pl := _player_final_along(ap)
+	if pl < -11000.0:
+		return false
 	if level != 2:
 		return true
 	for p in planes:
 		if p.airport == ap and p.kind == "arrival" and p.phase == "final" and p.along < -15000.0 + ARRIVAL_GAP:
 			return false
-	var pl := _player_final_along(ap)
-	if pl < -11000.0:
-		return false
 	return true
 
 
@@ -483,6 +485,13 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 	var hl := ap.runway_length / 2.0
 	match p.phase:
 		"final":
+			# Behind the player on the same final: slow down and keep a gap (slow planes such
+			# as the turboprop fly the approach well below the AI's 140 kt).
+			var pl := _player_final_along(ap)
+			var want := 72.0
+			if pl != INF and pl > p.along and pl - p.along < FINAL_GAP_BEHIND:
+				want = clampf(w.fm.gs_kt * 0.5144 - (FINAL_GAP_BEHIND - (pl - p.along)) * 0.004, 45.0, 72.0)
+			p.speed = move_toward(p.speed, want, 3.0 * dt)
 			p.along += p.speed * dt
 			p.height = Guidance.GS_TAN * (-p.along + 300.0)
 			p.pitch = 2.5

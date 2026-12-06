@@ -1076,10 +1076,10 @@
  {
   "id": "s_slow",
   "kind": "step",
-  "when": "not f.on_ground and ap.athr_on and w.landing_phase and ap.spd_sel > 185 and w.dist_to_dest_m < 32000",
-  "text": "Slow down for landing: in FCU tap -10 on SPD until it shows 180.",
+  "when": "not f.on_ground and ap.athr_on and w.landing_phase and s.flaps_lever < 4 and ap.spd_sel > w.appr_kt + 5 and w.dist_to_dest_m < 32000",
+  "text": "Slow down for landing: in FCU tap -10 / -1 on SPD until it shows {appr_kt}.",
   "highlight": "fcu.spd",
-  "do": "spd180"
+  "do": "spd_appr"
  },
  {
   "id": "s_spdbrk_in",
@@ -1110,7 +1110,7 @@
  {
   "id": "s_flaps1",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and s.flaps_lever < 1 and f.ias_kt < 225 and w.dist_to_dest_m < 32000",
+  "when": "not f.on_ground and w.landing_phase and s.flaps_lever < 1 and f.ias_kt < w.flap_next_kt and w.dist_to_dest_m < 32000",
   "text": "Flaps out a little: drag the FLAPS lever up one step, to 1.",
   "highlight": "flaps",
   "gesture": {
@@ -1124,7 +1124,7 @@
  {
   "id": "s_flaps5_app",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and s.flaps_lever == 1 and f.ias_kt < 205 and w.dist_to_dest_m < 26000",
+  "when": "not f.on_ground and w.landing_phase and s.flaps_lever == 1 and f.ias_kt < w.flap_next_kt and w.dist_to_dest_m < 26000",
   "text": "Flaps out more: drag the FLAPS lever up one more step, to 5.",
   "highlight": "flaps",
   "gesture": {
@@ -1138,7 +1138,7 @@
  {
   "id": "s_gear_dn",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and not s.gear_down and w.dist_to_dest_m < 16000 and f.ias_kt < 245",
+  "when": "not f.on_ground and w.landing_phase and not s.gear_down and w.dist_to_dest_m < 16000 and f.ias_kt < f.gear_limit_kt - 5",
   "text": "Put the wheels down: tap GEAR.",
   "highlight": "gear",
   "do": "gear_down"
@@ -1146,7 +1146,7 @@
  {
   "id": "s_flaps15",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and s.gear_down and s.flaps_lever == 2 and f.ias_kt < 195 and w.dist_to_dest_m < 16000",
+  "when": "not f.on_ground and w.landing_phase and s.gear_down and s.flaps_lever == 2 and f.ias_kt < w.flap_next_kt and w.dist_to_dest_m < 16000",
   "text": "Flaps out more: drag the FLAPS lever up to 15.",
   "highlight": "flaps",
   "gesture": {
@@ -1160,7 +1160,7 @@
  {
   "id": "s_flaps30",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and s.gear_down and s.flaps_lever == 3 and f.ias_kt < 182",
+  "when": "not f.on_ground and w.landing_phase and s.gear_down and s.flaps_lever == 3 and f.ias_kt < w.flap_next_kt + 2",
   "text": "Flaps fully out: drag the FLAPS lever all the way up, to 30.",
   "highlight": "flaps",
   "gesture": {

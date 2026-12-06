@@ -2027,6 +2027,8 @@ func coach_do(action: String) -> void:
 			ap.appr_armed = true
 		"spd180":
 			ap.spd_sel = 180
+		"spd_appr":
+			ap.spd_sel = appr_kt
 		"spd_vapp":
 			ap.spd_sel = roundf(vapp)
 		"set_alt":
@@ -2693,7 +2695,7 @@ func lesson_tokens() -> Dictionary:
 		"nose_up": "UP" if GameState.settings.get("invert_pitch", false) else "DOWN",
 		"nose_down": "DOWN" if GameState.settings.get("invert_pitch", false) else "UP",
 		"unstable": unstable_reason, "unstable_fix": unstable_fix,
-		"plane": fm.type_name, "ahead": traffic_ahead_name if traffic_ahead_name != "" else "the plane ahead"}
+		"plane": fm.type_name, "appr_kt": int(appr_kt), "ahead": traffic_ahead_name if traffic_ahead_name != "" else "the plane ahead"}
 
 
 # ===================================================================== UI actions
@@ -3031,6 +3033,19 @@ var v2: float:
 
 var vapp: float:
 	get: return fm.v_speeds().vapp
+
+## Approach: highest speed at which the next flap step may come out (this plane's placard - 5 kt).
+var flap_next_kt: float:
+	get:
+		var lev := clampi(int(sys.flaps_lever) + 1, 0, fm.flap_limits.size() - 1)
+		return float(fm.flap_limits[lev]) - 5.0
+
+## Approach: speed to fly before the next flap step (at most 180 kt, Vapp with full flaps).
+var appr_kt: float:
+	get:
+		if int(sys.flaps_lever) >= fm.flap_limits.size() - 1:
+			return roundf(vapp)
+		return maxf(roundf(vapp), minf(180.0, flap_next_kt - 3.0))
 
 var assist_level: int:
 	get: return clampi(int(GameState.settings.get("assist", 0)), 0, 2)
