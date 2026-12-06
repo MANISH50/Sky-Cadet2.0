@@ -3034,6 +3034,10 @@ var v2: float:
 var vapp: float:
 	get: return fm.v_speeds().vapp
 
+## After takeoff: speed at which the coach asks for flaps in (lower for planes with low flap limits).
+var flaps_up_kt: float:
+	get: return minf(175.0, fm.flap_limit_kt(fm.flaps_deg) - 15.0)
+
 ## Approach: highest speed at which the next flap step may come out (this plane's placard - 5 kt).
 var flap_next_kt: float:
 	get:

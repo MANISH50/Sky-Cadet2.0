@@ -914,7 +914,7 @@
  {
   "id": "s_flaps_up",
   "kind": "step",
-  "when": "not f.on_ground and s.flaps_lever > 0 and f.ias_kt > 175 and not w.landing_phase",
+  "when": "not f.on_ground and s.flaps_lever > 0 and f.ias_kt > w.flaps_up_kt and not w.landing_phase",
   "text": "Flaps in: drag the FLAPS lever to 0. This pulls the flaps back into the wing.",
   "highlight": "flaps",
   "gesture": {

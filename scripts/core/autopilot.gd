@@ -56,7 +56,8 @@ func update(dt: float, fm: FlightModel, sys: AircraftSystems) -> Dictionary:
 	if athr_on and fm.on_ground:
 		athr_on = false     # autothrust is for flying; on the ground the pilot sets thrust
 	if athr_on:
-		var err := spd_sel - fm.ias_kt
+		# Speed protection: never chase a speed above the flap / gear / VMO limit.
+		var err := minf(spd_sel, fm.max_speed_kt() - 8.0) - fm.ias_kt
 		var base := 0.42 + 0.25 * clampf(fm.pos.y / 9000.0, 0.0, 1.0)
 		var raw := base + err * 0.04 + _spd_int
 		# Anti-windup: only integrate while the thrust is not already at a limit.
