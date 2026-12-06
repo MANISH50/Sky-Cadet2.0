@@ -332,11 +332,11 @@
         "do": "taxi"
       },
       {
-        "text": "Stop before the red lights: hold BRAKES.",
+        "text": "Keep following the arrows to the red lights, then stop there: hold BRAKES.",
         "highlight": "brakes",
         "cond": "w.at_hold_point and f.gs_kt < 1",
         "why": "The red stop bar protects the runway. Crossing it without permission is a 'runway incursion', one of the most serious mistakes in aviation.",
-        "do": "brake"
+        "do": "taxi"
       },
       {
         "text": "Tap PARK BRK to hold the plane still.",
@@ -1057,6 +1057,13 @@
         "do": "gear_down"
       },
       {
+        "text": "Wait until the speed (left side of the main screen) is below 185 knots - full flaps can't take more.",
+        "highlight": "pfd",
+        "cond": "f.ias_kt < 184",
+        "eta": "w.eta_speed(184)",
+        "watch": true
+      },
+      {
         "text": "Flaps fully out: drag the FLAPS lever all the way up, to 30.",
         "why": "FLAPS 15, then FLAPS 30 (full) once below 185 knots. Set SPEED to Vapp {vapp}.",
         "highlight": "flaps",
@@ -1179,20 +1186,16 @@
         "highlight": "yoke",
         "cond": "f.agl_ft < 500",
         "why": "Keep speed around Vapp {vapp} kt - autothrust is helping. Small, gentle inputs. 2 white + 2 red PAPI lights = perfect slope.",
-        "gesture": {
-          "type": "drag",
-          "dir": "down"
-        },
         "do": "fly",
         "eta": "w.eta_agl(500)"
       },
       {
         "text": "Almost there. Keep the plane on the white centre line.",
-        "cond": "f.agl_ft < 100",
+        "cond": "f.agl_ft < 50",
         "min_time": 0.3,
         "why": "Five hundred - stabilised. Continue. Look outside and keep on the centre line.",
         "do": "fly",
-        "eta": "w.eta_agl(100)"
+        "eta": "w.eta_agl(50)"
       },
       {
         "text": "Almost down! Slide THRUST to IDLE and drag the stick DOWN a little.",
@@ -1502,9 +1505,9 @@
         "check": "w.check_leg()"
       },
       {
-        "text": "Turn onto FINAL with the ring, line up and follow the glide path down to 100 ft.",
+        "text": "Turn onto FINAL with the ring, line up and follow the glide path down to 50 ft.",
         "highlight": "yoke",
-        "cond": "f.agl_ft < 100",
+        "cond": "f.agl_ft < 50",
         "coach_hints": true,
         "do": "fly",
         "check": "w.check_gs()"
@@ -1718,9 +1721,9 @@
         "why": "A plane drifts with the wind like a boat crossing a river. Pointing into the wind cancels the drift. The ND shows the crosswind."
       },
       {
-        "text": "Stay lined up and on the glide path down to 100 ft. Let the nose point into the wind.",
+        "text": "Stay lined up and on the glide path down to 50 ft. Let the nose point into the wind.",
         "highlight": "yoke",
-        "cond": "f.agl_ft < 100",
+        "cond": "f.agl_ft < 50",
         "coach_hints": true,
         "do": "fly",
         "check": "w.check_xwind()"

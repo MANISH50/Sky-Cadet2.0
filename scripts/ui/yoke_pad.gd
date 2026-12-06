@@ -132,7 +132,9 @@ func _draw() -> void:
 		var tag := "HOLD HERE"
 		if live:
 			tag = "LET GO" if _ghost_drawn.length() < 0.06 else ("GOOD!" if on and _touch >= 0 else "FOLLOW")
-		draw_string(font, gp + Vector2(-50, -32), tag, HORIZONTAL_ALIGNMENT_CENTER, 100, 16, Color(0.4, 1.0, 0.5))
+		# Above the ring, or below it when the ring is near the top (don't write over the top label).
+		var ty := -32.0 if gp.y - 32.0 > c.y - r + 44.0 else 46.0
+		draw_string(font, gp + Vector2(-50, ty), tag, HORIZONTAL_ALIGNMENT_CENTER, 100, 16, Color(0.4, 1.0, 0.5))
 	var k := c + _knob * r
 	if control == "sidestick":
 		# Side-stick seen from above: rubber gimbal boot, shaft, and the grip with its red

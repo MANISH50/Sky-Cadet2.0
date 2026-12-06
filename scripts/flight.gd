@@ -522,8 +522,13 @@ func _go_around_route() -> void:
 	_build_circuit(dest.threshold, dir, left, float(dest.length))
 	circuit_mode = true
 	route_index = 1
-	ap.alt_sel = 1500.0 + roundf(float(dest.threshold.y) * FlightModel.M_TO_FT / 100.0) * 100.0
+	ap.alt_sel = go_around_alt_ft()
 	coach_say_once("go_around_route", "Go-around! Climb straight ahead, then the pink line takes you around the airport for another try.")
+
+
+## Height to climb to after a go-around on a flight: the circuit height, 1500 ft above the field.
+func go_around_alt_ft() -> float:
+	return 1500.0 + roundf(float(dest.threshold.y) * FlightModel.M_TO_FT / 100.0) * 100.0
 
 
 func coach_say_once(key: String, text: String) -> void:
@@ -1004,6 +1009,8 @@ func _auto_retard() -> void:
 		ui.show_callout("GO AROUND")
 	if go_around_active and not _ga_route and mode != "lesson":
 		_go_around_route()
+	if ga_toga_pending and (fm.on_ground or sys.throttle > 0.95 or not go_around_active):
+		ga_toga_pending = false
 	if go_around_active and (fm.on_ground or fm.agl_ft > 2600.0 or (fm.alt_ft > ap.alt_sel - 200.0 and fm.agl_ft > 1500.0)):
 		go_around_active = false
 	# After a go-around, the height callouts work again on the next approach.
@@ -1139,11 +1146,12 @@ func _check_event() -> void:
 	if ev.type == "go_around" and not fm.on_ground and fm.agl_ft < float(ev.agl_ft):
 		_event_done = true
 		var d := dest
-		ui.add_atc(d.name + " Tower", "%s, GO AROUND, I say again GO AROUND, vehicle on the runway. Climb straight ahead to %d feet." % [atc.callsign, int(maxf(2000.0, ap.alt_sel))], false)
+		ui.add_atc(d.name + " Tower", "%s, GO AROUND, I say again GO AROUND, vehicle on the runway. Climb straight ahead to %d feet." % [atc.callsign, int(maxf(2000.0, ap.alt_sel)) if mode == "lesson" else int(go_around_alt_ft())], false)
 		audio.say_atc("Go around, I say again, go around")
 		_post_message("GO AROUND", 2)
 		ui.show_callout("GO AROUND")
 		go_around_active = true
+		ga_toga_pending = mode != "lesson"   # the coach shows TOGA (lessons have their own steps)
 		_vibrate(250)
 
 
@@ -1176,7 +1184,7 @@ func _apply_assists() -> void:
 	elif on_runway and fm.gs_kt > 30.0 and absf(ui.rudder) < 0.08:
 		var rp := runway_position()
 		var hdg_err := wrapf(fm.heading_deg - rwy_hdg, -180.0, 180.0)
-		fm.rudder = clampf(-float(rp.cross_m) * 0.03 - hdg_err * 0.12, -0.6, 0.6)
+		fm.rudder = clampf(-float(rp.cross_m) * 0.03 - hdg_err * 0.12, -1.0, 1.0)
 
 
 # ===================================================================== Easy stick (Beginner)
@@ -1859,6 +1867,12 @@ func hand_gesture_for(step: Dictionary) -> Dictionary:
 			g = {"type": "hold" if (c as TouchButton).style == "hold" else "tap"}
 		elif c is YokePad:
 			g = {"type": "drag", "dir": "down"}
+			# A green ring on the stick pad: show the move towards the ring, never the opposite way.
+			var gh: Vector2 = ui.yoke.ghost
+			if ui.yoke.live and gh != Vector2.INF:
+				if gh.length() < 0.08:
+					return {}   # ring in the middle: let go
+				g["dir"] = ("up" if gh.y < 0.0 else "down") if absf(gh.y) >= absf(gh.x) else ("left" if gh.x < 0.0 else "right")
 		elif c is Lever:
 			g = {"type": "drag", "dir": ("right" if (c as Lever).horizontal else "up")}
 		else:
@@ -1950,9 +1964,11 @@ func coach_do(action: String) -> void:
 			_help["rotate"] = 6.0
 		"flare":
 			ap.disengage()
-			ap.athr_on = false
-			sys.throttle = 0.0
-			_help["flare"] = 8.0
+			# Above the flare height keep flying the glide path (and the speed); idle and flare at 40 ft.
+			if fm.agl_ft < FLARE_FT:
+				ap.athr_on = false
+				sys.throttle = 0.0
+			_help["flare"] = 8.0 + maxf(0.0, fm.agl_ft - FLARE_FT) / 10.0
 		"fly":
 			_help["fly"] = 6.0
 		"pull":
@@ -2065,6 +2081,8 @@ func coach_do(action: String) -> void:
 
 
 ## Runs the active "do it for me" helpers: they briefly fly or drive the aircraft.
+const FLARE_FT := 40.0   # DO IT FOR ME flare: thrust to idle and round out below this height
+
 func _coach_assist(dt: float) -> void:
 	if _help.is_empty():
 		return
@@ -2081,7 +2099,7 @@ func _coach_assist(dt: float) -> void:
 		fm.brake = 1.0
 	if _help.has("straight") and fm.on_ground:
 		var hdg_err := wrapf(fm.heading_deg - rwy_hdg, -180.0, 180.0)
-		fm.rudder = clampf(-runway_cross * 0.03 - hdg_err * 0.12, -0.6, 0.6)
+		fm.rudder = clampf(-runway_cross * 0.03 - hdg_err * 0.12, -1.0, 1.0)
 	if _help.has("taxi") or _help.has("lineup"):
 		_auto_taxi(_help.has("lineup"))
 	if _help.has("recover"):
@@ -2101,7 +2119,14 @@ func _coach_assist(dt: float) -> void:
 	if _help.has("flare"):
 		if fm.on_ground:
 			_help.erase("flare")
+			_help["straight"] = 6.0   # then keep it on the centre line (a crabbed touchdown in a crosswind)
+		elif fm.agl_ft > FLARE_FT and guidance.valid:
+			fm.elevator = clampf((guidance.fd_pitch - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.05, -0.6, 0.6)
+			fm.aileron = clampf((guidance.fd_roll - fm.roll_deg) * 0.05, -0.6, 0.6)
 		else:
+			if ap.athr_on or sys.throttle > 0.0:
+				ap.athr_on = false
+				sys.throttle = 0.0
 			fm.aileron = clampf((guidance.fd_roll - fm.roll_deg) * 0.05, -0.4, 0.4) if guidance.valid else level
 			fm.elevator = clampf((-150.0 - fm.vs_fpm) / 600.0, -0.3, 0.8)
 	if _help.has("pull"):
@@ -2195,7 +2220,8 @@ func _steer_path(lineup: bool) -> Array:
 	if lineup or (atc.state == ATC.S.TAKEOFF and not lined_up and fm.ias_kt < 40.0):
 		var pts := []
 		var lx: float = origin_ap.to_local(fm.pos).x
-		for lp in [Vector3(-1450, 0, 28), Vector3(-1418, 0, 2), Vector3(maxf(lx + 160.0, -1300.0), 0, 0)]:
+		var hl: float = origin_ap.runway_length / 2.0   # the island strip is shorter than 3000 m
+		for lp in [Vector3(-hl + 50.0, 0, 28), Vector3(-hl + 82.0, 0, 2), Vector3(maxf(lx + 160.0, -hl + 200.0), 0, 0)]:
 			pts.append(origin_ap.to_global(lp))
 		# Remember which line-up points have been reached (never turn back).
 		while _lineup_i < pts.size() - 1 and Vector2(pts[_lineup_i].x - fm.pos.x, pts[_lineup_i].z - fm.pos.z).length() < 14.0:
@@ -2875,7 +2901,7 @@ func finish_flight(success: bool) -> void:
 		var l := monitor.landing
 		lines.append("Touchdown: [b]%d fpm[/b] (%s)  ·  %.0f m from the centre line  ·  %.0f m past the threshold  ·  %d kt" % [int(l.fpm), l.rating, l.centerline_m, l.distance_m, int(l.ias_kt)])
 	lines.append("Max G %.2f  ·  Passenger comfort %d%%  ·  Flight time %s  ·  Fuel used %d kg  ·  Assist: %s" % [monitor.max_g, int(monitor.comfort), _fmt_time(monitor.flight_time), int(fuel_start - fm.fuel_kg), GameState.ASSIST_NAMES[assist_level]])
-	if monitor.penalties.is_empty():
+	if monitor.penalties.is_empty() and not crashed:
 		lines.append("[color=#7dff9a]No procedural errors - textbook flying![/color]")
 	else:
 		lines.append("[b]Examiner's notes:[/b]")
@@ -2896,7 +2922,8 @@ func finish_flight(success: bool) -> void:
 	for b in new_badges:
 		lines.append("[color=#ffd35a][b]NEW BADGE:[/b] %s[/color] - %s" % [GameState.BADGES[b].title, GameState.BADGES[b].desc])
 	var rv := review()
-	if not rv.scores.is_empty():
+	# No flight review after a crash (the accident report explains it) or a lesson that never flew.
+	if not rv.scores.is_empty() and not crashed and (monitor.took_off or landed):
 		lines.append("[b]Flight review: %d / 100[/b]  ·  %s" % [rv.overall, "  ".join(rv.scores.map(func(p): return "%s %d" % [str(p.name).capitalize(), int(p.score)]))])
 		if str(rv.tip.text) != "":
 			lines.append("[color=#8fffb0]» Tip%s: %s[/color]" % [(" (" + str(rv.tip.phase).capitalize() + ")") if str(rv.tip.phase) != "" else "", rv.tip.text])
@@ -3118,6 +3145,7 @@ var took_off: bool:
 	get: return monitor.took_off
 
 var go_around_active := false
+var ga_toga_pending := false    # the tower called a go-around: TOGA not set yet
 var surprise := ""          # mission surprise picked at start ("" = none)
 var flight_log := FlightLog.new()   # after-flight review
 var circuit_mode := false   # flying a circuit (lesson E1, or back around after a go-around)

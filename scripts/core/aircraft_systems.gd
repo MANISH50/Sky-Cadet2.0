@@ -98,6 +98,10 @@ var cold_and_dark: bool:
 		and not seatbelt_sign and not fuel_pumps and not outside_lights_on and not transponder \
 		and not apu_master and not battery
 
+## An engine has failed (it is not a normal engine start: the coach must not offer one).
+var engine_failed: bool:
+	get: return engines[0].state == Eng.FAILED or engines[1].state == Eng.FAILED
+
 var eng1_running: bool:
 	get: return engine_running(0)
 

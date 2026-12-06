@@ -411,6 +411,12 @@ func _spawn_departure(ap: Airport) -> void:
 	else:
 		var x := 0.0   # A3 midfield intersection
 		path = [Vector3(x - 260.0, 0, ap.taxi_offset), Vector3(x, 0, ap.taxi_offset), Vector3(x, 0, 75.0)]
+		# Never pop up on the taxiway right in front of the player (taxiing in after landing).
+		if w.fm.on_ground:
+			var pl: Vector3 = ap.to_local(w.fm.pos)
+			var seg := Geometry2D.get_closest_point_to_segment(Vector2(pl.x, pl.z), Vector2(path[0].x, path[0].z), Vector2(path[1].x, path[1].z))
+			if seg.distance_to(Vector2(pl.x, pl.z)) < 250.0:
+				return
 	var p := _new_plane(ap, "departure")
 	p.phase = "taxi"
 	p.path = path

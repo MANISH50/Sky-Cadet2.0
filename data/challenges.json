@@ -33,12 +33,12 @@
   {
     "id": "C4_go_around",
     "title": "Go-Around!",
-    "brief": "On short final the runway will be blocked. When the tower says GO AROUND: thrust levers to TOGA, pitch up to 15 degrees, flaps one step up, positive rate - gear up. Climb to 2000 ft without touching the ground.",
+    "brief": "On short final the runway will be blocked. When the tower says GO AROUND: thrust levers to TOGA, pitch up to 15 degrees, flaps one step up, positive rate - gear up. Climb to 1500 ft without touching the ground.",
     "start": "final", "wind_from": 90, "wind_kt": 8, "time_h": 15.0,
     "event": {"type": "go_around", "agl_ft": 450},
-    "end": "f.alt_ft > 2000 or w.landed",
-    "goal": "not w.landed and f.alt_ft > 2000 and not s.gear_down",
-    "goal_text": "Climb to 2000 ft with the gear up, without landing"
+    "end": "f.alt_ft > 1450 or w.landed",
+    "goal": "not w.landed and f.alt_ft > 1450 and not s.gear_down",
+    "goal_text": "Climb to 1500 ft with the gear up, without landing"
   },
   {
     "id": "C5_night",

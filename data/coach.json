@@ -28,7 +28,7 @@
  {
   "id": "r_atc_ga",
   "kind": "recover",
-  "when": "w.atc_go_around and not w.go_around_active and not f.on_ground",
+  "when": "(w.ga_toga_pending or (w.atc_go_around and not w.go_around_active)) and not f.on_ground",
   "text": "ATC says GO AROUND - the runway is blocked! Slide THRUST all the way UP (TOGA).",
   "highlight": "throttle",
   "gesture": {
@@ -181,10 +181,65 @@
  {
   "id": "r_gear_land",
   "kind": "recover",
-  "when": "not f.on_ground and w.landing_phase and f.agl_ft < 1200 and not s.gear_down and f.ias_kt < 245",
+  "when": "not f.on_ground and w.landing_phase and not w.go_around_active and f.agl_ft < 1200 and not s.gear_down and f.ias_kt < 245",
   "text": "Wheels are still up! Tap GEAR to put them down.",
   "highlight": "gear",
   "do": "gear_down"
+ },
+ {
+  "id": "s_ga_pitch",
+  "kind": "step",
+  "when": "not f.on_ground and w.go_around_active and f.vs_fpm < 300 and f.agl_ft < 1500",
+  "text": "Go around! Lift the nose and climb: move the handle into the green ring.",
+  "highlight": "yoke",
+  "gesture": {
+   "type": "drag",
+   "dir": "nose_up"
+  },
+  "do": "fly"
+ },
+ {
+  "id": "s_ga_flaps",
+  "kind": "step",
+  "when": "not f.on_ground and w.go_around_active and s.flaps_lever >= 4",
+  "text": "Flaps in one step: drag the FLAPS lever one step down.",
+  "highlight": "flaps",
+  "gesture": {
+   "type": "drag",
+   "dir": "down",
+   "amount": 0.25
+  },
+  "do": "flaps_next_down"
+ },
+ {
+  "id": "s_ga_gear",
+  "kind": "step",
+  "when": "not f.on_ground and w.go_around_active and s.gear_down and f.vs_fpm > 0 and f.agl_ft > 50",
+  "text": "Climbing! Tap GEAR to pull the wheels up.",
+  "highlight": "gear",
+  "do": "gear_up"
+ },
+ {
+  "id": "s_ga_thrust",
+  "kind": "step",
+  "when": "not f.on_ground and w.go_around_active and s.throttle > 0.9 and not ap.athr_on and (f.agl_ft > 800 or f.ias_kt > w.v2 + 40)",
+  "text": "Now slide THRUST back to CL (climb) so you don't climb too fast.",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "down",
+   "amount": 0.18
+  },
+  "do": "climb_thrust",
+  "target": 0.82
+ },
+ {
+  "id": "s_ga_climb",
+  "kind": "step",
+  "when": "not f.on_ground and w.go_around_active",
+  "text": "Climb away straight ahead to {target_alt} feet: keep the handle in the green ring.",
+  "highlight": "yoke",
+  "do": "fly"
  },
  {
   "id": "al_flaps",
@@ -419,7 +474,7 @@
  {
   "id": "s_apu_master",
   "kind": "step",
-  "when": "not s.both_engines_running and not s.apu_master and not w.took_off",
+  "when": "not s.engine_failed and not s.both_engines_running and not s.apu_master and not w.took_off",
   "text": "Start the APU (the small engine in the tail): tap MASTER.",
   "highlight": "ovh.apu_master",
   "why": "The APU is a small engine in the tail. It gives air and power to start the big engines."
@@ -427,14 +482,14 @@
  {
   "id": "s_apu_start",
   "kind": "step",
-  "when": "not s.both_engines_running and s.apu_master and s.apu_n < 1 and not w.took_off",
+  "when": "not s.engine_failed and not s.both_engines_running and s.apu_master and s.apu_n < 1 and not w.took_off",
   "text": "Now tap START next to it.",
   "highlight": "ovh.apu_start"
  },
  {
   "id": "s_apu_wait",
   "kind": "wait",
-  "when": "not s.both_engines_running and not s.apu_running and s.apu_n >= 1 and not w.took_off",
+  "when": "not s.engine_failed and not s.both_engines_running and not s.apu_running and s.apu_n >= 1 and not w.took_off",
   "text": "The APU is starting. Please wait...",
   "highlight": "btn.simrate",
   "do": "simrate",
@@ -443,7 +498,7 @@
  {
   "id": "s_bleed",
   "kind": "step",
-  "when": "not s.both_engines_running and s.apu_running and not s.apu_bleed",
+  "when": "not s.engine_failed and not s.both_engines_running and s.apu_running and not s.apu_bleed",
   "text": "Tap APU BLEED. It sends air to spin the big engines.",
   "highlight": "ovh.apu_bleed"
  },
@@ -501,21 +556,21 @@
  {
   "id": "s_eng_mode",
   "kind": "step",
-  "when": "not s.both_engines_running and not s.eng_mode_start and s.bleed_pressure",
+  "when": "f.on_ground and not w.took_off and not s.engine_failed and not s.both_engines_running and not s.eng_mode_start and s.bleed_pressure",
   "text": "Get ready to start engines: tap ENG MODE.",
   "highlight": "ped.eng_mode"
  },
  {
   "id": "s_eng2_start",
   "kind": "step",
-  "when": "s.eng_mode_start and not s.eng2_running and not s.eng2_start",
+  "when": "f.on_ground and not w.took_off and not s.engine_failed and s.eng_mode_start and not s.eng2_running and not s.eng2_start",
   "text": "Start the right engine: tap ENG 2.",
   "highlight": "ped.eng2_start"
  },
  {
   "id": "s_eng2_spin",
   "kind": "wait",
-  "when": "s.eng_mode_start and not s.eng2_running and s.eng2_n2 < 20 and not s.eng2_fuel",
+  "when": "f.on_ground and not w.took_off and not s.engine_failed and s.eng_mode_start and not s.eng2_running and s.eng2_n2 < 20 and not s.eng2_fuel",
   "text": "Engine 2 is spinning up. Wait until N2 (right screen) reaches 20.",
   "highlight": "ewd",
   "eta": "w.eta_n2(1, 20.0)"
@@ -523,14 +578,14 @@
  {
   "id": "s_eng2_fuel",
   "kind": "step",
-  "when": "not s.eng2_running and s.eng2_n2 >= 20 and not s.eng2_fuel",
+  "when": "f.on_ground and not w.took_off and not s.engine_failed and not s.eng2_running and s.eng2_n2 >= 20 and not s.eng2_fuel",
   "text": "Now give it fuel: tap ENG 2 FUEL.",
   "highlight": "ped.eng2_fuel"
  },
  {
   "id": "s_eng2_wait",
   "kind": "wait",
-  "when": "not s.eng2_running and s.eng2_fuel",
+  "when": "f.on_ground and not w.took_off and not s.engine_failed and not s.eng2_running and s.eng2_fuel",
   "text": "Engine 2 is lighting up. Wait a few seconds...",
   "highlight": "ewd",
   "eta": "w.eta_running(1)"
@@ -538,14 +593,14 @@
  {
   "id": "s_eng1_start",
   "kind": "step",
-  "when": "s.eng_mode_start and s.eng2_running and not s.eng1_running and not s.eng1_start",
+  "when": "f.on_ground and not w.took_off and not s.engine_failed and s.eng_mode_start and s.eng2_running and not s.eng1_running and not s.eng1_start",
   "text": "Now the left engine: tap ENG 1.",
   "highlight": "ped.eng1_start"
  },
  {
   "id": "s_eng1_spin",
   "kind": "wait",
-  "when": "s.eng_mode_start and not s.eng1_running and s.eng1_n2 < 20 and s.eng1_start and not s.eng1_fuel",
+  "when": "f.on_ground and not w.took_off and not s.engine_failed and s.eng_mode_start and not s.eng1_running and s.eng1_n2 < 20 and s.eng1_start and not s.eng1_fuel",
   "text": "Engine 1 is spinning up. Wait until N2 reaches 20.",
   "highlight": "ewd",
   "eta": "w.eta_n2(0, 20.0)"
@@ -553,14 +608,14 @@
  {
   "id": "s_eng1_fuel",
   "kind": "step",
-  "when": "not s.eng1_running and s.eng1_n2 >= 20 and not s.eng1_fuel",
+  "when": "f.on_ground and not w.took_off and not s.engine_failed and not s.eng1_running and s.eng1_n2 >= 20 and not s.eng1_fuel",
   "text": "Give it fuel: tap ENG 1 FUEL.",
   "highlight": "ped.eng1_fuel"
  },
  {
   "id": "s_eng1_wait",
   "kind": "wait",
-  "when": "not s.eng1_running and s.eng1_fuel",
+  "when": "f.on_ground and not w.took_off and not s.engine_failed and not s.eng1_running and s.eng1_fuel",
   "text": "Engine 1 is lighting up. Wait a few seconds...",
   "highlight": "ewd",
   "eta": "w.eta_running(0)"
@@ -804,7 +859,7 @@
  {
   "id": "s_keep_straight",
   "kind": "step",
-  "when": "f.on_ground and w.on_runway and f.gs_kt > 15 and (s.throttle > 0.7 or w.landed) and abs(w.runway_cross) > 3",
+  "when": "f.on_ground and w.on_runway and abs(w.runway_cross) > 3 and ((s.throttle > 0.7 and f.gs_kt > 15) or (w.landed and f.gs_kt > 40))",
   "text": "Drifting off the white centre line! Drag STEER a little to the {steer}.",
   "highlight": "rudder",
   "gesture": {
@@ -903,7 +958,7 @@
   "id": "h_low_ok",
   "kind": "wait",
   "when": "w.hand_flying and not w.landing_phase and w.height_hint == 2",
-  "text": "Good - climbing back to {target_alt} feet. Let go of the stick: the plane levels off by itself.",
+  "text": "Good - climbing to {target_alt} feet. Let go of the stick: the plane levels off by itself.",
   "highlight": "pfd",
   "lesson": true
  },

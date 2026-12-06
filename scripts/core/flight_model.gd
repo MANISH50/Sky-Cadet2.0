@@ -536,10 +536,10 @@ func _ground_rotation(dt: float, auth: float, v: float, gh: float, t0: float, t1
 		# The tyres can't turn harder than about 0.3 g sideways: beyond that they slide.
 		var max_rate := 0.3 * G / maxf(absf(fwd_speed), 0.5)
 		yaw_rate = clampf(yaw_rate, -max_rate, max_rate)
-	yaw_rate += rudder * deg_to_rad(3.0) * auth * 0.5
+	yaw_rate += rudder * deg_to_rad(4.0) * auth
 	yaw_rate += (t0 - t1) / max_thrust_per_engine * deg_to_rad(1.2)
 	# Crosswind weathervaning at speed.
-	yaw_rate += beta * 0.6 * auth
+	yaw_rate += beta * 0.2 * auth
 	hdg += yaw_rate * dt
 	r = yaw_rate
 
