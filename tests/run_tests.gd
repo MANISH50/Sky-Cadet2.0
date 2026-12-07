@@ -99,6 +99,7 @@ func _ready() -> void:
 	await test_landing_guide()
 	await test_full_pilot()
 	await test_menu_scroll()
+	await test_qa_fixes()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -2149,7 +2150,7 @@ func test_v47_crash() -> void:
 	_sim(f, 1.0)
 	var kinds := {"Collided with SKY12 on the taxiway": "collision", "Mid-air collision with SKY3": "midair",
 		"Gear-up landing": "belly", "Wingtip struck the runway": "wingtip", "Ditched in the water": "water",
-		"Touched down at 1450 ft/min": "hard", "Flew into terrain": "terrain"}
+		"Touched down at 1450 ft/min": "hard", "Flew into terrain": "terrain", "Flew into the ground at 2400 ft/min": "terrain"}
 	var ok := true
 	for r in kinds:
 		ok = ok and f.classify_crash(r) == kinds[r]
@@ -2290,3 +2291,61 @@ func test_menu_scroll() -> void:
 	check(menu._scroll.get_v_scroll_bar().custom_minimum_size.x >= 20, "a finger-sized scrollbar")
 	menu.queue_free()
 	await get_tree().process_frame
+
+
+## Fixes from the four-tester QA round (QA_REPORT.md): small checks for each one.
+func test_qa_fixes() -> void:
+	print("QA round fixes")
+	# Reset progress wipes everything but keeps the Full Pilot purchase.
+	var saved_p: Dictionary = GameState.progress.duplicate(true)
+	var was_persist: bool = GameState.persist
+	GameState.persist = false
+	GameState.progress.xp = 900
+	GameState.progress.hours = 3.5
+	GameState.progress.flights = 4
+	GameState.progress.reviews = {"M1_first_revenue": 90}
+	GameState.progress.full_pilot = true
+	GameState.reset_progress()
+	check(GameState.progress.xp == 0 and GameState.progress.hours == 0.0 and GameState.progress.flights == 0 and GameState.progress.reviews.is_empty() and GameState.progress.full_pilot, "reset progress clears everything except Full Pilot")
+	GameState.progress = saved_p
+	GameState.persist = was_persist
+	# The daily challenge keeps a challenge's own time of day.
+	var d: Dictionary = GameState.daily_challenge()
+	var base: Dictionary = {}
+	for c in GameState.challenges:
+		if "Daily: " + str(c.title) == str(d.title):
+			base = c
+	check(base.is_empty() or not base.has("time_h") or float(d.time_h) == float(base.time_h), "daily challenge keeps the challenge's own time of day")
+	check(FlightScene_classify("Flew into the ground at 2400 ft/min") == "terrain", "an impact away from the runway is reported as flight into terrain")
+	var f = await _spawn({"mode": "free", "id": "free", "start": "approach", "airport": "SKC", "time": "day", "weather": "clear"})
+	f.set_physics_process(false)
+	f.audio.enabled = false
+	f.audio.voice_enabled = false
+	# Beyond the rendered map there is open sea, no invisible hills.
+	check(f.world.ground_height(World.MAX_X + 5000.0, 0.0) < 0.0 and f.world.ground_height(0.0, World.MIN_Z - 5000.0) < 0.0, "no terrain beyond the rendered map")
+	# Bank protection on Normal: the stick can't roll past about 67 degrees.
+	var was_assist: int = int(GameState.settings.get("assist", 1))
+	GameState.settings.assist = 1
+	f.ap.disengage()
+	f.easy_active = false
+	var max_bank := 0.0
+	for i in 60 * 25:
+		f.fm.aileron = 1.0
+		f._protections()
+		f.fm.step(1.0 / 60.0)
+		max_bank = maxf(max_bank, absf(f.fm.roll_deg))
+	check(max_bank < 75.0, "Normal assist limits the bank (max %.0f deg)" % max_bank)
+	GameState.settings.assist = was_assist
+	# Coach speeds respect each plane's flap limits.
+	check(f._flap_spd(2, 180.0) <= f.fm.flap_limit_kt(FlightModel.flap_detent_deg(2)) - 12.0, "coach flap speeds stay below the flap limit")
+	# A failed challenge can't show a perfect review.
+	f.goal_failed = "Land within 3 km"
+	check(int(f.review().overall) <= 50, "a failed challenge caps the review score")
+	f.queue_free()
+	await get_tree().process_frame
+
+
+func FlightScene_classify(reason: String) -> String:
+	var scr: Script = load("res://scripts/flight.gd")
+	return scr.classify_crash(reason)
+

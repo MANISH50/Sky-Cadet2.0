@@ -41,6 +41,8 @@ func record(w, t: float) -> void:
 		"over": fm.ias_kt > minf(fm.vmo_kt, fm.flap_limit_kt(fm.flaps_deg)) + 2.0,
 		"slow": not fm.on_ground and fm.ias_kt < float(vs.vapp) - 15.0 and fm.agl_ft > 50.0,
 		"gnd": fm.on_ground,
+		# On the final approach course (not still turning in): only then do line-up and glide count.
+		"fin": w.guidance != null and str(w.guidance.mode) == "APPROACH",
 	}
 	samples.append(s)
 	if samples.size() > MAX_SAMPLES:
@@ -95,7 +97,7 @@ func phase_scores(w = null) -> Array:
 		_add(a.climb, absf(float(s.vs)) < 3500.0 and float(s.pitch) < 20.0 and absf(float(s.bank)) < 33.0)
 		if ph in [2, 3] or (ph in [1, 4] and absf(float(s.xtk)) > 0.0):
 			_add(a.lane, absf(float(s.xtk)) < 600.0)
-		if ph in [5, 6] and int(s.gs) != 2:
+		if ph in [5, 6] and int(s.gs) != 2 and bool(s.get("fin", true)):
 			_add(a.glide, int(s.gs) == 0)
 			_add(a.line, absf(float(s.loc)) < 1.0)
 	var out := []

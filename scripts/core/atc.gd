@@ -83,7 +83,7 @@ func request() -> void:
 				_say(o.name + " Ground", "%s, start-up approved, report ready for taxi." % callsign)
 				return
 			_pilot("%s, request taxi." % callsign)
-			_say(o.name + " Ground", "%s, taxi to holding point %s runway %s via Alpha. %s." % [callsign, o.hold_name, o.runway_name, _wind_text().capitalize()])
+			_say(o.name + " Ground", "%s, taxi to holding point %s runway %s via Alpha. %s." % [callsign, o.hold_name, o.runway_name, _cap(_wind_text())])
 			state = S.TAXI
 		S.TAXI:
 			if not w.at_hold_point:
@@ -218,3 +218,7 @@ func update(dt: float) -> void:
 		_say(d.name + " Tower", "%s, you landed without a landing clearance." % callsign)
 		violation.emit("Landed without clearance", 20)
 		state = S.LANDING
+
+
+static func _cap(t: String) -> String:
+	return t.left(1).to_upper() + t.substr(1)

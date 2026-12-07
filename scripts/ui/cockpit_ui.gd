@@ -509,8 +509,10 @@ func _build_instructor() -> void:
 	vb.add_theme_constant_override("separation", 6)
 	instructor.add_child(vb)
 	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 18)   # keep "Start" and "2 / 27" apart
 	vb.add_child(hb)
 	instr_title = Label.new()
+	instr_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	instr_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 	instr_title.add_theme_font_size_override("font_size", 22)
 	instr_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -861,6 +863,8 @@ func _build_alerts() -> void:
 
 
 func show_callout(text: String) -> void:
+	if debrief.visible or w.crash_seq or w.monitor.crash_reason != "":
+		return   # nothing on top of the accident report / debrief
 	callout_label.text = text.to_upper()
 	_callout_t = 2.0
 
@@ -1122,17 +1126,32 @@ func _build_pause_menu() -> void:
 	snd.text = "Louder engine sound (speaker-safe)"
 	snd.button_pressed = int(GameState.settings.get("engine_sound", 0)) == 1
 	snd.toggled.connect(func(v): GameState.settings.engine_sound = 1 if v else 0; GameState.save_progress())
-	vb.add_child(snd)
+	# The options sit in two columns so the menu fits a phone screen without scrolling.
+	var opts := GridContainer.new()
+	opts.columns = 2
+	opts.add_theme_constant_override("h_separation", 18)
+	opts.add_child(snd)
+	vb.add_child(opts)
 	for opt in [["coach", "Coach: tell me every step"], ["hand_hints", "Show me with a hand when I'm stuck"], ["traffic_labels", "Traffic labels"], ["voice", "Voice callouts & ATC speech"], ["invert_pitch", "Invert pitch (drag up = nose up)"], ["auto_trim", "Auto-trim assist"], ["steady_stick", "Steady stick: let go = plane flies straight"], ["easy_stick", "Easy stick (Beginner): stick sets climb & turn"], ["speed_helper", "Speed helper: thrust set for you after takeoff"], ["show_guidance", "Taxi guidance chevrons"]]:
 		var cb := CheckButton.new()
 		cb.text = opt[1]
 		cb.button_pressed = GameState.settings.get(opt[0], false)
 		var key: String = opt[0]
 		cb.toggled.connect(func(v): GameState.settings[key] = v; GameState.save_progress(); w.apply_settings())
-		vb.add_child(cb)
+		opts.add_child(cb)
+
+
+## Android BACK button: pause (or resume) instead of quitting the app mid-flight.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree():
+		if debrief and debrief.visible:
+			return
+		toggle_pause()
 
 
 func toggle_pause() -> void:
+	if debrief and debrief.visible:
+		return   # the flight is over: the debrief has its own buttons
 	var p := not get_tree().paused
 	get_tree().paused = p
 	pause_menu.visible = p
@@ -1531,7 +1550,7 @@ func refresh(dt: float) -> void:
 	toast_label.visible = _toast_t > 0.0
 	(_btns["btn.rewind"] as TouchButton).disabled = not w.recorder.can_rewind()
 	_callout_t -= dt
-	callout_label.visible = _callout_t > 0.0
+	callout_label.visible = _callout_t > 0.0 and not debrief.visible
 	# Outside views look like a camera, not a game screen: the displays fold away, the
 	# controls stay usable but dimmed, and one line of flight data remains.
 	var out: bool = w.camera.mode != "COCKPIT" and not replay_mode
@@ -1557,6 +1576,18 @@ func refresh(dt: float) -> void:
 		landing_guide.step(w, (trip_label.position.y if pt != "" else mission_strip.position.y) - 8.0)
 	else:
 		landing_guide.visible = false
+	# Keep the ATC subtitle clear of the landing guide card (it sits top-left too).
+	var atc_x := 12.0
+	if landing_guide.visible and atc_strip.visible:
+		var g_top: float = landing_guide.position.y
+		var a_bot: float = atc_strip.position.y + atc_strip.size.y
+		if g_top < a_bot:
+			atc_x = landing_guide.position.x + landing_guide.size.x + 12.0
+	if atc_x != atc_strip.position.x:
+		var vs2 := get_viewport().get_visible_rect().size
+		var right_lim: float = instructor.position.x - 12.0 if instructor.visible else vs2.x - 12.0
+		atc_strip.position.x = atc_x
+		atc_strip.size.x = clampf(right_lim - atc_x, 280.0, minf(820.0, vs2.x * 0.45))
 	finish_button.visible = w.can_finish() and not debrief.visible
 	if finish_button.visible:
 		finish_button.text = w.finish_label()

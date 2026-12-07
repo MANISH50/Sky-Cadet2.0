@@ -26,6 +26,8 @@ var _comfort_events := 0
 
 
 func penalize(id: String, text: String, points: int, repeatable := false) -> void:
+	if crash_reason != "":
+		return   # after a crash the accident report tells the story; no procedure points
 	if not repeatable and _once.has(id):
 		return
 	_once[id] = true
@@ -55,8 +57,10 @@ func update(dt: float) -> void:
 		airborne_time += dt
 	if crash_reason != "":
 		return
-	max_g = maxf(max_g, fm.g_load)
-	min_g = minf(min_g, fm.g_load)
+	# Max/min G count in the air only: the touchdown bump is graded by sink rate instead.
+	if not fm.on_ground and fm.agl_ft > 5.0:
+		max_g = maxf(max_g, fm.g_load)
+		min_g = minf(min_g, fm.g_load)
 	var vs = fm.v_speeds()
 
 	# ---------------------------------------------------------------- warnings
@@ -94,6 +98,8 @@ func update(dt: float) -> void:
 	_set_alert("spdbrk", not fm.on_ground and sys.speedbrake > 0.1 and sys.throttle > 0.5, "SPEEDBRAKE STILL OUT", 1)
 	var eng_fail: bool = sys.engines[0].state == AircraftSystems.Eng.FAILED or sys.engines[1].state == AircraftSystems.Eng.FAILED
 	_set_alert("engfail", eng_fail, "ENG FAIL", 2, "Engine failure")
+	var edge := minf(minf(fm.pos.x - World.MIN_X, World.MAX_X - fm.pos.x), minf(fm.pos.z - World.MIN_Z, World.MAX_Z - fm.pos.z))
+	_set_alert("mapedge", not fm.on_ground and edge < 4000.0, "MAP EDGE - TURN BACK", 1)
 
 	# ---------------------------------------------------------------- procedure checks
 	if fm.on_ground and fm.gs_kt > 30.0 and not w.on_runway:
@@ -132,21 +138,28 @@ func update(dt: float) -> void:
 		_on_touchdown(fm, sys)
 
 	# ---------------------------------------------------------------- crash detection
-	if fm.belly_contact and fm.gs_kt > 30.0:
+	if w.surface == "water" and fm.on_ground:
+		_crash("Ditched in the water")   # first: a ditching with the gear up is still a ditching
+	elif fm.belly_contact and fm.gs_kt > 30.0:
 		_crash("Gear-up landing - the aircraft slid to a stop on its belly")
 	elif fm.on_ground and not w.surface_ok:
 		_crash("The aircraft hit the terrain")
 	elif fm.on_ground and absf(fm.roll_deg) > 10.0:
 		_crash("Wingtip struck the ground")
-	elif w.surface == "water" and fm.on_ground:
-		_crash("Ditched in the water")
 	_prev_agl_ft = fm.agl_ft
 
 
 func _on_touchdown(fm: FlightModel, sys: AircraftSystems) -> void:
 	var fpm := fm.touchdown_vs * FlightModel.M_TO_FT * 60.0
 	if fpm < -1000.0:
-		_crash("Touched down at %d ft/min - structural failure" % int(fpm))
+		if w.surface == "water":
+			_crash("Ditched in the water")
+		elif not w.on_runway:
+			_crash("Flew into the ground at %d ft/min" % int(-fpm))
+		elif fm.gear_pos < 0.95:
+			_crash("Gear-up impact on the runway at %d ft/min" % int(-fpm))
+		else:
+			_crash("Touched down at %d ft/min - structural failure" % int(-fpm))
 		return
 	if not landing.is_empty() or not took_off and airborne_time < 5.0:
 		return

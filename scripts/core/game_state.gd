@@ -185,6 +185,21 @@ func mission_by_id(id: String) -> Dictionary:
 	return {}
 
 
+## Wipes all progress (stars, XP, hours, logbook, badges, reviews...) but keeps the Full Pilot purchase.
+func reset_progress() -> void:
+	for k in progress.keys():
+		if k == "full_pilot":
+			continue
+		match typeof(progress[k]):
+			TYPE_DICTIONARY: progress[k] = {}
+			TYPE_ARRAY: progress[k] = []
+			TYPE_INT: progress[k] = 0
+			TYPE_FLOAT: progress[k] = 0.0
+			TYPE_STRING: progress[k] = ""
+			TYPE_BOOL: progress[k] = false
+	save_progress()
+
+
 func challenge_by_id(id: String) -> Dictionary:
 	for c in challenges:
 		if c.id == id:
@@ -204,8 +219,13 @@ func daily_challenge() -> Dictionary:
 	if not base.has("wind_from"):
 		base["wind_from"] = rng.randi_range(40, 140)
 		base["wind_kt"] = rng.randi_range(4, 18)
-	base["time_h"] = [8.0, 12.0, 16.5, 19.0, 22.0][rng.randi_range(0, 4)]
-	base["gust_kt"] = rng.randi_range(0, 8)
+	# Date-seeded weather only where the challenge doesn't set its own (night, low cloud...).
+	var t_pick: float = [8.0, 12.0, 16.5, 19.0, 22.0][rng.randi_range(0, 4)]
+	var g_pick := rng.randi_range(0, 8)
+	if not base.has("time_h"):
+		base["time_h"] = t_pick
+	if not base.has("gust_kt"):
+		base["gust_kt"] = g_pick
 	return base
 
 
@@ -371,6 +391,8 @@ func start_free_flight(start: String) -> void:
 		settings["free_time"] = FREE_TIMES[0]
 	if premium_locked("weather", str(settings.get("free_weather", "clear"))):
 		settings["free_weather"] = FREE_WEATHER[0]
+	if str(settings.get("free_airport", "SKC")) == "GUL" and str(settings.get("aircraft", "SC-320")) in ["SC-320", "SC-350"]:
+		settings["free_airport"] = "SKC"   # the island runway is too short for the big jets
 	session = {"mode": "free", "id": "free", "start": start, "airport": str(settings.get("free_airport", "SKC")),
 		"time": str(settings.get("free_time", "day")), "weather": str(settings.get("free_weather", "clear"))}
 	get_tree().change_scene_to_file("res://scenes/flight.tscn")

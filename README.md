@@ -489,6 +489,44 @@ The daily challenge stays free. Locked cards show **★ FULL PILOT** and open th
 - The 3D backdrop follows the graphics quality: sun shadows only on High; 3D resolution and AA come from Settings.
 - `main_menu.gd` `_input` and `_scroll_step` handle this. The test is `test_menu_scroll`.
 
+## QA round fixes (v4.12)
+Four QA testers played the whole game. Their combined list, with what was fixed and how it was checked, is in [QA_REPORT.md](QA_REPORT.md). The main changes:
+- **Go-arounds:**
+  - always end;
+  - re-route onto a new circuit;
+  - the autopilot drops the old localizer/glideslope.
+- **Far too high on final:** the coach offers a new circuit (`r_too_high_circuit`).
+- **Engine out:** a V2 climb coach step and a warning when fuel is cut in flight. Windmilling engines relight when the fuel comes back on.
+- **Lessons:**
+  - S4 works in every plane, and the speed helper stops when the step changes;
+  - DO IT FOR ME is offered again on steps with more than one action;
+  - fair spawns and placards;
+  - control names follow the plane (POWER/TO/yoke);
+  - the hand gesture matches the green ring.
+- **Traffic:**
+  - after one go-around the player gets priority;
+  - AI planes hold short of a waiting player;
+  - AI go-arounds stay clear of the player.
+- **Scoring:**
+  - Max G counts only in the air;
+  - impacts are classified properly (terrain, ditching, gear-up);
+  - no penalties after a crash;
+  - a failed challenge can't show a perfect review;
+  - line-up is scored only on the real final;
+  - the daily challenge gives double XP once a day and keeps the challenge's own time and weather.
+- **World:**
+  - open sea beyond the map, with a MAP EDGE caution;
+  - Normal assist limits the bank to about 67°.
+- **App:**
+  - the Android BACK button goes home in the menu and pauses in flight;
+  - the rank text wraps;
+  - the ATC strip moves clear of the landing guide;
+  - the pause menu fits the screen;
+  - reset progress asks twice and keeps Full Pilot;
+  - the free-version text is clearer;
+  - mission cards show the real passenger count.
+- The test is `test_qa_fixes`. The scenario play-throughs are listed in QA_REPORT.md.
+
 ## Building the Android APK
 **From the Godot editor:** Editor → Manage Export Templates → download 4.3 templates. Then set
 up the Android SDK, a JDK 17 and a debug keystore in Editor Settings → Export → Android

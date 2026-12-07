@@ -187,7 +187,7 @@
   {
     "id": "M9_heavy_night",
     "title": "Heavy Night Run",
-    "brief": "The big one: a full Heavy 350 at night from Cadet International to Harbor Field, high and fast. Use 4x time in the cruise.",
+    "brief": "The big one: a full Heavy 350 at night from Cadet International to Harbor Field. Heavy and fast: start slowing down early. Use 4x time in the cruise.",
     "from": "SKC",
     "to": "HBF",
     "passengers": 300,
@@ -199,7 +199,7 @@
     "turbulence": 0.05,
     "visibility_m": 25000,
     "start": "gate_cold",
-    "cruise_fl": 200,
+    "cruise_fl": 120,
     "planes": [
       "SC-350"
     ],

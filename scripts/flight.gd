@@ -207,6 +207,8 @@ func _ready() -> void:
 	# Lessons that start in the air: no other planes (no TCAS alerts or radio chatter in the way).
 	if mode == "lesson" and not str(data.get("start", "")).begins_with("gate") and not str(data.get("start", "")).begins_with("runway") and str(data.get("start", "")) != "rollout":
 		traffic.level = 0
+		# Flying School skill lessons in the air: no radio calls about a route they don't fly.
+		atc_quiet = bool(data.get("school", false)) and str(data.get("start", "")).begins_with("airborne")
 	traffic.conflicts = mode == "mission" or (mode == "free" and traffic.level == 2)
 	clouds = Clouds.new()
 	add_child(clouds)
@@ -528,6 +530,13 @@ func _go_around_route() -> void:
 	circuit_mode = true
 	route_index = 1
 	ap.alt_sel = go_around_alt_ft()
+	# The autopilot drops the old approach (LOC/GS) and flies the new circuit.
+	if ap.ap_on:
+		ap.back_to_nav()
+	else:
+		ap.loc_captured = false
+		ap.gs_captured = false
+		ap.appr_armed = false
 	coach_say_once("go_around_route", "Go-around! Climb straight ahead, then the pink line takes you around the airport for another try.")
 
 
@@ -661,7 +670,8 @@ func _sim_step(dt: float) -> void:
 		fm.step(dt)
 	monitor.update(dt)
 	flight_log.record(self, monitor.flight_time)
-	atc.update(dt)
+	if not atc_quiet:
+		atc.update(dt)
 	if lesson:
 		lesson.update(dt)
 	speed_trend_kt = lerpf(speed_trend_kt, clampf((fm.ias_kt - _prev_ias) / dt, -15.0, 15.0), minf(1.0, dt * 2.0))
@@ -1142,7 +1152,7 @@ func _check_failure() -> void:
 		sys.fail_engine(int(f.engine))
 		atc.cruise_fl = 50
 		ui.add_atc("", "MAYDAY MAYDAY MAYDAY, %s, engine failure, returning to %s." % [atc.callsign, dest.name], true)
-		ui.add_atc(origin.name + " Tower", "%s, roger MAYDAY. Fly the published route, climb 3000 feet, cleared ILS 09 when ready. Emergency services standing by." % atc.callsign, false)
+		ui.add_atc(origin.name + " Tower", "%s, roger MAYDAY. Fly the published route, climb %d feet, cleared ILS %s when ready. Emergency services standing by." % [atc.callsign, atc.cruise_fl * 100, str(dest.get("runway_name", "09"))], false)
 		audio.say_atc("Roger mayday. Emergency services standing by.")
 
 
@@ -1264,7 +1274,8 @@ func _easy_stick() -> bool:
 	return true
 
 
-## Pitch and speed protections (Beginner and Normal): keep the nose between +20 and -15 degrees
+## Pitch, bank and speed protections (Beginner and Normal): keep the nose between +20 and -15 degrees,
+## the bank below 67 degrees,
 ## and lift it gently when going too fast.
 func _protections() -> void:
 	if assist_level == 2 or fm.on_ground or ap.ap_on:
@@ -1273,6 +1284,11 @@ func _protections() -> void:
 		fm.elevator = minf(fm.elevator, (20.0 - fm.pitch_deg) * 0.15)
 	elif fm.pitch_deg < -15.0 and fm.elevator < 0.0:
 		fm.elevator = maxf(fm.elevator, (-15.0 - fm.pitch_deg) * 0.15)
+	# Bank protection (like a real fly-by-wire jet): no more than about 67 degrees of bank.
+	if fm.roll_deg > 67.0 and fm.aileron > 0.0:
+		fm.aileron = minf(fm.aileron, (67.0 - fm.roll_deg) * 0.05)
+	elif fm.roll_deg < -67.0 and fm.aileron < 0.0:
+		fm.aileron = maxf(fm.aileron, (-67.0 - fm.roll_deg) * 0.05)
 	if not easy_active and monitor.took_off and fm.agl_ft > 100.0:
 		var over := fm.ias_kt - (fm.max_speed_kt() - 4.0)
 		if over > 0.0:
@@ -1835,6 +1851,8 @@ func _show_help_step(key: String, step: Dictionary) -> void:
 			audio.chime("click")
 	_help_key = key
 	_help_step = step
+	if _help.has("spd_hold") and not str(step.get("do", "")).begins_with("spd_hold"):
+		_help.erase("spd_hold")   # a new step: stop flying the thrust lever for the player
 	_help_idle = 0.0
 	_help_since_demo = 99.0
 	_help_demos = 0
@@ -1888,6 +1906,9 @@ func hand_gesture_for(step: Dictionary) -> Dictionary:
 			g = {"type": "drag", "dir": ("right" if (c as Lever).horizontal else "up")}
 		else:
 			g = {"type": "tap"}
+	# The stick hand moves as far as the green ring is (the ring is the real target).
+	if h == "yoke" and g.get("type", "") == "drag" and ui.yoke.live and ui.yoke.ghost != Vector2.INF and ui.yoke.ghost.length() >= 0.08:
+		g["amount"] = clampf(ui.yoke.ghost.length(), 0.15, 1.0)
 	if g.get("dir", "") == "steer":
 		g["dir"] = "right" if steer_hint > 0 else "left"
 	# Live directions for hand-flying hints.
@@ -1939,6 +1960,12 @@ func coach_do_current() -> void:
 	audio.chime("click")
 
 
+## A speed for flap setting `idx` on this plane: the usual airliner number, but always
+## safely below the plane's flap limit (the Prop 72 flies slower than the jets).
+func _flap_spd(idx: int, usual: float) -> float:
+	return roundf(minf(usual, fm.flap_limit_kt(FlightModel.flap_detent_deg(idx)) - 12.0))
+
+
 func coach_do(action: String) -> void:
 	var arg := action.get_slice(":", 1)
 	match action.get_slice(":", 0):
@@ -1952,6 +1979,13 @@ func coach_do(action: String) -> void:
 			_help.erase("flare")
 			_help.erase("taxi")
 			_help.erase("lineup")
+		"new_circuit":
+			# Far too high on final: a fresh circuit down to circuit height, speed helper on.
+			_go_around_route()
+			ap.back_to_nav()
+			speed_helper_off = false
+			if sys.throttle > 0.9:
+				sys.throttle = 0.6
 		"climb_thrust":
 			ap.athr_on = false
 			sys.throttle = 0.82
@@ -2031,17 +2065,17 @@ func coach_do(action: String) -> void:
 		"flaps0":
 			sys.flaps_lever = 0
 			if ap.athr_on:
-				ap.spd_sel = 250
+				ap.spd_sel = minf(250.0, fm.vmo_kt - 20.0)
 		"flaps_next":
 			sys.flaps_lever = mini(4, sys.flaps_lever + 1)
 		"flaps_next_down":
 			sys.flaps_lever = maxi(0, sys.flaps_lever - 1)
 		"flaps1_spd200":
 			sys.flaps_lever = maxi(sys.flaps_lever, 1)
-			ap.spd_sel = minf(ap.spd_sel, 200)
+			ap.spd_sel = minf(ap.spd_sel, _flap_spd(1, 200.0))
 		"flaps5_spd180":
 			sys.flaps_lever = maxi(sys.flaps_lever, 2)
-			ap.spd_sel = minf(ap.spd_sel, 180)
+			ap.spd_sel = minf(ap.spd_sel, _flap_spd(2, 180.0))
 		"flaps_full_vapp":
 			sys.flaps_lever = 4
 			ap.spd_sel = roundf(vapp)
@@ -2066,7 +2100,7 @@ func coach_do(action: String) -> void:
 		"appr":
 			ap.appr_armed = true
 		"spd180":
-			ap.spd_sel = 180
+			ap.spd_sel = _flap_spd(2, 180.0)
 		"spd_appr":
 			ap.spd_sel = appr_kt
 		"spd_vapp":
@@ -2208,9 +2242,12 @@ func _auto_taxi(lineup: bool) -> void:
 		_help.erase("taxi")
 		_help.erase("lineup")
 		return
-	if sys.throttle > 0.7:
+	if sys.throttle > 0.7 or (not lineup and landed and at_gate and (sys.parking_brake or pts.size() == 1 and fm.gs_kt < 1.0 and Vector2(pts[0].x - fm.pos.x, pts[0].z - fm.pos.z).length() < 10.0)):
+		# Parked at the gate (or the player took over): stop driving, thrust to idle.
 		_help.erase("taxi")
 		_help.erase("lineup")
+		if landed and at_gate:
+			sys.throttle = 0.0
 		return
 	sys.parking_brake = false
 	sys.reverse = false
@@ -2557,6 +2594,8 @@ static func classify_crash(reason: String) -> String:
 		return "wingtip"
 	if "water" in r:
 		return "water"
+	if "flew into" in r:
+		return "terrain"
 	if "ft/min" in r:
 		return "hard"
 	if "terrain" in r:
@@ -2842,6 +2881,7 @@ func on_throttle_moved(v: float) -> void:
 		if speed_helper_on:
 			speed_helper_off = true
 			ui.toast("Speed helper off - you set the thrust now")
+	_help.erase("spd_hold")
 	sys.throttle = v
 
 
@@ -2977,6 +3017,7 @@ func finish_flight(success: bool) -> void:
 		title = "CHALLENGE COMPLETE" if ok else "CHALLENGE FAILED"
 		if not ok:
 			score = 0
+			goal_failed = str(data.get("goal_text", ""))
 		lines.append("[b]%s[/b]   Goal: %s  %s" % [data.title, data.goal_text, "[color=#7dff9a]ACHIEVED[/color]" if ok else "[color=#ff6b5b]NOT MET[/color]"])
 	else:
 		var at_dest := landed and dest_ap.is_on_runway_local(dest_ap.to_local(fm.pos).x, dest_ap.to_local(fm.pos).z) or at_gate
@@ -3010,15 +3051,19 @@ func finish_flight(success: bool) -> void:
 	if score > 0:
 		xp = score if mode == "lesson" else int(score * (1.5 + passengers / 100.0))
 		if mode == "challenge":
-			xp = score * 2 if data.get("daily", false) else score
+			# Double XP once a day for the daily challenge; replays earn normal XP.
+			var first_daily: bool = data.get("daily", false) and str(GameState.progress.get("daily_done", "")) != Time.get_date_string_from_system()
+			xp = score * 2 if first_daily else score
 		if assist_level == 2:
 			xp = int(xp * 1.25)
 	if not monitor.landing.is_empty():
 		var l := monitor.landing
 		lines.append("Touchdown: [b]%d fpm[/b] (%s)  ·  %.0f m from the centre line  ·  %.0f m past the threshold  ·  %d kt" % [int(l.fpm), l.rating, l.centerline_m, l.distance_m, int(l.ias_kt)])
 	lines.append("Max G %.2f  ·  Passenger comfort %d%%  ·  Flight time %s  ·  Fuel used %d kg  ·  Assist: %s" % [monitor.max_g, int(monitor.comfort), _fmt_time(monitor.flight_time), int(fuel_start - fm.fuel_kg), GameState.ASSIST_NAMES[assist_level]])
-	if monitor.penalties.is_empty() and not crashed:
+	if monitor.penalties.is_empty() and not crashed and goal_failed == "":
 		lines.append("[color=#7dff9a]No procedural errors - textbook flying![/color]")
+	elif monitor.penalties.is_empty() and goal_failed != "":
+		lines.append("[color=#ffb347]Clean flying, but the challenge goal was not met.[/color]")
 	else:
 		lines.append("[b]Examiner's notes:[/b]")
 		for p in monitor.penalties:
@@ -3120,7 +3165,15 @@ static func free_weather(time_key: String, weather_key: String) -> Dictionary:
 ## After-flight review: {scores, overall, tip}.
 func review() -> Dictionary:
 	var sc: Array = flight_log.phase_scores(self)
-	return {"scores": sc, "overall": flight_log.overall(sc), "tip": flight_log.tip(sc)}
+	var rv := {"scores": sc, "overall": flight_log.overall(sc), "tip": flight_log.tip(sc)}
+	if goal_failed != "":
+		# A failed challenge can't read as a perfect flight.
+		rv.overall = mini(int(rv.overall), 50)
+		rv.tip = {"phase": "", "text": "Goal not met: %s. Try again!" % goal_failed}
+	return rv
+
+
+var goal_failed := ""   # set by the debrief when a challenge goal was missed
 
 
 func _fmt_time(t: float) -> String:
@@ -3295,6 +3348,7 @@ var go_around_active := false
 var ga_toga_pending := false    # the tower called a go-around: TOGA not set yet
 var surprise := ""          # mission surprise picked at start ("" = none)
 var flight_log := FlightLog.new()   # after-flight review
+var atc_quiet := false      # Flying School air lessons: ATC stays silent
 var circuit_mode := false   # flying a circuit (lesson E1, or back around after a go-around)
 
 var landing_phase: bool:
@@ -3525,5 +3579,6 @@ func status_text() -> String:
 			phase = "DESCENT" if dist_to_go_m > 20000 else "APPROACH"
 		else:
 			phase = "CRUISE"
-	var s := "%s → %s   ·   %s   ·   PAX %d   ·   Comfort %d%%   ·   FOB %.1f t" % [origin.code, dest.code, phase, passengers, int(monitor.comfort), fm.fuel_kg / 1000.0]
+	var trip: String = origin.code if origin.code == dest.code else "%s → %s" % [origin.code, dest.code]
+	var s := "%s   ·   %s   ·   PAX %d   ·   Comfort %d%%   ·   FOB %.1f t" % [trip, phase, passengers, int(monitor.comfort), fm.fuel_kg / 1000.0]
 	return s

@@ -141,6 +141,10 @@ func _build_ui() -> void:
 	rank.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 	rank.add_theme_constant_override("outline_size", 6)
 	rank.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	# Wrap instead of widening the column: a long rank line pushed the right panel off-screen.
+	for l in [sub, rank]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 520
 	left.add_child(rank)
 	var fp := Button.new()
 	fp.name = "FullPilot"
@@ -220,9 +224,12 @@ func show_hangar() -> void:
 			float(sp.airframe.wing_span), sp.ui_theme.name]
 		var pid: String = id
 		var open: bool = GameState.plane_unlocked(id) or id == cur
-		if not open:
-			body += "\n🔒 " + GameState.plane_unlock_text(id) + "  (or switch on \"Unlock all planes\" in Settings)"
-		_card(("✔ " if id == cur else ("🔒 " if not open else "")) + "%s  (%s)" % [sp.name, id], body, -1, not open, _pick_plane.bind(pid), "SELECTED" if id == cur else "FLY THIS PLANE", GameState.premium_locked("plane", id))
+		var paid: bool = GameState.premium_locked("plane", id)
+		if paid:
+			body += "\n★ Comes with Full Pilot."
+		elif not open:
+			body += "\nLOCKED: " + GameState.plane_unlock_text(id) + "  (or switch on \"Unlock all planes\" in Settings)"
+		_card(("✔ " if id == cur else ("LOCKED  " if not open and not paid else "")) + "%s  (%s)" % [sp.name, id], body, -1, not open, _pick_plane.bind(pid), "SELECTED" if id == cur else "FLY THIS PLANE", GameState.premium_locked("plane", id))
 
 
 func _pick_plane(pid: String) -> void:
@@ -238,7 +245,9 @@ func _pick_plane(pid: String) -> void:
 func _update_rank() -> void:
 	var p: Dictionary = GameState.progress
 	var r := _ui.find_child("Rank", true, false) as Label
-	r.text = "%s  ·  %d XP (next rank %d)  ·  %.1f h  ·  %d landings" % [GameState.rank_name(), p.xp, GameState.next_rank_xp(), p.hours, p.landings]
+	var nxt := GameState.next_rank_xp()
+	var xp_txt := "%d XP (next rank %d)" % [p.xp, nxt] if nxt > int(p.xp) else "%d XP (top rank)" % int(p.xp)
+	r.text = "%s  ·  %s  ·  %.1f h  ·  %d landings" % [GameState.rank_name(), xp_txt, p.hours, p.landings]
 
 
 func _theme() -> Theme:
@@ -332,6 +341,15 @@ func _card(title: String, body: String, stars: int, locked: bool, action: Callab
 	hb.add_child(btn)
 
 
+## Android BACK button: back to the home page first, then leave the app.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree() and _content:
+		if _last_header != "Welcome, Cadet":
+			show_home()
+		else:
+			get_tree().quit()
+
+
 func show_home() -> void:
 	_clear("Welcome, Cadet", "Learn to fly a twin-jet airliner exactly the way airline pilots do: real cockpit flows, checklists, ATC clearances, V-speeds, flaps and gear schedules, ILS approaches and landings.\n\nStart with the FLIGHT SCHOOL: an instructor guides you through every step and highlights each switch you need to touch. Then take real passengers on PASSENGER FLIGHTS, where an examiner scores your procedures, passenger comfort and landing.")
 	var tips := Label.new()
@@ -342,12 +360,14 @@ func show_home() -> void:
 
 
 func show_lessons() -> void:
-	_clear("Flight School", "Lessons take you from a cold, dark aircraft to a smooth touchdown. The FLYING SCHOOL lessons (green) teach one skill at a time between takeoff and landing - short, and you can repeat them as often as you like. They use the plane chosen in the HANGAR: the Cadet Prop 72 is the easiest for first tries.")
+	_clear("Flight School", "Lessons take you from a cold, dark aircraft to a smooth touchdown. The FLYING SCHOOL lessons (green) teach one skill at a time between takeoff and landing - short, and you can repeat them as often as you like. They use the plane chosen in the HANGAR" + (": the Cadet Prop 72 is the easiest for first tries." if GameState.full_pilot else ".") + ("" if GameState.full_pilot else "\nFree version: the first four lessons. ★ lessons come with Full Pilot."))
 	var header := ""
+	var shown_secs := {}   # each section header once, even if the list goes back and forth
 	for i in GameState.lessons.size():
 		var l: Dictionary = GameState.lessons[i]
 		var sec := "" if not l.get("school", false) else str(l.get("section", "school"))
-		if sec != "" and sec != header:
+		if sec != "" and sec != header and not shown_secs.has(sec):
+			shown_secs[sec] = true
 			var h := Label.new()
 			if sec == "emergency":
 				h.text = "LANDING & EMERGENCIES  ·  circuits, go-arounds, engine failure, crosswind"
@@ -369,7 +389,13 @@ func show_missions() -> void:
 		var m: Dictionary = GameState.missions[i]
 		var stars := int(GameState.progress.missions.get(m.id, 0))
 		var id: String = m.id
-		var info := "%s → %s  ·  %d pax  ·  wind %03d/%d%s  ·  %s\n%s" % [m.from, m.to, int(m.passengers), int(m.wind_from), int(m.wind_kt), (" G%d" % int(m.wind_kt + m.gust_kt)) if m.gust_kt > 0 else "", _time_str(m.time_h), m.brief]
+		# Same passenger count as the flight itself: scaled to the plane chosen in the Hangar.
+		var sp: Dictionary = GameState.aircraft_spec(str(GameState.settings.get("aircraft", "SC-320")))
+		var pax := int(m.passengers)
+		if str(sp.get("id", "SC-320")) != "SC-320" and not m.has("planes"):
+			pax = int(round(pax * float(sp.get("seats", 180)) / 180.0))
+		pax = mini(pax, int(sp.get("seats", 180)))
+		var info := "%s → %s  ·  %d pax  ·  wind %03d/%d%s  ·  %s\n%s" % [m.from, m.to, pax, int(m.wind_from), int(m.wind_kt), (" G%d" % int(m.wind_kt + m.gust_kt)) if m.gust_kt > 0 else "", _time_str(m.time_h), m.brief]
 		var fits := plane_fits(m)
 		if not fits:
 			info += "\n✈ Needs the %s - change plane in the HANGAR." % " or ".join(m.planes.map(func(p): return str(GameState.aircraft_spec(p).name)))
@@ -416,7 +442,7 @@ func show_free() -> void:
 	_choice_row("Weather", [["clear", "Clear"], ["rain", "Rain"], ["low_cloud", "Low cloud"], ["crosswind", "Crosswind"]], "free_weather")
 	if ap_id != str(GameState.settings.get("free_airport", "SKC")):
 		var warn := Label.new()
-		warn.text = "Gull Island's 1600 m runway is too short for the %s - starting at Cadet International. Pick the Prop 72 or Jet 190 in the HANGAR." % str(GameState.aircraft_spec().name)
+		warn.text = "Gull Island's 1600 m runway is too short for the %s - starting at Cadet International. %s" % [str(GameState.aircraft_spec().name), "Pick the Prop 72 or Jet 190 in the HANGAR." if GameState.full_pilot else "The Prop 72 and Jet 190 come with ★ Full Pilot."]
 		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		warn.add_theme_color_override("font_color", Color(1.0, 0.7, 0.35))
 		_content.add_child(warn)
@@ -613,14 +639,19 @@ func show_settings() -> void:
 	var reset := Button.new()
 	reset.text = "Reset all progress"
 	reset.custom_minimum_size = Vector2(0, 70)
+	# Two taps: the first one asks, the second one (within 5 s) erases.
 	reset.pressed.connect(func():
-		GameState.progress.lessons = {}
-		GameState.progress.missions = {}
-		GameState.progress.xp = 0
-		GameState.progress.logbook = []
-		GameState.progress.challenges = {}
-		GameState.progress.badges = {}
-		GameState.save_progress()
+		if not reset.has_meta("armed"):
+			reset.set_meta("armed", true)
+			reset.text = "Tap again to erase ALL progress (Full Pilot stays)"
+			reset.add_theme_color_override("font_color", Color(1, 0.45, 0.35))
+			get_tree().create_timer(5.0).timeout.connect(func():
+				if is_instance_valid(reset):
+					reset.remove_meta("armed")
+					reset.text = "Reset all progress"
+					reset.remove_theme_color_override("font_color"))
+			return
+		GameState.reset_progress()
 		_update_rank()
 		show_settings())
 	_content.add_child(reset)

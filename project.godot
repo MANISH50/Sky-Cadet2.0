@@ -8,6 +8,7 @@ config/description="Learn to fly a twin-jet airliner the way real pilots do."
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.3", "Mobile")
 config/icon="res://icon.svg"
+config/quit_on_go_back=false
 
 [audio]
 

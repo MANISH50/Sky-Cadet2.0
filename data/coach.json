@@ -42,7 +42,7 @@
  {
   "id": "r_too_high_ga",
   "kind": "recover",
-  "when": "not f.on_ground and w.landing_phase and not w.go_around_active and not w.ils.is_empty() and f.agl_ft > 400 and abs(w.ils.cross_m) < 1500 and w.route_progress >= w.route_len - 1 and ((w.ils.gs_deg > 1.8 and w.ils.dist_m < 8000) or not w.ils.ahead)",
+  "when": "not f.on_ground and w.landing_phase and not w.go_around_active and not w.ils.is_empty() and f.agl_ft > 400 and f.agl_ft < 1500 and abs(w.ils.cross_m) < 1500 and w.route_progress >= w.route_len - 1 and ((w.ils.gs_deg > 1.8 and w.ils.dist_m < 8000) or not w.ils.ahead)",
   "text": "Much too high to land from here (or past the runway). Go around and try again: slide THRUST all the way UP (TOGA).",
   "highlight": "throttle",
   "gesture": {
@@ -51,6 +51,15 @@
   },
   "do": "toga",
   "why": "Pilots only land from a steady approach on the glide path. If you are far too high, going around and flying the circuit again is the safe choice."
+ },
+ {
+  "id": "r_too_high_circuit",
+  "kind": "recover",
+  "when": "not f.on_ground and w.landing_phase and not w.go_around_active and not w.ils.is_empty() and f.agl_ft >= 1500 and abs(w.ils.cross_m) < 1500 and w.route_progress >= w.route_len - 1 and ((w.ils.gs_deg > 1.8 and w.ils.dist_m < 8000) or not w.ils.ahead) and w.mode != 'lesson'",
+  "text": "Much too high to land from here. Fly another circuit: tap DO IT and follow the new pink line around the airport, down to circuit height.",
+  "highlight": "nd",
+  "do": "new_circuit",
+  "why": "From thousands of feet above the glide path no airliner can land. Pilots fly a new circuit to come back onto a steady approach."
  },
  {
   "id": "r_traffic_ahead",
@@ -260,7 +269,7 @@
  {
   "id": "r_gear_land",
   "kind": "recover",
-  "when": "not f.on_ground and w.landing_phase and not w.go_around_active and f.agl_ft < 1200 and not s.gear_down and f.ias_kt < 245",
+  "when": "not f.on_ground and w.landing_phase and not w.go_around_active and f.agl_ft < 1200 and not s.gear_down and f.ias_kt < f.gear_limit_kt - 5",
   "text": "Wheels are still up! Tap GEAR to put them down.",
   "highlight": "gear",
   "do": "gear_down"
@@ -884,7 +893,7 @@
   "id": "s_hold_wait",
   "kind": "wait",
   "when": "w.atc_state == 'TAXI' and w.at_hold_point and w.takeoff_pending",
-  "text": "Wait here at the red lights. {traffic} is landing first. The tower will clear you by itself - then the red lights turn off.",
+  "text": "Wait here at the red lights: {traffic} goes first. The tower will clear you by itself - then the red lights turn off.",
   "eta": "w.hold_eta",
   "highlight": "nd"
  },
@@ -1147,7 +1156,7 @@
  {
   "id": "s_appr",
   "kind": "step",
-  "when": "not f.on_ground and ap.ap_on and w.landing_phase and not ap.appr_armed",
+  "when": "not f.on_ground and ap.ap_on and w.landing_phase and not ap.appr_armed and (not w.circuit_mode or w.route_index >= w.route_len - 2)",
   "text": "Let the autopilot find the runway: tap APPR (in FCU).",
   "highlight": "fcu.appr",
   "do": "appr"

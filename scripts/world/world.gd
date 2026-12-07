@@ -41,6 +41,9 @@ func _init() -> void:
 ## Terrain height (metres) at a world position. Flat near airports, mountains to the north,
 ## sea to the south.
 func ground_height(x: float, z: float) -> float:
+	# Beyond the rendered terrain there is only open sea: no invisible hills out there.
+	if x < MIN_X or x > MAX_X or z < MIN_Z or z > MAX_Z:
+		return -30.0
 	var n := _noise.get_noise_2d(x, z)              # -1..1
 	var h := 120.0 + n * 420.0
 	# Mountains rise to the north (negative Z).

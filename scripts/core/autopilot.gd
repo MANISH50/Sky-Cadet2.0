@@ -39,6 +39,16 @@ func engage(fm: FlightModel) -> void:
 	_spd_int = 0.0
 
 
+## Leave the approach (LOC/GS) and fly the route again: used for a new circuit.
+func back_to_nav() -> void:
+	loc_captured = false
+	gs_captured = false
+	appr_armed = false
+	lateral_mode = "NAV"
+	if vertical_mode == "GS":
+		vertical_mode = "ALT"
+
+
 func disengage() -> void:
 	ap_on = false
 	loc_captured = false
