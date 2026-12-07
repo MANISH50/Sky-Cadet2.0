@@ -7,6 +7,42 @@ Four QA agents played the game to the end:
 
 Reports are in qa/*; logs and screenshots are in each agent's subfolder.
 
+## Fix status (December 2026, commits 66eb526, 1419aaf and the commit that adds this section)
+- **Fixed and re-tested:**
+  - all 4 blockers (B1–B4);
+  - all major issues (M1–M9, T1–T3, U1–U3);
+  - every minor item except the two listed under "Still open";
+  - the polish items except the ones listed under "Still open".
+- **How it was re-tested:** a new play-through round on the final code. Every run below finished with RESULT OK:
+  - **Missions:** M1–M10 in their default plane, each gate to gate and secured cold & dark with no penalties. Also M6 in the Heavy 350.
+  - **High traffic:** M1, M7 and M8 (T72), including the Gull Island taxi case.
+  - **Go-arounds and failures:**
+    - a go-around at 300 ft;
+    - the surprise go-around;
+    - the surprise engine failure;
+    - C3 (engine cut at V1);
+    - the daily challenge.
+  - **Lessons:**
+    - all 20 lessons in the SC-320;
+    - S1/S2/S4/S6/S7/E2/E4 in the T72;
+    - S4 and E2 with a slow, hesitant pilot;
+    - L1/L2/L4/L6 using only DO IT FOR ME.
+  - **Free flight and abuse:**
+    - far too high on final (new circuit, then land);
+    - fuel cut in flight (relight);
+    - stall;
+    - full bank held for 30 s (the bank limit and spiral-dive protection recover it);
+    - SC-350 to Gull Island at sunset;
+    - SC-320 at Gull Island (sent to SKC);
+    - night + rain + high traffic flown like a real player (it used to land 2 km beside the runway after an ATC go-around; now it goes around, flies the circuit and lands).
+  - **Expected FAIL:** the "gear held up" abuse ends in a gear-up landing on purpose. The GEAR warnings sound, and the accident report says "Gear-up landing".
+  - **Unit tests:** `test_qa_fixes` was added (7 checks). The menu, crash, landing-guide and Full Pilot tests pass, and so does the full CI suite.
+- **Still open (low impact):**
+  - E1 still lands 11–16 m off the centreline; the lesson completes.
+  - The highlight arrow can still cover a word of text.
+  - Some lessons have long passive waits; the 4x time button helps.
+  - TCAS sense doesn't yet use the intruder's vertical speed.
+
 ## Blockers
 - **B1. A go-around never ends.**
   - Effect: a crash loop.

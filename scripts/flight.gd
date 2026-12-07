@@ -1289,6 +1289,14 @@ func _protections() -> void:
 		fm.aileron = minf(fm.aileron, (67.0 - fm.roll_deg) * 0.05)
 	elif fm.roll_deg < -67.0 and fm.aileron < 0.0:
 		fm.aileron = maxf(fm.aileron, (-67.0 - fm.roll_deg) * 0.05)
+	# In a steep turn the wing lifts less: hold the nose up so the plane doesn't spiral down.
+	# If it still sinks fast (a spiral dive), roll the wings level first, then pull.
+	if absf(fm.roll_deg) > 30.0 and fm.vs_fpm < -800.0:
+		fm.elevator = maxf(fm.elevator, clampf((-fm.vs_fpm - 800.0) / 3000.0, 0.0, 0.5))
+	if absf(fm.roll_deg) > 10.0 and fm.vs_fpm < -2000.0 and fm.ias_kt > fm.v_speeds().vapp:
+		fm.aileron = clampf(-fm.roll_deg * 0.05, -0.8, 0.8)
+		if absf(fm.roll_deg) < 30.0:
+			fm.elevator = maxf(fm.elevator, 0.35)
 	if not easy_active and monitor.took_off and fm.agl_ft > 100.0:
 		var over := fm.ias_kt - (fm.max_speed_kt() - 4.0)
 		if over > 0.0:

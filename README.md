@@ -516,7 +516,7 @@ Four QA testers played the whole game. Their combined list, with what was fixed 
   - the daily challenge gives double XP once a day and keeps the challenge's own time and weather.
 - **World:**
   - open sea beyond the map, with a MAP EDGE caution;
-  - Normal assist limits the bank to about 67°.
+  - Normal assist limits the bank to about 67° and recovers a spiral dive (wings level, then pull).
 - **App:**
   - the Android BACK button goes home in the menu and pauses in flight;
   - the rank text wraps;
