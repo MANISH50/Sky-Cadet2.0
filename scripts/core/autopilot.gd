@@ -120,7 +120,7 @@ func update(dt: float, fm: FlightModel, sys: AircraftSystems) -> Dictionary:
 		"GS":
 			var dev: Dictionary = ils_deviation(fm.pos)
 			var gs_fpm := -fm.gs_kt * 101.27 * tan(deg_to_rad(3.0))   # ground speed (fpm) * slope
-			vs_target_fpm = gs_fpm + clampf(-dev.gs_deg * 1400.0, -700.0, 700.0)
+			vs_target_fpm = gs_fpm + clampf(-dev.gs_deg * 1400.0, -450.0, 700.0)   # gentle when diving onto it from above
 	if not athr_on:
 		# Without autothrust, protect the airspeed by limiting the climb rate.
 		var vs_t := fm.v_speeds()

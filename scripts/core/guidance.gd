@@ -137,6 +137,9 @@ func _cur_dir(fm: FlightModel) -> float:
 
 
 func _commands(fm: FlightModel, target_hdg: float, vs_t: float) -> void:
+	# Go-around: climb straight ahead, wings level, until safely away from the ground.
+	if w.go_around_active and fm.agl_ft < 400.0 and not w.dest.is_empty():
+		target_hdg = float(w.dest.heading)
 	self.target_hdg = target_hdg
 	var hdg_err := wrapf(target_hdg - _cur_dir(fm), -180.0, 180.0)
 	fd_roll = clampf(hdg_err * 1.6, -25.0, 25.0)

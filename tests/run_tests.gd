@@ -1321,8 +1321,10 @@ func test_flying_school() -> void:
 				if l.id == "E3_engfail":
 					max_hdg_err = maxf(max_hdg_err, absf(wrapf(f.fm.heading_deg - 90.0, -180.0, 180.0)))
 			if step.has("target") and f.lesson.step_time > 1.0:
-				if h == "throttle" and absf(f.sys.throttle - float(step.target)) > 0.01:
-					f.on_throttle_moved(float(step.target))
+				# Follow the green mark (it moves for speed targets like "spd:hi").
+				var mark: float = f.ui.controls["throttle"].target if str(step.target).begins_with("spd:") else float(step.target)
+				if h == "throttle" and mark > -1.0 and absf(f.sys.throttle - mark) > 0.01:
+					f.on_throttle_moved(mark)
 				elif h == "speedbrake":
 					f.sys.speedbrake = float(step.target)
 			var ring: Vector2 = f._stick_target()

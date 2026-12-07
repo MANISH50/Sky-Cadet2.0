@@ -252,9 +252,18 @@ func _update_engine(i: int, dt: float, fm: FlightModel) -> void:
 		target_n1 = 20.0 + rev_amount * 60.0
 	match e.state:
 		Eng.OFF:
-			e.n1 = move_toward(e.n1, 0.0, 3.0 * dt)
-			e.n2 = move_toward(e.n2, 0.0, 3.0 * dt)
+			# In flight the air keeps a stopped engine turning (windmilling).
+			var wm := 0.0 if fm.on_ground else clampf(fm.ias_kt / 9.0, 0.0, 25.0)
+			e.n1 = move_toward(e.n1, wm * 0.4, 3.0 * dt)
+			e.n2 = move_toward(e.n2, wm, 3.0 * dt)
 			e.egt = move_toward(e.egt, 20.0, 15.0 * dt)
+			# Fuel switched back on in flight: a windmilling engine relights by itself
+			# (not one that failed - that one needs the normal start).
+			if not fm.on_ground and e.fuel and e.n2 >= 12.0 and not e.get("dead", false):
+				e.state = Eng.LIGHT_OFF
+				e.hot_start = false
+				message.emit("ENG %d RELIGHT" % (i + 1), 0)
+				return
 			if e.start and eng_mode_start and bleed_pressure and battery:
 				e.state = Eng.CRANKING
 				e.crank_t = 0.0
@@ -319,6 +328,7 @@ func _update_engine(i: int, dt: float, fm: FlightModel) -> void:
 func fail_engine(i: int) -> void:
 	if engines[i].state == Eng.RUNNING:
 		engines[i].state = Eng.FAILED
+		engines[i]["dead"] = true
 		message.emit("ENG %d FAIL" % (i + 1), 2)
 
 

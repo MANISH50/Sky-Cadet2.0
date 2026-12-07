@@ -95,5 +95,15 @@ func update(dt: float) -> void:
 static func format_text(text: String, tokens: Dictionary) -> String:
 	var t := text
 	for k in tokens:
+		if k.begins_with("_"):
+			continue
 		t = t.replace("{" + k + "}", str(tokens[k]))
+	# Whole words that depend on the plane (POWER / TO / CLB on the Prop 72, yoke vs stick)
+	# and on the invert-pitch setting ("stick DOWN" means nose up normally).
+	var words: Dictionary = tokens.get("_words", {})
+	for wd in words:
+		var re := RegEx.create_from_string("\\b" + str(wd) + "\\b")
+		t = re.sub(t, "\u0001" + str(wd) + "\u0001", true)
+	for wd in words:
+		t = t.replace("\u0001" + str(wd) + "\u0001", str(words[wd]))
 	return t

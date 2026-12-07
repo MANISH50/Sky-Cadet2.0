@@ -162,7 +162,7 @@ func update(dt: float) -> void:
 		S.DEPARTURE:
 			# Top of descent: about 3 nm per 1000 ft to lose, plus 10 nm to slow down.
 			var tod_m: float = (maxf(fm.alt_ft - 3000.0, 0.0) / 1000.0 * 3.0 + 10.0) * 1852.0
-			if w.dist_to_dest_m < tod_m and w.route_progress >= w.route_len - 3 and w.fm.alt_ft > 1500.0:
+			if w.dist_to_go_m < tod_m and w.route_progress >= w.route_len - 3 and w.fm.alt_ft > 1500.0:
 				_give_approach()
 		S.APPROACH:
 			if w.dist_to_dest_m < 14000.0 and absf(w.loc_dev) < 3.0 and not (w.traffic and w.traffic.runway_occupied(d.code)):
@@ -171,7 +171,7 @@ func update(dt: float) -> void:
 				state = S.LANDING
 		S.LANDING:
 			# Runway blocked when the player is close in: order a go-around.
-			if not fm.on_ground and not w.go_around_active and not w.atc_go_around and fm.agl_ft < 800.0 and w.dist_to_dest_m < 6000.0 \
+			if not fm.on_ground and not w.go_around_active and not w.atc_go_around and fm.agl_ft < 800.0 and fm.agl_ft > 150.0 and w.dist_to_dest_m < 6000.0 \
 					and w.traffic and w.traffic.runway_occupied(d.code) \
 					and w.traffic.runway_free_eta(d.code) > w.dist_to_dest_m / maxf(fm.gs_kt * 0.5144, 30.0) - 8.0:
 				_say(d.name + " Tower", "%s, GO AROUND, I say again GO AROUND, %s is still on the runway. Climb straight ahead." % [callsign, w.traffic.blocking_name(d.code)])

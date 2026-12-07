@@ -4,6 +4,7 @@ extends Node3D
 ## player, with go-arounds and holds), apron service vehicles, and the pushback tug.
 
 var w
+var player_priority := false   # after the tower sent the player around once: the player lands next
 var conflicts := true      # when true ATC holds the player for AI traffic (passenger flights)
 var planes: Array = []
 var vehicles: Array = []
@@ -452,7 +453,7 @@ func _player_on_runway(ap: Airport) -> bool:
 ## Less traffic: the player has priority. An AI arrival that would still be on the runway when the
 ## player gets there goes around (in High traffic the tower sends the player around instead).
 func _player_needs_runway_first(ap: Airport, p: AIPlane) -> bool:
-	if level >= 2:
+	if level >= 2 and not player_priority:
 		return false
 	var pa := _player_final_along(ap)
 	if pa == INF or pa < -14000.0:
@@ -464,7 +465,7 @@ func _player_needs_runway_first(ap: Airport, p: AIPlane) -> bool:
 
 ## Less traffic: the player will reach the runway within `secs` seconds (AI departures wait).
 func _player_close_in(ap: Airport, secs: float) -> bool:
-	if level >= 2:
+	if level >= 2 and not player_priority:
 		return false
 	if w.fm.on_ground:
 		return false
@@ -530,7 +531,18 @@ func _step_plane(p: AIPlane, dt: float) -> void:
 			p.along += p.speed * dt
 			p.speed = minf(85.0, p.speed + 1.5 * dt)
 			p.pitch = lerpf(p.pitch, 12.0, dt)
-			p.height += p.speed * sin(deg_to_rad(7.0)) * dt
+			var climb := p.speed * sin(deg_to_rad(7.0)) * dt
+			# Never climb into the player: stay well below a player above and close, and
+			# side-step away from its line.
+			if not w.fm.on_ground:
+				var pl: Vector3 = ap.to_local(w.fm.pos)
+				var horiz := Vector2(pl.x - (p.along - hl), pl.z - p.cross).length()
+				var pl_h := pl.y - p.fm.gear_height
+				if horiz < 4000.0 and pl_h > p.height - 100.0:
+					climb = minf(climb, maxf(0.0, (pl_h - 300.0) - p.height))
+					p.pitch = lerpf(p.pitch, 4.0, dt)
+					p.cross += (-1.0 if pl.z > p.cross else 1.0) * 25.0 * dt
+			p.height += climb
 			p.fm.gear_pos = maxf(0.0, p.fm.gear_pos - dt / 8.0)
 			if p.height > 700.0:
 				_remove(p)
@@ -656,6 +668,19 @@ func _blocked_ahead(p: AIPlane, cur: Vector3) -> bool:
 		rel2.y = 0.0
 		if _in_front(rel2, fwd, QUEUE_GAP + 10.0):
 			return true
+		# Turning at a corner the nose points away from where the plane is going: also stop
+		# for a player close by in front, or on the way to the next path point.
+		if rel2.length() < 60.0 and rel2.dot(fwd) > -5.0:
+			return true
+		if not p.path.is_empty():
+			var seg: Vector3 = p.path[0] - cur
+			seg.y = 0.0
+			var sl := seg.length()
+			if sl > 1.0:
+				var u := seg / sl
+				var a := clampf(rel2.dot(u), 0.0, minf(sl, QUEUE_GAP + 30.0))
+				if a > 0.0 and (rel2 - u * a).length() < 32.0:
+					return true
 	return false
 
 

@@ -11,6 +11,8 @@ const MAX_POSES := 2700         # 90 s of replay
 var snaps: Array = []
 var poses: Array = []
 var touchdown_pose_index := -1
+var saved_landing: Array = []
+var _td_gone := false
 var rewinds_used := 0
 var _snap_t := 0.0
 var _pose_t := 0.0
@@ -66,10 +68,17 @@ func record(dt: float, w) -> void:
 		})
 		if poses.size() > MAX_POSES:
 			poses.pop_front()
-			touchdown_pose_index -= 1
-		if fm.touchdown_event or (touchdown_pose_index < 0 and fm.on_ground and w.landed):
+			if touchdown_pose_index >= 0:
+				touchdown_pose_index -= 1
+				if touchdown_pose_index < 0:
+					_td_gone = true   # scrolled out (taxi-in): the saved clip keeps the landing
+		if not _td_gone and (fm.touchdown_event or (touchdown_pose_index < 0 and fm.on_ground and w.landed)):
 			if touchdown_pose_index < 0:
 				touchdown_pose_index = poses.size() - 1
+		# 12 s after touchdown: keep a copy of the landing, so taxi-in and shutdown
+		# (several minutes) can't push it out of the 90 s track.
+		if touchdown_pose_index >= 0 and saved_landing.is_empty() and poses.size() - 1 >= touchdown_pose_index + 360:
+			saved_landing = landing_clip()
 
 
 func _snapshot(w) -> Dictionary:
@@ -114,6 +123,9 @@ func rewind(w, seconds: float, keep_penalties: bool) -> bool:
 		poses.pop_back()
 	if touchdown_pose_index >= poses.size():
 		touchdown_pose_index = -1
+	if not saved_landing.is_empty() and float(saved_landing[saved_landing.size() - 1].t) > float(snap.time):
+		saved_landing = []   # rewound to before that landing
+		_td_gone = false
 	_time = snap.time
 	rewinds_used += 1
 	return true
@@ -121,6 +133,8 @@ func rewind(w, seconds: float, keep_penalties: bool) -> bool:
 
 ## Poses around the landing: 40 s before touchdown to 12 s after.
 func landing_clip() -> Array:
+	if not saved_landing.is_empty():
+		return saved_landing
 	if touchdown_pose_index < 0 or poses.is_empty():
 		return poses.slice(maxi(0, poses.size() - 900))
 	var a := maxi(0, touchdown_pose_index - 1200)

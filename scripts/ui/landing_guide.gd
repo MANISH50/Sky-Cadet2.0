@@ -107,7 +107,7 @@ func step(f, bottom_y: float) -> void:
 	if not on:
 		return
 	var fm: FlightModel = f.fm
-	var km: float = f.dist_to_dest_m / 1000.0
+	var km: float = f.dist_to_go_m / 1000.0
 	var rwy := "%02d" % (int(roundf(float(f.dest.get("heading", 90.0)) / 10.0)) % 36)
 	var head := "[b][color=#8fd3ff]LANDING GUIDE[/color][/b]  ·  RWY %s  ·  [b]%.1f km[/b]" % [rwy, km]
 	if collapsed:
@@ -115,7 +115,7 @@ func step(f, bottom_y: float) -> void:
 	else:
 		var thr: Vector3 = f.dest.threshold
 		var h_ft: float = (fm.pos.y - thr.y) * 3.281
-		var path_ft: float = (Guidance.GS_TAN * f.dist_to_dest_m + fm.gear_height) * 3.281
+		var path_ft: float = (Guidance.GS_TAN * f.dist_to_go_m + fm.gear_height) * 3.281
 		var diff := h_ft - path_ft
 		var path_txt := "[color=%s]on the path[/color]" % GREEN
 		if fm.on_ground:

@@ -474,10 +474,10 @@
         "do": "gear_up"
       },
       {
-        "text": "Keep climbing. Wait until you are 800 feet above the ground.",
+        "text": "Keep climbing. Wait until you are 400 feet above the ground.",
         "why": "Reducing to climb thrust saves the engines and fuel once you are safely away from the ground.",
         "highlight": "pfd",
-        "cond": "f.agl_ft > 800",
+        "cond": "f.agl_ft > 400",
         "eta": "w.eta_agl(800)",
         "do": "fly"
       },
@@ -494,10 +494,10 @@
         "target": 0.82
       },
       {
-        "text": "Lower the nose a little and let the speed build to 150 knots.",
+        "text": "Lower the nose a little and let the speed build to {f_speed} knots.",
         "why": "Flaps are retracted step by step as speed increases, keeping enough lift at every moment.",
         "highlight": "pfd",
-        "cond": "f.ias_kt > 150",
+        "cond": "f.ias_kt > w.v2 + 15",
         "eta": "w.eta_speed(150)",
         "do": "fly"
       },
@@ -526,12 +526,13 @@
         "target": 0.0
       },
       {
-        "text": "Keep climbing to 5000 feet (right side of the main screen).",
+        "text": "Keep climbing to 5000 feet (right side of the main screen). If the speed goes past 250 knots, lift the nose a little.",
         "highlight": "pfd",
         "cond": "f.alt_ft > 4500",
         "why": "Climb to 5000 ft and keep the speed around 220-250 knots. Watch the vertical-speed indicator.",
         "do": "fly",
-        "eta": "w.eta_alt(4500)"
+        "eta": "w.eta_alt(4500)",
+        "check": "w.check_spd(240, 25)"
       },
       {
         "text": "Excellent takeoff!",
@@ -709,7 +710,7 @@
     "athr": false,
     "start_thrust": 0.8,
     "speed_helper": false,
-    "summary": "Flying School 4. Thrust makes you faster or slower. Keep 250 kt, then slow down to 210.",
+    "summary": "Flying School 4. Thrust makes you faster or slower. Hold a cruise speed, then slow down 40 knots.",
     "steps": [
       {
         "text": "Speed comes from THRUST (the lever on the right). More thrust = faster, less = slower. The speed helper is OFF in this lesson, so it's up to you. Tap NEXT.",
@@ -717,21 +718,22 @@
         "why": "Too fast can damage the plane (red band at the top of the speed tape); too slow and the wing stops lifting (stall). Watch the yellow arrow on the speed tape: it shows where the speed will be in 10 seconds."
       },
       {
-        "text": "The thrust is high and you're speeding up. Slide THRUST down to the green mark and keep the speed between 235 and 265 knots for 20 seconds.",
+        "text": "The thrust is high and the speed is changing. Move THRUST to the green mark and keep the speed between {s4_hi_lo} and {s4_hi_hi} knots for 20 seconds. The green mark moves to show where the lever should go.",
         "highlight": "throttle",
-        "target": 0.48,
+        "target": "spd:hi",
         "gesture": {
           "type": "drag",
           "dir": "down",
           "amount": 0.3
         },
-        "cond": "w.held('s4a', abs(f.ias_kt - 250) < 15) > 20",
+        "cond": "w.held('s4a', abs(f.ias_kt - w.s4_hi) < 15) > 20",
         "eta": "20.0 - w.held_peek('s4a')",
         "timer_label": "Keep it",
-        "check": "w.check_spd(250, 15)"
+        "check": "w.check_spd(w.s4_hi, 15)",
+        "do": "spd_hold:hi"
       },
       {
-        "text": "Now slow down to 210 knots: THRUST to idle (all the way down).",
+        "text": "Now slow down to {s4_lo} knots: THRUST to idle (all the way down).",
         "highlight": "throttle",
         "target": 0.0,
         "gesture": {
@@ -739,7 +741,7 @@
           "dir": "down"
         },
         "cond": "s.throttle < 0.05",
-        "check": "w.check_spd(210, 10)"
+        "check": "w.check_spd(w.s4_lo, 10)"
       },
       {
         "text": "Help it: drag the SPEED BRAKE out to the green mark. It makes drag, like opening your hand out of a car window.",
@@ -750,9 +752,9 @@
           "dir": "down",
           "amount": 0.5
         },
-        "cond": "f.ias_kt < 215",
-        "check": "w.check_spd(210, 10)",
-        "eta": "w.eta_speed(210)"
+        "cond": "f.ias_kt < w.s4_lo + 5",
+        "check": "w.check_spd(w.s4_lo, 10)",
+        "eta": "w.eta_speed(w.s4_lo)"
       },
       {
         "text": "Speed brake back in: drag it to 0.",
@@ -763,21 +765,22 @@
           "dir": "up"
         },
         "cond": "s.speedbrake < 0.05",
-        "check": "w.check_spd(210, 15)"
+        "check": "w.check_spd(w.s4_lo, 15)"
       },
       {
-        "text": "Now add THRUST up to the green mark and keep the speed near 210 knots for 8 seconds.",
+        "text": "Now add THRUST up to the green mark and keep the speed near {s4_lo} knots for 8 seconds.",
         "highlight": "throttle",
-        "target": 0.42,
+        "target": "spd:lo",
         "gesture": {
           "type": "drag",
           "dir": "up",
           "amount": 0.4
         },
-        "cond": "w.held('s4b', abs(f.ias_kt - 210) < 15) > 8",
+        "cond": "w.held('s4b', abs(f.ias_kt - w.s4_lo) < 15) > 8",
         "eta": "8.0 - w.held_peek('s4b')",
         "timer_label": "Keep it",
-        "check": "w.check_spd(210, 15)"
+        "check": "w.check_spd(w.s4_lo, 15)",
+        "do": "spd_hold:lo"
       },
       {
         "text": "You control the speed! In missions the SPEED HELPER does this for you after takeoff.",
@@ -1596,7 +1599,7 @@
       {
         "text": "Now slide THRUST back to CL (climb) so you don't climb too fast.",
         "highlight": "throttle",
-        "cond": "s.throttle < 0.9",
+        "cond": "s.throttle > 0.7 and s.throttle < 0.9",
         "gesture": {
           "type": "drag",
           "dir": "down",

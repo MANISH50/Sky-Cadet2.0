@@ -40,6 +40,19 @@
   "why": "Never land on a runway with another plane on it. Going around is normal and safe: full power, nose up, climb, and come back for another try."
  },
  {
+  "id": "r_too_high_ga",
+  "kind": "recover",
+  "when": "not f.on_ground and w.landing_phase and not w.go_around_active and not w.ils.is_empty() and f.agl_ft > 400 and abs(w.ils.cross_m) < 1500 and w.route_progress >= w.route_len - 1 and ((w.ils.gs_deg > 1.8 and w.ils.dist_m < 8000) or not w.ils.ahead)",
+  "text": "Much too high to land from here (or past the runway). Go around and try again: slide THRUST all the way UP (TOGA).",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "up"
+  },
+  "do": "toga",
+  "why": "Pilots only land from a steady approach on the glide path. If you are far too high, going around and flying the circuit again is the safe choice."
+ },
+ {
   "id": "r_traffic_ahead",
   "kind": "recover",
   "when": "f.on_ground and w.traffic_ahead_m < 130 and f.gs_kt > 3",
@@ -88,6 +101,43 @@
   },
   "do": "recover",
   "why": "The wing stops lifting when the nose is too high and the plane is too slow. Lowering the nose and adding power gets the air flowing over the wing again."
+ },
+ {
+  "id": "r_eng_off",
+  "kind": "recover",
+  "when": "w.engine_out and not s.engine_failed and not w.finished",
+  "text": "An engine has stopped: its FUEL switch is OFF. Tap ENG FUEL to ON to restart it.",
+  "highlight": "ped.eng1_fuel",
+  "do": "eng_fuel_on",
+  "why": "Without fuel an engine stops. Switching the fuel back on lets it relight while the air keeps it spinning."
+ },
+ {
+  "id": "r_eng_out_climb",
+  "kind": "recover",
+  "when": "w.engine_out and not w.landing_phase and not w.finished and f.agl_ft < 1500 and (f.ias_kt < w.v2 + 3 or f.vs_fpm < 200)",
+  "text": "One engine out: THRUST full up, then keep the speed near {v2} knots - lift the nose only while you are faster.",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "up"
+  },
+  "do": "eng_out_climb",
+  "why": "With one engine there is only just enough power to climb. Holding the safe climb speed (V2) gives the best climb; pulling the nose higher only makes you slower and sink."
+ },
+ {
+  "id": "r_thrust_up",
+  "kind": "recover",
+  "when": "not f.on_ground and w.took_off and not ap.athr_on and s.throttle < 0.35 and f.ias_kt < w.min_safe_kt and f.agl_ft > 60 and not w.go_around_active and not w.finished",
+  "text": "Too slow! Slide THRUST up again (or tap A/THR) - idle is only for slowing down.",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "up",
+   "amount": 0.5
+  },
+  "do": "thrust_up_safe",
+  "target": 0.82,
+  "why": "With the thrust at idle the plane keeps slowing down until the wing stops lifting. Thrust keeps it flying."
  },
  {
   "id": "r_bank_right",
@@ -150,9 +200,38 @@
   "do": "recover"
  },
  {
+  "id": "r_overspeed_low",
+  "kind": "recover",
+  "when": "not f.on_ground and f.ias_kt > f.max_speed_kt() - 6 and s.throttle > 0.86 and (w.go_around_active or (w.took_off and f.agl_ft < 1500 and not w.landing_phase))",
+  "text": "Too fast for the flaps! Slide THRUST back to CL (the green mark) - keep climbing.",
+  "highlight": "throttle",
+  "gesture": {
+   "type": "drag",
+   "dir": "down",
+   "amount": 0.18
+  },
+  "do": "climb_thrust",
+  "target": 0.82,
+  "why": "Close to the ground never pull the thrust to idle: climb thrust keeps you climbing while the speed stops growing."
+ },
+ {
+  "id": "r_overspeed_flaps",
+  "kind": "recover",
+  "when": "not f.on_ground and f.ias_kt > f.max_speed_kt() - 6 and s.throttle > 0.3 and s.flaps_lever > 0 and (w.go_around_active or (w.took_off and f.agl_ft < 1500 and not w.landing_phase))",
+  "text": "Too fast for the flaps! Drag the FLAPS lever one step down to raise them.",
+  "highlight": "flaps",
+  "gesture": {
+   "type": "drag",
+   "dir": "down",
+   "amount": 0.25
+  },
+  "do": "flaps_next_down",
+  "why": "Flaps have a speed limit. Raising them one step lets the plane fly faster safely."
+ },
+ {
   "id": "r_overspeed",
   "kind": "recover",
-  "when": "not f.on_ground and f.ias_kt > f.max_speed_kt() - 6 and s.throttle > 0.05",
+  "when": "not f.on_ground and f.ias_kt > f.max_speed_kt() - 6 and s.throttle > 0.05 and not ((w.go_around_active or (w.took_off and f.agl_ft < 1500 and not w.landing_phase)) and s.throttle > 0.3)",
   "text": "Too fast! Slide THRUST all the way down (idle).",
   "highlight": "throttle",
   "gesture": {
@@ -189,7 +268,7 @@
  {
   "id": "s_ga_pitch",
   "kind": "step",
-  "when": "not f.on_ground and w.go_around_active and f.vs_fpm < 300 and f.agl_ft < 1500",
+  "when": "not f.on_ground and w.go_around_active and f.vs_fpm < 300 and f.agl_ft < 1000",
   "text": "Go around! Lift the nose and climb: move the handle into the green ring.",
   "highlight": "yoke",
   "gesture": {
@@ -222,7 +301,7 @@
  {
   "id": "s_ga_thrust",
   "kind": "step",
-  "when": "not f.on_ground and w.go_around_active and s.throttle > 0.9 and not ap.athr_on and (f.agl_ft > 800 or f.ias_kt > w.v2 + 40)",
+  "when": "not f.on_ground and w.go_around_active and s.throttle > 0.9 and not ap.athr_on and (f.agl_ft > 400 or f.ias_kt > w.v2 + 30)",
   "text": "Now slide THRUST back to CL (climb) so you don't climb too fast.",
   "highlight": "throttle",
   "gesture": {
@@ -859,7 +938,7 @@
  {
   "id": "s_keep_straight",
   "kind": "step",
-  "when": "f.on_ground and w.on_runway and abs(w.runway_cross) > 3 and ((s.throttle > 0.7 and f.gs_kt > 15) or (w.landed and f.gs_kt > 40))",
+  "when": "f.on_ground and w.on_runway and abs(w.runway_cross) > 3 and ((s.throttle > 0.7 and f.gs_kt > 15) or (w.landed and f.gs_kt > 40)) and not (not w.took_off and f.ias_kt >= w.vr - 2)",
   "text": "Drifting off the white centre line! Drag STEER a little to the {steer}.",
   "highlight": "rudder",
   "gesture": {
@@ -957,7 +1036,7 @@
  {
   "id": "h_low_ok",
   "kind": "wait",
-  "when": "w.hand_flying and not w.landing_phase and w.height_hint == 2",
+  "when": "w.hand_flying and not w.landing_phase and w.height_hint == 2 and abs(w.turn_hint) != 1",
   "text": "Good - climbing to {target_alt} feet. Let go of the stick: the plane levels off by itself.",
   "highlight": "pfd",
   "lesson": true
@@ -1076,7 +1155,7 @@
  {
   "id": "s_slow",
   "kind": "step",
-  "when": "not f.on_ground and ap.athr_on and w.landing_phase and s.flaps_lever < 4 and ap.spd_sel > w.appr_kt + 5 and w.dist_to_dest_m < 32000",
+  "when": "not f.on_ground and ap.athr_on and w.landing_phase and s.flaps_lever < 4 and ap.spd_sel > w.appr_kt + 5 and w.dist_to_go_m < 32000",
   "text": "Slow down for landing: in FCU tap -10 / -1 on SPD until it shows {appr_kt}.",
   "highlight": "fcu.spd",
   "do": "spd_appr"
@@ -1096,7 +1175,7 @@
  {
   "id": "s_spdbrk_out",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and f.agl_ft > 1000 and s.speedbrake < 0.1 and w.dist_to_dest_m < 32000 and f.ias_kt > w.target_speed + 20",
+  "when": "not f.on_ground and w.landing_phase and f.agl_ft > 1000 and s.speedbrake < 0.1 and w.dist_to_go_m < 32000 and f.ias_kt > w.target_speed + 20",
   "text": "Too fast to slow down. Drag the SPD BRK lever UP to 1/2 - it works like air brakes.",
   "highlight": "speedbrake",
   "gesture": {
@@ -1110,7 +1189,7 @@
  {
   "id": "s_flaps1",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and s.flaps_lever < 1 and f.ias_kt < w.flap_next_kt and w.dist_to_dest_m < 32000",
+  "when": "not f.on_ground and w.landing_phase and s.flaps_lever < 1 and f.ias_kt < w.flap_next_kt and w.dist_to_go_m < 32000",
   "text": "Flaps out a little: drag the FLAPS lever up one step, to 1.",
   "highlight": "flaps",
   "gesture": {
@@ -1124,7 +1203,7 @@
  {
   "id": "s_flaps5_app",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and s.flaps_lever == 1 and f.ias_kt < w.flap_next_kt and w.dist_to_dest_m < 26000",
+  "when": "not f.on_ground and w.landing_phase and s.flaps_lever == 1 and f.ias_kt < w.flap_next_kt and w.dist_to_go_m < 26000",
   "text": "Flaps out more: drag the FLAPS lever up one more step, to 5.",
   "highlight": "flaps",
   "gesture": {
@@ -1138,7 +1217,7 @@
  {
   "id": "s_gear_dn",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and not s.gear_down and w.dist_to_dest_m < 16000 and f.ias_kt < f.gear_limit_kt - 5",
+  "when": "not f.on_ground and w.landing_phase and not s.gear_down and w.dist_to_go_m < 16000 and f.ias_kt < f.gear_limit_kt - 5",
   "text": "Put the wheels down: tap GEAR.",
   "highlight": "gear",
   "do": "gear_down"
@@ -1146,7 +1225,7 @@
  {
   "id": "s_flaps15",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and s.gear_down and s.flaps_lever == 2 and f.ias_kt < w.flap_next_kt and w.dist_to_dest_m < 16000",
+  "when": "not f.on_ground and w.landing_phase and s.gear_down and s.flaps_lever == 2 and f.ias_kt < w.flap_next_kt and w.dist_to_go_m < 16000",
   "text": "Flaps out more: drag the FLAPS lever up to 15.",
   "highlight": "flaps",
   "gesture": {
