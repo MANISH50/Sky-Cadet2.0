@@ -93,7 +93,16 @@ Notes for running:
 - **v4.6:** park and shut down (ATC SHUTDOWN/SECURED, lesson L8, Skip shutdown −5); engine sound Simple/Louder.
 - **v4.7:** traffic None/Less/High with queues, TCAS, ATC go-around, runway incursion, crash sequence and accident report.
 - **v4.8:** per-plane 3D flight deck built by angles (`flight_deck` block); hardware-look panel; head motion; flight-deck sounds; radio click and squelch; FO and cabin calls; real ATC phrases; 6-blade props; strobes.
+- **v4.12:** QA round fixes (see QA_REPORT.md).
+- **v4.13:** autoland (LAND → FLARE → ROLL OUT in `autopilot.gd`; per-plane `flare_ft` in `aircraft.json`); height-based glide path near the runway; DO IT FOR ME flare height scales with the sink rate; autoland hint replaces "AP off" outside lessons; T72 L6 flap speeds.
 - **v4.9:** 3D overhead lights; glance return; rain drops and wipers; sun glare and visor; crew checklists (READ WITH FO); worded radio-altimeter callouts; per-plane `sound`; wheel spin and struts; wing flex; contrails above FL260; brighter night landing lights; Panel lights and Left-handed settings.
+
+## Autopilot and autoland (v4.13)
+- **Vertical modes:** ALT, VS, GS, then **FLARE** and **ROLLOUT** (autoland). `ap.autolanding()` is true in GS, FLARE and ROLLOUT.
+- **Ground:** on the ground the autopilot only stays on for the rollout after an autoland. It then hands over below 6 kt and sets `autoland_done`; the flight scene shows the toast.
+- **`ap.update()` outputs:** it can now return `rudder` and `brake` as well as elevator, aileron and throttle. `_sim_step` applies them; the pilot's own rudder or toe brake wins.
+- **Thrust:** `_auto_retard()` (the "Retard" callout) skips autolands, because the flare manages the thrust itself.
+- **Testing:** `KEEP_AP=1` on any QA harness gives a pilot who never taps AP off.
 
 ## How the cockpit view works
 - Screen is 1920×1080.

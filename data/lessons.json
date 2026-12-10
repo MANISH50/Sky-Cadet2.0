@@ -995,11 +995,11 @@
         "cond": "s.landing_lights"
       },
       {
-        "text": "Slow down: in FCU tap -10 on SPD until it shows 200.",
+        "text": "Slow down: in FCU tap -10 on SPD until it shows {f1_spd}, then wait for the speed to come down.",
         "why": "You slow down in steps, because every flap setting has a maximum speed.",
         "highlight": "fcu.spd",
-        "cond": "ap.spd_sel <= 200",
-        "do": "set_spd:200"
+        "cond": "ap.spd_sel <= w._flap_spd(1, 200.0) and f.ias_kt < w._flap_spd(1, 200.0) + 8.0",
+        "do": "set_spd_flap:1"
       },
       {
         "text": "Flaps out a little: drag the FLAPS lever up one step, to 1.",
@@ -1039,10 +1039,10 @@
         "target": 0.5
       },
       {
-        "text": "In FCU set SPD to 180.",
+        "text": "In FCU set SPD to {f2_spd}.",
         "highlight": "fcu.spd",
-        "cond": "ap.spd_sel <= 180",
-        "do": "set_spd:180"
+        "cond": "ap.spd_sel <= w._flap_spd(2, 180.0)",
+        "do": "set_spd_flap:2"
       },
       {
         "text": "Wait... the plane starts going down toward the runway.",

@@ -1123,7 +1123,7 @@
  {
   "id": "s_athr_on",
   "kind": "step",
-  "when": "not f.on_ground and ap.ap_on and not ap.athr_on",
+  "when": "not f.on_ground and ap.ap_on and not ap.athr_on and not (w.landing_phase and f.agl_ft < 500)",
   "text": "Let it control speed too: tap A/THR (in FCU).",
   "highlight": "fcu.athr",
   "do": "athr_on"
@@ -1284,15 +1284,21 @@
  {
   "id": "s_ap_off",
   "kind": "step",
-  "when": "not f.on_ground and ap.ap_on and w.landing_phase and f.agl_ft < 350",
+  "when": "not f.on_ground and ap.ap_on and w.landing_phase and f.agl_ft < 350 and w.mode == \"lesson\"",
   "text": "You land it! Turn the autopilot off: tap AP 1 (in FCU).",
   "highlight": "fcu.ap",
   "do": "ap_off"
  },
  {
+  "id": "s_autoland",
+  "kind": "hint",
+  "when": "not f.on_ground and ap.ap_on and w.landing_phase and f.agl_ft < 1000 and w.mode != \"lesson\"",
+  "text": "Autoland: the autopilot follows the glide path, rounds out (flare), cuts the thrust and brakes on the runway by itself. To land by hand, tap AP 1 (in FCU)."
+ },
+ {
   "id": "s_flare",
   "kind": "step",
-  "when": "not f.on_ground and w.landing_phase and f.agl_ft < 40",
+  "when": "not f.on_ground and w.landing_phase and f.agl_ft < w.flare_ft()",
   "text": "Almost down! Slide THRUST to IDLE and drag the stick DOWN a little to soften the landing.",
   "highlight": "yoke",
   "gesture": {
@@ -1437,7 +1443,7 @@
  {
   "id": "s_cruise_ap",
   "kind": "hint",
-  "when": "not f.on_ground and ap.ap_on",
+  "when": "not f.on_ground and ap.ap_on and not (w.landing_phase and f.agl_ft < 1000)",
   "text": "The autopilot is flying. Watch the pink line on the map (middle screen). Tap SIM to make time go faster.",
   "highlight": "btn.simrate",
   "do": "simrate"

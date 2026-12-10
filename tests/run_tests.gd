@@ -100,6 +100,7 @@ func _ready() -> void:
 	await test_full_pilot()
 	await test_menu_scroll()
 	await test_qa_fixes()
+	await test_autoland()
 	print("== %d passed, %d failed ==" % [passes, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -2343,6 +2344,46 @@ func test_qa_fixes() -> void:
 	check(int(f.review().overall) <= 50, "a failed challenge caps the review score")
 	f.queue_free()
 	await get_tree().process_frame
+
+
+## Autoland: with the autopilot left on, every plane flares, touches down gently on the
+## centre line and brakes to a stop on the runway, in calm air and in a gusty crosswind.
+func test_autoland() -> void:
+	print("Autoland")
+	for plane in ["SC-320", "SC-T72", "SC-190", "SC-350"]:
+		for wx in ["clear", "crosswind"]:
+			var f = await _spawn({"mode": "free", "id": "free", "aircraft": plane, "start": "final", "airport": "SKC", "time": "day", "weather": wx})
+			f.set_physics_process(false)
+			f.set_process(false)
+			f.audio.enabled = false
+			f.audio.voice_enabled = false
+			f.ap.appr_armed = true
+			f.ap.engage(f.fm)
+			f.ap.lateral_mode = "NAV"
+			var modes := {}
+			var t := 0.0
+			var handed_over := false
+			while t < 260.0 and f.monitor.crash_reason == "":
+				f._sim_step(1.0 / 60.0)
+				t += 1.0 / 60.0
+				if f.ap.ap_on:
+					modes[f.ap.vertical_mode] = true
+				if OS.has_environment("AL_DBG") and f.fm.agl_ft < 120.0 and not f.fm.on_ground and int(t * 60.0) % 15 == 0:
+					print("    al %s t=%.1f agl=%.0f vs=%.0f vst=%.0f pitch=%.1f ias=%.0f thr=%.2f el=%.2f mode=%s along=%.0f" % [plane, t, f.fm.agl_ft, f.fm.vs_fpm, f.ap.vs_target, f.fm.pitch_deg, f.fm.ias_kt, f.sys.throttle, f.fm.elevator, f.ap.vertical_mode, float(f.ils.get("along_m", 0.0))])
+				if f.landed and not f.ap.ap_on:
+					handed_over = true
+				if handed_over and f.fm.on_ground and f.fm.gs_kt < 8.0:
+					break
+			var l: Dictionary = f.monitor.landing
+			var pens: Array = f.monitor.penalties.map(func(p): return str(p.text))
+			var tag := "%s %s" % [plane, wx]
+			var info := "fpm=%.0f dist=%.0f cl=%.1f t=%.0f modes=%s pen=%s crash=%s" % [float(l.get("fpm", 0.0)), float(l.get("distance_m", 0.0)), float(l.get("centerline_m", 99.0)), t, modes.keys(), pens, f.monitor.crash_reason]
+			check(f.landed and f.monitor.crash_reason == "", "autoland %s: lands, no crash" % tag, info)
+			check(modes.has("FLARE") and modes.has("ROLLOUT"), "autoland %s: GS -> FLARE -> ROLLOUT" % tag, info)
+			check(float(l.get("fpm", -9999.0)) > -420.0 and absf(float(l.get("centerline_m", 99.0))) < 6.0 and float(l.get("distance_m", 0.0)) > 150.0 and float(l.get("distance_m", 9999.0)) < 850.0, "autoland %s: gentle touchdown in the zone, on the centre line" % tag, info)
+			check(handed_over and f.fm.gs_kt < 8.0 and not pens.any(func(p): return p.find("paved") >= 0 or p.find("TAIL") >= 0), "autoland %s: brakes to taxi speed on the runway, then hands over" % tag, info)
+			f.queue_free()
+			await get_tree().process_frame
 
 
 func FlightScene_classify(reason: String) -> String:

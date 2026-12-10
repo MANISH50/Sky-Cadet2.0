@@ -75,7 +75,9 @@ func _approach(fm: FlightModel, dev: Dictionary) -> void:
 		target_alt = fm.pos.y          # line up first, then go down (unless far too high)
 	var cross: float = dev.cross_m
 	var target_hdg: float = float(w.dest.heading) - clampf(cross * 0.03, -30.0, 30.0)
-	var vs_t := -fm.gs_kt / FlightModel.MS_TO_KT * GS_TAN + clampf((target_alt - fm.pos.y) * 0.12, -4.0, 4.0)
+	# Short final: only small, calm corrections (no dive at the runway to catch the path).
+	var corr_max := 4.0 if fm.agl_ft > 200.0 else 1.2
+	var vs_t := -fm.gs_kt / FlightModel.MS_TO_KT * GS_TAN + clampf((target_alt - fm.pos.y) * 0.12, -corr_max, corr_max)
 	if target_alt == fm.pos.y:
 		vs_t = clampf((target_alt - fm.pos.y) * 0.1, -3.0, 3.0)
 	_commands(fm, target_hdg, vs_t)

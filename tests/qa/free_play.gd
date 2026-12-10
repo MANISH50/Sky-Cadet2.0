@@ -264,7 +264,7 @@ func _obey(sess: Dictionary, maxt: float) -> void:
 			print("    air t=%.0f agl=%.0f alt=%.0f vs=%.0f ias=%.0f pitch=%.1f bank=%.1f thr=%.2f athr=%s ap=%s gear=%s flap=%d coach=%s fuel=%.0f eng=%s/%s bat=%s x=%.0f z=%.0f lat=%s ri=%d/%d appr=%s ga=%s nb=%.0f" % [t, fm.agl_ft, fm.alt_ft, fm.vs_fpm, fm.ias_kt, fm.pitch_deg, fm.roll_deg, f.sys.throttle, f.ap.athr_on, f.ap.ap_on, f.sys.gear_down, f.sys.flaps_lever, f.coach.current.get("id", ""), fm.fuel_kg, f.sys.engine_state_name(0), f.sys.engine_state_name(1), f.sys.battery, fm.pos.x, fm.pos.z, f.ap.lateral_mode, f.route_index, f.route.size(), f.ap.appr_armed, f._ga_route, f.ap.nav_bearing])
 		if not fm.on_ground:
 			max_ias = maxf(max_ias, fm.ias_kt - fm.vmo_kt)
-		if act_t > 1.5 and not f._help_step.is_empty() and f.can_do_step(f._help_step) and not (OS.get_environment("ABUSE") in ["gearup", "noflaps", "fastgear"] and not st.has("ended") and str(f._help_step.get("do", "")).find("gear") >= 0):
+		if act_t > 1.5 and not f._help_step.is_empty() and f.can_do_step(f._help_step) and not (OS.get_environment("ABUSE") in ["gearup", "noflaps", "fastgear"] and not st.has("ended") and str(f._help_step.get("do", "")).find("gear") >= 0) and not (OS.has_environment("KEEP_AP") and str(f._help_step.get("do", "")) == "ap_off"):
 			act_t = 0.0
 			f.coach_do_current()
 		if not real and f.sim_rate > 1 and not fm.on_ground and fm.agl_ft > 3000:

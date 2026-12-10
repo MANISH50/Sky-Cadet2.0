@@ -391,6 +391,14 @@ func _draw_fma(fm: FlightModel, s: float) -> void:
 		if vert == "ALT" and absf(ap.alt_sel - fm.alt_ft) > 250.0:
 			vert = "CLB" if ap.alt_sel > fm.alt_ft else "DES"
 		lat = ap.lateral_mode
+		if vert == "GS" and ap.loc_captured and fm.agl_ft < 400.0:
+			vert = "LAND"
+			lat = "LAND"
+		elif vert == "FLARE":
+			lat = "FLARE"
+		elif vert == "ROLLOUT":
+			vert = "ROLL OUT"
+			lat = "ROLL OUT"
 		if ap.appr_armed and not ap.loc_captured:
 			_txt(Vector2(cols[2], y + 18 * s), "LOC", CYAN, int(13 * s))
 		if ap.appr_armed and not ap.gs_captured:

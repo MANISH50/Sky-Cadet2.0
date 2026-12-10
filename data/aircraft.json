@@ -2,7 +2,7 @@
  "order": ["SC-T72", "SC-320", "SC-190", "SC-350"],
  "types": {
   "SC-320": {
-   "id": "SC-320", "name": "Cadet 320", "kind": "Narrow-body twin jet",
+   "id": "SC-320", "flare_ft": 40, "name": "Cadet 320", "kind": "Narrow-body twin jet",
    "blurb": "The all-rounder. Everything you learn in the lessons is shown on this plane.",
    "difficulty": 2, "seats": 180, "fuel_capacity_kg": 19000, "cruise_fl": 100,
    "airframe": {"wing_area": 122.6, "wing_span": 34.1, "empty_mass": 42600, "thrust_per_engine": 108000,
@@ -16,7 +16,7 @@
    "sound": {"whine": 1.0, "fan": 1.0, "vol": 1.0, "beat": 0.0}
   },
   "SC-T72": {
-   "id": "SC-T72", "name": "Cadet Prop 72", "kind": "High-wing twin turboprop",
+   "id": "SC-T72", "flare_ft": 30, "name": "Cadet Prop 72", "kind": "High-wing twin turboprop",
    "blurb": "Slow, gentle and forgiving. The easiest plane - best for your first flights.",
    "difficulty": 1, "seats": 72, "fuel_capacity_kg": 5000, "cruise_fl": 100,
    "airframe": {"wing_area": 61.0, "wing_span": 27.0, "empty_mass": 13500, "thrust_per_engine": 42000,
@@ -30,7 +30,7 @@
    "sound": {"whine": 0.9, "fan": 0.9, "vol": 1.0, "beat": 0.7}
   },
   "SC-190": {
-   "id": "SC-190", "name": "Cadet Jet 190", "unlock": {"missions": 3, "school": true, "text": "Unlocks after 3 passenger flights or the whole Flying School"}, "kind": "Regional jet, rear engines, T-tail",
+   "id": "SC-190", "flare_ft": 35, "name": "Cadet Jet 190", "unlock": {"missions": 3, "school": true, "text": "Unlocks after 3 passenger flights or the whole Flying School"}, "kind": "Regional jet, rear engines, T-tail",
    "blurb": "Quick and nimble. Rolls fast and climbs well - fun once you know the basics.",
    "difficulty": 3, "seats": 100, "fuel_capacity_kg": 12000, "cruise_fl": 100,
    "airframe": {"wing_area": 92.0, "wing_span": 28.7, "empty_mass": 28000, "thrust_per_engine": 82000,
@@ -44,7 +44,7 @@
    "sound": {"whine": 1.12, "fan": 1.1, "vol": 0.8, "beat": 0.0}
   },
   "SC-350": {
-   "id": "SC-350", "name": "Cadet Heavy 350", "unlock": {"missions": 6, "lesson": "L7_landing", "text": "Unlocks after 6 passenger flights or the Landing lesson"}, "kind": "Wide-body long-range twin",
+   "id": "SC-350", "flare_ft": 50, "name": "Cadet Heavy 350", "unlock": {"missions": 6, "lesson": "L7_landing", "text": "Unlocks after 6 passenger flights or the Landing lesson"}, "kind": "Wide-body long-range twin",
    "blurb": "Big, heavy and very stable, but slow to react. Plan ahead and be gentle.",
    "difficulty": 4, "seats": 330, "fuel_capacity_kg": 110000, "cruise_fl": 100,
    "airframe": {"wing_area": 320.0, "wing_span": 64.0, "empty_mass": 135000, "thrust_per_engine": 330000,

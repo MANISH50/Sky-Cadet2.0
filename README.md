@@ -527,6 +527,42 @@ Four QA testers played the whole game. Their combined list, with what was fixed 
   - mission cards show the real passenger count.
 - The test is `test_qa_fixes`. The scenario play-throughs are listed in QA_REPORT.md.
 
+## Autoland and landing fixes (v4.13)
+Landings with the autopilot left on used to end firm, hard or off the runway in missions, free flight and challenges. The lessons hid this, because they always have you turn the autopilot off at 350 ft.
+
+What went wrong:
+- **No flare:** the autopilot flew the glide path straight into the runway at about −600 to −800 fpm.
+- **Glide-path maths near the runway:** it used the *angle* to the glideslope antenna, 300 m past the threshold. That angle grows without limit as the plane gets close (and flips past the antenna), so the autopilot pushed the nose down hard right at the threshold.
+- **Nothing on the ground:** the autopilot dropped out at touchdown, so nobody steered or braked, and the heavy could roll off the paved surface.
+- **Coach:**
+  - it told you to turn autothrust back on at 20 ft, after the "Retard";
+  - with the autopilot off, the DO IT FOR ME flare started at a fixed 40 ft even when coming down fast.
+
+What it does now:
+- **Autoland:** with LOC and G/S captured, the autopilot lands the plane by itself. The flight-mode annunciator (FMA) on the PFD shows each phase:
+  1. **LAND** (below 400 ft): follows the glide path on the *height* error, with a gain that stops growing near the runway, and only calm corrections below 200 ft. It never dives onto the path when near the flap or gear speed limit.
+  2. **FLARE:** starts at the plane's `flare_ft` (`aircraft.json`: 320 40 ft, T72 30, 190 35, 350 50), or higher when sinking fast (about 5 s before the wheels touch).
+     - The sink eases to about −140 fpm.
+     - The rudder lines the nose up with the runway (de-crab), and the wings stay nearly level.
+     - The pitch never goes past the tail-strike angle minus 2°. Planes that already fly the final nose-high (the 190 and the T72) hold or add a little thrust instead.
+     - The thrust goes to idle just before touchdown. TOGA still works for a go-around.
+  3. **ROLL OUT:** lowers the nose, steers the centre line with the rudder and brakes. Below about 6 kt the autopilot switches off: "Autoland complete - you have control".
+- Any stick input over 0.3 still disconnects the autopilot, as before.
+- **Coach:**
+  - outside lessons, "turn the AP off" is now a hint, "Autoland: …", so the player chooses autoland or hand-flying. Lessons still teach the hand landing.
+  - "Let it control speed too (A/THR)" and "The autopilot is flying" no longer appear on short final.
+- **Hand-flown landings (DO IT FOR ME):**
+  - the flare starts higher when sinking fast (`flare_ft()` in `flight.gd`, also used by the `s_flare` coach step) and stays latched;
+  - the flight director only makes small corrections below 200 ft.
+- **SC-T72 approach lesson:** the "slow down" and flap speeds follow the plane's flap limits (`{f1_spd}`/`{f2_spd}` tokens, `set_spd_flap`). "Flaps full" only selects as much flap as the speed allows. This removes the flap-placard penalty.
+- **Taxi in after a long rollout:** if the plane rolls past the runway exit picked at 60 kt, the green line moves to the next exit ahead. It no longer turns around across the grass.
+- **Test:** `test_autoland` checks all 4 planes in calm air and in a gusty crosswind:
+  - the modes run GS → FLARE → ROLLOUT;
+  - touchdown is gentler than −420 fpm, 150–850 m past the threshold and within 6 m of the centre line;
+  - the plane stops on the runway.
+
+  The QA harnesses take `KEEP_AP=1`, a pilot who never turns the autopilot off.
+
 ## Building the Android APK
 **From the Godot editor:** Editor → Manage Export Templates → download 4.3 templates. Then set
 up the Android SDK, a JDK 17 and a debug keystore in Editor Settings → Export → Android

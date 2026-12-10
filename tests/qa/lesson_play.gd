@@ -124,10 +124,10 @@ func _obey(sess: Dictionary, maxt: float) -> void:
 			t += dt
 			act_t += dt
 			if OS.has_environment("QA_AIR") and int(t * 60.0) % int(float(OS.get_environment("QA_AIR")) * 60.0) == 0:
-				print("    air t=%.0f alt=%.0f agl=%.0f vs=%.0f pitch=%.1f roll=%.1f ias=%.0f thr=%.2f el=%.2f ail=%.2f easy=%s gear=%s flap=%d comf=%.0f hdg=%.0f vsclean=%.0f spdsel=%.0f athr=%s flapdeg=%.1f evs=%.0f" % [t, f.fm.alt_ft, f.fm.agl_ft, f.fm.vs_fpm, f.fm.pitch_deg, f.fm.roll_deg, f.fm.ias_kt, f.sys.throttle, f.ui.elevator, f.ui.aileron, f.easy_active, f.sys.gear_down, f.sys.flaps_lever, f.monitor.comfort, f.fm.heading_deg, f.fm.v_speeds().vs_clean, f.ap.spd_sel, f.ap.athr_on, f.fm.flaps_deg, f.easy_vs_cmd])
+				print("    air t=%.0f alt=%.0f agl=%.0f vs=%.0f pitch=%.1f roll=%.1f ias=%.0f thr=%.2f el=%.2f ail=%.2f easy=%s gear=%s flap=%d comf=%.0f hdg=%.0f vsclean=%.0f spdsel=%.0f athr=%s flapdeg=%.1f evs=%.0f ap=%s/%s/%s fel=%.2f" % [t, f.fm.alt_ft, f.fm.agl_ft, f.fm.vs_fpm, f.fm.pitch_deg, f.fm.roll_deg, f.fm.ias_kt, f.sys.throttle, f.ui.elevator, f.ui.aileron, f.easy_active, f.sys.gear_down, f.sys.flaps_lever, f.monitor.comfort, f.fm.heading_deg, f.fm.v_speeds().vs_clean, f.ap.spd_sel, f.ap.athr_on, f.fm.flaps_deg, f.easy_vs_cmd, f.ap.ap_on, f.ap.lateral_mode, f.ap.vertical_mode, f.fm.elevator])
 			if not f.fm.on_ground:
 				max_ias = maxf(max_ias, f.fm.ias_kt - f.fm.vmo_kt)
-			var can_act: bool = acting and not nodo and act_t > 1.5 and not f._help_step.is_empty() and f.can_do_step(f._help_step)
+			var can_act: bool = acting and not nodo and act_t > 1.5 and not f._help_step.is_empty() and f.can_do_step(f._help_step) and not (OS.has_environment("KEEP_AP") and str(f._help_step.get("do", "")) == "ap_off")
 			if doit_ui:
 				can_act = acting and f.ui.instr_doit.visible
 			if can_act:

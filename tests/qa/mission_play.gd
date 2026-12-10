@@ -124,7 +124,7 @@ func _obey(sess: Dictionary, maxt: float) -> void:
 				print("    LG t=%.0f agl=%.0f rp=%d/%d gmode=%s :: %s" % [t, f.fm.agl_ft, f.route_progress, f.route_len, f.guidance.mode, re.sub(lgt, "", true).replace("\n", " / ").left(330)])
 		if not f.fm.on_ground:
 			max_ias = maxf(max_ias, f.fm.ias_kt - f.fm.vmo_kt)
-		if act_t > 1.5 and not f._help_step.is_empty() and f.can_do_step(f._help_step) and not _bad_block(f, bad):
+		if act_t > 1.5 and not f._help_step.is_empty() and f.can_do_step(f._help_step) and not _bad_block(f, bad) and not (OS.has_environment("KEEP_AP") and str(f._help_step.get("do", "")) == "ap_off"):
 			act_t = 0.0
 			f.coach_do_current()
 		if f.sim_rate > 1 and not f.fm.on_ground and f.fm.agl_ft > 3000:

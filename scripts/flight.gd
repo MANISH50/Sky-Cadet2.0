@@ -183,6 +183,7 @@ func _ready() -> void:
 	sys.load_type(spec)
 	sys.message.connect(_on_sys_message)
 	ap = Autopilot.new()
+	ap.flare_ft = float(spec.get("flare_ft", 40.0))
 	atc = ATC.new()
 	atc.w = self
 	atc.cruise_fl = int(data.get("cruise_fl", 100))
@@ -656,10 +657,15 @@ func _sim_step(dt: float) -> void:
 	var out := ap.update(dt, fm, sys) if (ap.ap_on or ap.athr_on) else {}
 	fm.elevator = out.get("elevator", pilot_e)
 	fm.aileron = out.get("aileron", pilot_a)
-	fm.rudder = ui.rudder
+	fm.rudder = out.get("rudder", ui.rudder) if absf(ui.rudder) < 0.08 else ui.rudder
 	if out.has("throttle") and not sys.reverse:
 		sys.throttle = out.throttle
-	fm.brake = ui.toe_brake
+	fm.brake = maxf(ui.toe_brake, float(out.get("brake", 0.0)))
+	if ap.autoland_done:
+		ap.autoland_done = false
+		audio.chime("ap_off")
+		_post_message("AUTOLAND COMPLETE - AP OFF", 1)
+		ui.toast("Autoland done - autopilot off. You have control: slow down and leave the runway.")
 	fm.auto_trim = GameState.settings.auto_trim and assist_level != 2
 	sys.pitch_trim = trim_input
 	_apply_assists()
@@ -1010,7 +1016,8 @@ var _auto_retarded := false
 func _auto_retard() -> void:
 	if fm.on_ground:
 		return
-	if ap.athr_on and monitor.took_off and fm.agl_ft < 30.0 and fm.vs_fpm < 0.0 and near_runway_approach:
+	# (In an autoland the autopilot's flare manages the thrust itself.)
+	if ap.athr_on and monitor.took_off and fm.agl_ft < 30.0 and fm.vs_fpm < 0.0 and near_runway_approach and not ap.autolanding():
 		_auto_retarded = true
 		ap.athr_on = false
 		sys.throttle = 0.0
@@ -1061,6 +1068,12 @@ func _update_taxi() -> void:
 			for p in [Vector3(exit_x, 0, 0), Vector3(exit_x, 0, dest_ap.taxi_offset), Vector3(dest_ap.apron_center.x, 0, dest_ap.taxi_offset), dest_ap.gate_position()]:
 				taxi_route.append(dest_ap.to_global(p))
 		_rebuild_guidance()
+	# Rolled past the chosen runway exit (a long, gentle rollout)? Take the next exit ahead
+	# instead of turning around across the grass.
+	if _taxi_phase == "in" and taxi_index == 0 and taxi_route.size() > 0 and on_runway:
+		var ex := dest_ap.to_local(taxi_route[0]).x
+		if dest_ap.to_local(fm.pos).x > ex + 20.0 and ex < dest_ap.runway_length / 2.0 - 60.0:
+			_taxi_phase = ""
 	if taxi_route.is_empty():
 		return
 	while taxi_index < taxi_route.size() - 1:
@@ -2047,10 +2060,10 @@ func coach_do(action: String) -> void:
 		"flare":
 			ap.disengage()
 			# Above the flare height keep flying the glide path (and the speed); idle and flare at 40 ft.
-			if fm.agl_ft < FLARE_FT:
+			if fm.agl_ft < flare_ft():
 				ap.athr_on = false
 				sys.throttle = 0.0
-			_help["flare"] = 8.0 + maxf(0.0, fm.agl_ft - FLARE_FT) / 10.0
+			_help["flare"] = 8.0 + maxf(0.0, fm.agl_ft - flare_ft()) / 10.0
 		"fly":
 			_help["fly"] = 6.0
 		"pull":
@@ -2085,8 +2098,13 @@ func coach_do(action: String) -> void:
 			sys.flaps_lever = maxi(sys.flaps_lever, 2)
 			ap.spd_sel = minf(ap.spd_sel, _flap_spd(2, 180.0))
 		"flaps_full_vapp":
-			sys.flaps_lever = 4
+			# Landing speed, and as much flap as the speed allows right now (full flap once slow enough;
+			# DO IT FOR ME offers it again if the step is not done yet).
 			ap.spd_sel = roundf(vapp)
+			var fl := sys.flaps_lever
+			while fl < 4 and fm.ias_kt < fm.flap_limit_kt(FlightModel.flap_detent_deg(fl + 1)) - 3.0:
+				fl += 1
+			sys.flaps_lever = fl
 		"ap_on":
 			ap.alt_sel = maxf(roundf(fm.alt_ft / 1000.0) * 1000.0, atc.cruise_fl * 100.0) if not landing_phase else 3000.0
 			ap.spd_sel = 250.0 if sys.flaps_lever == 0 else 200.0
@@ -2117,6 +2135,10 @@ func coach_do(action: String) -> void:
 			ap.alt_sel = float(arg)
 		"set_spd":
 			ap.spd_sel = float(arg)
+		"set_spd_flap":
+			# The usual flap speed for this plane (200 kt for flaps 1, 180 for flaps 2, lower on the Prop 72).
+			var fi := int(arg)
+			ap.spd_sel = minf(ap.spd_sel, _flap_spd(fi, 200.0 if fi <= 1 else 180.0))
 		"set_hdg":
 			ap.hdg_sel = float(arg)
 		"rev_on":
@@ -2171,6 +2193,13 @@ func coach_do(action: String) -> void:
 
 ## Runs the active "do it for me" helpers: they briefly fly or drive the aircraft.
 const FLARE_FT := 40.0   # DO IT FOR ME flare: thrust to idle and round out below this height
+var _flare_latched := false
+
+
+## Height to start the DO IT FOR ME flare: 40 ft, higher when coming down fast (about 4.5 s
+## before the wheels would touch), so a steep final still gets a gentle touchdown.
+func flare_ft() -> float:
+	return maxf(FLARE_FT, -minf(fm.vs_fpm, 0.0) / 60.0 * 4.5)
 var _spd_hold_kt := 0.0
 
 func _coach_assist(dt: float) -> void:
@@ -2207,14 +2236,17 @@ func _coach_assist(dt: float) -> void:
 	if _help.has("fly") and guidance.valid and not fm.on_ground:
 		fm.elevator = clampf((guidance.fd_pitch - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.05, -0.6, 0.6)
 		fm.aileron = clampf((guidance.fd_roll - fm.roll_deg) * 0.05, -0.6, 0.6)
+	if not _help.has("flare") or fm.on_ground:
+		_flare_latched = false
 	if _help.has("flare"):
 		if fm.on_ground:
 			_help.erase("flare")
 			_help["straight"] = 6.0   # then keep it on the centre line (a crabbed touchdown in a crosswind)
-		elif fm.agl_ft > FLARE_FT and guidance.valid:
+		elif not _flare_latched and fm.agl_ft > flare_ft() and guidance.valid:
 			fm.elevator = clampf((guidance.fd_pitch - fm.pitch_deg) * 0.12 - rad_to_deg(fm.q) * 0.05, -0.6, 0.6)
 			fm.aileron = clampf((guidance.fd_roll - fm.roll_deg) * 0.05, -0.6, 0.6)
 		else:
+			_flare_latched = true
 			if ap.athr_on or sys.throttle > 0.0:
 				ap.athr_on = false
 				sys.throttle = 0.0
@@ -2849,6 +2881,7 @@ func lesson_tokens() -> Dictionary:
 	var v := fm.v_speeds()
 	return {"v1": int(v.v1), "vr": int(v.vr), "v2": int(v.v2), "vapp": int(v.vapp), "vref": int(v.vref),
 		"f_speed": int(v.v2 + 15), "s_speed": int(v.green_dot - 10),
+		"f1_spd": int(_flap_spd(1, 200.0)), "f2_spd": int(_flap_spd(2, 180.0)),
 		"_words": deck_words(),
 		"s4_hi": int(s4_hi), "s4_lo": int(s4_lo), "s4_hi_lo": int(s4_hi - 15), "s4_hi_hi": int(s4_hi + 15),
 		"target_alt": int(ap.alt_sel), "turn": "RIGHT" if turn_hint > 0 else "LEFT",
