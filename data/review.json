@@ -1,0 +1,23 @@
+{
+ "tips": {
+  "great": "A tidy flight from start to finish. Try a harder plane or a crosswind next!",
+  "lane": "You drifted off the pink line. Turn early and gently: when the ND says '0.5 km LEFT of line', bank a little RIGHT and roll out before you reach the line.",
+  "speed": "The speed went outside the safe band. Leave the speed helper ON, and use the speedbrake when the speed creeps above the red line.",
+  "climb": "Some climbs or turns were too steep. Small stick moves: keep the handle inside the green ring and let the plane settle.",
+  "glide": "You were off the glide path. Watch TOO HIGH / TOO LOW on the left screen and change your descent early - small changes of 200 ft/min.",
+  "line": "You were not lined up with the runway. Turn onto the centre line far out, before you start going down.",
+  "touchdown_hard": "The touchdown was firm. At 30 ft: thrust to IDLE and lift the nose just a little - then wait for the wheels.",
+  "touchdown_centre": "You touched down away from the centre line. Line up early, and use small STEER moves to keep the nose on the white line.",
+  "takeoff_climb": "The first climb was too steep. After lift-off follow the ring: about 10-15 degrees nose up, no more.",
+  "takeoff_speed": "After takeoff the speed ran past the flap limit. Pull the wheels up and bring the flaps in as the speed grows.",
+  "climb_speed": "In the climb the speed ran away. With the speed helper ON the thrust is set for you; otherwise use CL, not TOGA.",
+  "cruise_lane": "In cruise you wandered off the route. A tiny turn early saves a big turn later - watch the lane readout on the ND.",
+  "go_down_climb": "The descent was steep. Go down at about 1500 ft/min - the green ring shows how much.",
+  "go_down_speed": "In the descent the speed got too high. Going down makes you faster: thrust to idle and use the speedbrake.",
+  "line_up_line": "Line up with the runway earlier. When the ND shows the runway to one side, turn towards it while you are still far away.",
+  "glide_glide": "On final you left the glide path. The PAPI lights help: 2 red + 2 white = on path.",
+  "glide_speed": "On final the speed was off. Flaps 30 and gear down early, then the speed helper holds the landing speed.",
+  "shutdown": "Finish the job at the gate: PARK BRK set, APU on, both ENG FUEL to CUTOFF, wait for N1 to reach 0, then BEACON off, seat belts off, pumps, lights and transponder off, APU off - and the BATTERY last.",
+  "shut_down_shutdown": "Finish the job at the gate: PARK BRK set, APU on, both ENG FUEL to CUTOFF, wait for N1 to reach 0, then BEACON off, seat belts off, pumps, lights and transponder off, APU off - and the BATTERY last."
+ }
+}

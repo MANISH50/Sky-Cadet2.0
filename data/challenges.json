@@ -1,0 +1,72 @@
+[
+  {
+    "id": "C1_butter",
+    "title": "Butter Landing",
+    "brief": "Calm air, 4 nm final, fully configured. Grease it on: touch down softer than 120 ft/min. Flare at 30 ft, thrust idle, raise the nose 2-3 degrees and hold it.",
+    "start": "final", "wind_from": 90, "wind_kt": 3, "time_h": 9.0,
+    "end": "w.landed and f.gs_kt < 60",
+    "goal": "w.touchdown_fpm > -120 and w.touchdown_on_runway",
+    "goal_text": "Touchdown softer than 120 ft/min on the runway",
+    "badge": "butter"
+  },
+  {
+    "id": "C2_crosswind",
+    "title": "Crosswind Landing",
+    "brief": "25 knots straight across runway 09 from the north. Crab into the wind on final (nose pointed left of the runway), then use rudder in the flare to line the nose up with the centre line.",
+    "start": "final", "wind_from": 360, "wind_kt": 25, "gust_kt": 5, "turbulence": 0.3, "time_h": 14.0,
+    "end": "w.landed and f.gs_kt < 60",
+    "goal": "w.touchdown_on_runway and w.touchdown_fpm > -400 and w.touchdown_cl < 8",
+    "goal_text": "Land on the runway, within 8 m of the centre line, softer than 400 ft/min",
+    "badge": "crosswind"
+  },
+  {
+    "id": "C3_v1_cut",
+    "title": "Engine Failure at V1",
+    "brief": "Lined up on runway 09, cleared for takeoff. The left engine will fail exactly at V1. You are past the point of stopping: keep straight with RIGHT rudder, rotate at VR, climb at V2 and get the gear up. Reach 1500 ft.",
+    "start": "runway", "wind_from": 90, "wind_kt": 6, "time_h": 11.0,
+    "failure": {"type": "engine_v1", "engine": 0},
+    "end": "f.agl_ft > 1500",
+    "goal": "abs(f.roll_deg) < 25 and f.ias_kt > w.v2 - 10 and not s.gear_down",
+    "goal_text": "Reach 1500 ft above V2-10 with wings within 25 degrees and gear up",
+    "badge": "engine_out"
+  },
+  {
+    "id": "C4_go_around",
+    "title": "Go-Around!",
+    "brief": "On short final the runway will be blocked. When the tower says GO AROUND: thrust levers to TOGA, pitch up to 15 degrees, flaps one step up, positive rate - gear up. Climb to 1500 ft without touching the ground.",
+    "start": "final", "wind_from": 90, "wind_kt": 8, "time_h": 15.0,
+    "event": {"type": "go_around", "agl_ft": 450},
+    "end": "f.alt_ft > 1450 or w.landed",
+    "goal": "not w.landed and f.alt_ft > 1450 and not s.gear_down",
+    "goal_text": "Climb to 1500 ft with the gear up, without landing"
+  },
+  {
+    "id": "C5_night",
+    "title": "Night Approach in Mist",
+    "brief": "11 pm, 5 km visibility. Fly the ILS from 12 nm on the instruments, then find the approach lights. Land on the runway.",
+    "start": "approach", "wind_from": 110, "wind_kt": 7, "time_h": 23.0, "visibility_m": 5000,
+    "clouds": {"base_ft": 1800, "top_ft": 3200, "cover": 0.7},
+    "end": "w.landed and f.gs_kt < 60",
+    "goal": "w.touchdown_on_runway and w.touchdown_fpm > -450",
+    "goal_text": "Land on the runway softer than 450 ft/min",
+    "badge": "night_owl"
+  },
+  {
+    "id": "C6_short_stop",
+    "title": "Short-Field Stop",
+    "brief": "Land and stop within 1300 m of your touchdown point. Touch down in the zone, then spoilers, full reverse and brakes.",
+    "start": "final", "wind_from": 90, "wind_kt": 5, "time_h": 10.0,
+    "end": "w.landed and f.gs_kt < 1",
+    "goal": "w.touchdown_on_runway and w.stop_distance_m < 1300",
+    "goal_text": "Stop within 1300 m of touchdown"
+  },
+  {
+    "id": "C7_taxi_trial",
+    "title": "Taxi Time Trial",
+    "brief": "You're cleared to taxi from the stand to holding point A1. Get there in under 2:30 without exceeding 30 knots or leaving the yellow line. Follow the green chevrons.",
+    "start": "gate_engines_running", "atc": "TAXI", "wind_from": 90, "wind_kt": 4, "time_h": 12.0,
+    "end": "w.at_hold_point and f.gs_kt < 1",
+    "goal": "w.elapsed < 150 and w.penalty_points == 0",
+    "goal_text": "Reach A1 in under 150 s with no penalties"
+  }
+]

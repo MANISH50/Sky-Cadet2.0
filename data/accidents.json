@@ -1,0 +1,50 @@
+{
+ "collision": {
+  "title": "Ground collision",
+  "why": "Two planes tried to use the same piece of taxiway or runway. From the cockpit you can't see your own wingtips, so you have to keep a big gap and watch where the other planes are going.",
+  "avoid": ["Stop when the coach says PLANE AHEAD - keep at least one plane length behind it.", "Follow the green line and wait your turn in the queue.", "Never enter the runway without a clearance from the tower."],
+  "lesson": "L3_taxi"
+ },
+ "midair": {
+  "title": "Mid-air collision",
+  "why": "Two planes were in the same piece of sky at the same height. TCAS warns with 'TRAFFIC' and then tells you to CLIMB or DESCEND - that order must be followed at once.",
+  "avoid": ["When TCAS says CLIMB or DESCEND, do it straight away and smoothly.", "Fly the route and the height ATC gives you.", "On final, keep your place in the line - don't cut in front of other planes."],
+  "lesson": "E2_goaround"
+ },
+ "terrain": {
+  "title": "Flight into terrain",
+  "why": "The plane flew into the ground before reaching the runway. Usually the descent started too early or too steeply, or the glide path was lost.",
+  "avoid": ["Follow the glide path: TOO LOW means level off a little.", "Don't go below 1500 ft until you are lined up with the runway.", "If it doesn't look right - GO AROUND and try again."],
+  "lesson": "S8_glide"
+ },
+ "offpaved": {
+  "title": "Ran off the paved surface",
+  "why": "The plane left the taxiway or runway and hit the soft ground. Big planes turn wide: the main wheels are far behind you.",
+  "avoid": ["Taxi slowly - under 20 knots, under 10 in turns.", "Start turns a little later than you think and follow the green line.", "Use small STEER moves."],
+  "lesson": "L3_taxi"
+ },
+ "hard": {
+  "title": "Hard landing - structural failure",
+  "why": "The plane hit the runway much too fast downwards (more than 1000 ft per minute). The landing gear and wings can't take that.",
+  "avoid": ["Be stable at 500 ft: on the glide path, at landing speed, gear and flaps down.", "At 30 ft: thrust to IDLE and lift the nose just a little (the flare).", "Too high or too fast close to the ground? GO AROUND."],
+  "lesson": "L7_landing"
+ },
+ "belly": {
+  "title": "Gear-up landing",
+  "why": "The wheels were still up when the plane touched the runway, so it slid on its belly.",
+  "avoid": ["Put the GEAR DOWN about 15 km before the runway - three green arrows.", "Use the LANDING checklist (CHKL).", "Listen to the 'TOO LOW - GEAR' warning."],
+  "lesson": "L7_landing"
+ },
+ "wingtip": {
+  "title": "Wingtip strike",
+  "why": "The plane was banked too much close to the ground, so a wing touched the runway.",
+  "avoid": ["Keep the wings level in the last 100 ft.", "In a crosswind, point the nose into the wind on final, then straighten up just before touchdown.", "Small stick moves near the ground."],
+  "lesson": "E4_crosswind"
+ },
+ "water": {
+  "title": "Landed in the water",
+  "why": "The plane came down before reaching the runway, over the sea.",
+  "avoid": ["Follow the pink line and the glide path to the runway.", "Watch the height and the distance on the map.", "Keep enough fuel and speed - don't let the plane sink too early."],
+  "lesson": "S8_glide"
+ }
+}

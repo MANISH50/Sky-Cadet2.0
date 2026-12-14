@@ -1,0 +1,232 @@
+[
+  {
+    "id": "M1_first_revenue",
+    "title": "First Revenue Flight",
+    "brief": "A calm morning. Fly 96 passengers from Cadet International to Harbor Field. Full procedure: clearance, engine start, taxi, takeoff, cruise, ILS approach and park at the gate.",
+    "from": "SKC",
+    "to": "HBF",
+    "passengers": 96,
+    "fuel_kg": 6500,
+    "time_h": 9.5,
+    "wind_from": 80,
+    "wind_kt": 6,
+    "gust_kt": 0,
+    "turbulence": 0.0,
+    "visibility_m": 40000,
+    "start": "gate_cold",
+    "cruise_fl": 100,
+    "clouds": {
+      "base_ft": 5500,
+      "top_ft": 7000,
+      "cover": 0.25
+    }
+  },
+  {
+    "id": "M2_return_crosswind",
+    "title": "Crosswind Homecoming",
+    "brief": "150 passengers back to Cadet International. A 15-knot crosswind from the south-east - keep the centreline with the rudder on takeoff and landing.",
+    "from": "HBF",
+    "to": "SKC",
+    "passengers": 150,
+    "fuel_kg": 7000,
+    "time_h": 14.0,
+    "wind_from": 140,
+    "wind_kt": 15,
+    "gust_kt": 5,
+    "turbulence": 0.25,
+    "visibility_m": 30000,
+    "start": "gate_cold",
+    "cruise_fl": 100,
+    "clouds": {
+      "base_ft": 2500,
+      "top_ft": 6000,
+      "cover": 0.55
+    },
+    "rain": true
+  },
+  {
+    "id": "M3_sunset",
+    "title": "Sunset Shuttle",
+    "brief": "A full flight of 174 holidaymakers into the sunset. Heavier aircraft = higher speeds and longer takeoff roll. Expect gusts near the ground.",
+    "from": "SKC",
+    "to": "HBF",
+    "passengers": 174,
+    "fuel_kg": 7500,
+    "time_h": 18.6,
+    "wind_from": 60,
+    "wind_kt": 12,
+    "gust_kt": 10,
+    "turbulence": 0.35,
+    "visibility_m": 25000,
+    "start": "gate_engines_running",
+    "cruise_fl": 120,
+    "clouds": {
+      "base_ft": 7000,
+      "top_ft": 9000,
+      "cover": 0.35
+    }
+  },
+  {
+    "id": "M4_night",
+    "title": "Night Flight in Low Visibility",
+    "brief": "Late night, rain, thunderstorms around and 3 km visibility at Cadet International. Trust your instruments: fly the ILS and look for the approach lights.",
+    "from": "HBF",
+    "to": "SKC",
+    "passengers": 132,
+    "fuel_kg": 7000,
+    "time_h": 22.5,
+    "wind_from": 100,
+    "wind_kt": 8,
+    "gust_kt": 0,
+    "turbulence": 0.1,
+    "visibility_m": 3000,
+    "start": "gate_engines_running",
+    "cruise_fl": 100,
+    "clouds": {
+      "base_ft": 1500,
+      "top_ft": 4500,
+      "cover": 0.8
+    },
+    "rain": true,
+    "storm": true
+  },
+  {
+    "id": "M5_engine_failure",
+    "title": "Engine Failure After Takeoff",
+    "brief": "A training-captain favourite. Shortly after takeoff one engine will fail. Keep flying: rudder to stop the yaw, maintain V2, gear up, declare an emergency and return to land at Cadet International.",
+    "from": "SKC",
+    "to": "SKC",
+    "passengers": 110,
+    "fuel_kg": 5000,
+    "time_h": 11.0,
+    "wind_from": 90,
+    "wind_kt": 8,
+    "gust_kt": 0,
+    "turbulence": 0.1,
+    "visibility_m": 30000,
+    "start": "runway_hold",
+    "cruise_fl": 50,
+    "failure": {
+      "type": "engine",
+      "engine": 0,
+      "agl_ft": 900
+    },
+    "clouds": {
+      "base_ft": 4000,
+      "top_ft": 5500,
+      "cover": 0.2
+    }
+  },
+  {
+    "id": "M6_checkride",
+    "title": "Captain's Check Ride",
+    "brief": "Your command upgrade check: heavy aircraft, strong gusty crosswind, moderate turbulence and reduced visibility at Harbor Field. Fly it by the book.",
+    "from": "SKC",
+    "to": "HBF",
+    "passengers": 180,
+    "fuel_kg": 8000,
+    "time_h": 16.0,
+    "wind_from": 30,
+    "wind_kt": 20,
+    "gust_kt": 12,
+    "turbulence": 0.55,
+    "visibility_m": 6000,
+    "start": "gate_cold",
+    "cruise_fl": 120,
+    "clouds": {
+      "base_ft": 2000,
+      "top_ft": 7500,
+      "cover": 0.7
+    },
+    "rain": true
+  },
+  {
+    "id": "M7_island_hop",
+    "title": "Island Hop",
+    "brief": "Out to Gull Island: a short 1600 m runway with the sea all around. A job for a small plane - land early on the runway and brake firmly.",
+    "from": "SKC",
+    "to": "GUL",
+    "passengers": 60,
+    "fuel_kg": 3000,
+    "time_h": 9.0,
+    "wind_from": 90,
+    "wind_kt": 10,
+    "gust_kt": 0,
+    "turbulence": 0.1,
+    "visibility_m": 40000,
+    "start": "gate_engines_running",
+    "cruise_fl": 60,
+    "planes": [
+      "SC-T72",
+      "SC-190"
+    ],
+    "extra": true
+  },
+  {
+    "id": "M8_island_sunset",
+    "title": "Sunset over the Sea",
+    "brief": "From Gull Island to Harbor Field as the sun goes down. The runway lights come on as you arrive.",
+    "from": "GUL",
+    "to": "HBF",
+    "passengers": 70,
+    "fuel_kg": 3500,
+    "time_h": 18.7,
+    "wind_from": 120,
+    "wind_kt": 8,
+    "gust_kt": 0,
+    "turbulence": 0.1,
+    "visibility_m": 30000,
+    "start": "gate_engines_running",
+    "cruise_fl": 90,
+    "planes": [
+      "SC-T72",
+      "SC-190"
+    ],
+    "extra": true
+  },
+  {
+    "id": "M9_heavy_night",
+    "title": "Heavy Night Run",
+    "brief": "The big one: a full Heavy 350 at night from Cadet International to Harbor Field. Heavy and fast: start slowing down early. Use 4x time in the cruise.",
+    "from": "SKC",
+    "to": "HBF",
+    "passengers": 300,
+    "fuel_kg": 30000,
+    "time_h": 23.3,
+    "wind_from": 80,
+    "wind_kt": 6,
+    "gust_kt": 0,
+    "turbulence": 0.05,
+    "visibility_m": 25000,
+    "start": "gate_cold",
+    "cruise_fl": 120,
+    "planes": [
+      "SC-350"
+    ],
+    "extra": true
+  },
+  {
+    "id": "M10_low_cloud",
+    "title": "Break Out of the Cloud",
+    "brief": "Low grey cloud from 800 to 2500 ft and light rain at Cadet International. Fly the glide path in the cloud - the runway appears when you break out below 800 ft.",
+    "from": "HBF",
+    "to": "SKC",
+    "passengers": 140,
+    "fuel_kg": 6500,
+    "time_h": 13.0,
+    "wind_from": 100,
+    "wind_kt": 10,
+    "gust_kt": 4,
+    "turbulence": 0.2,
+    "visibility_m": 5000,
+    "start": "gate_engines_running",
+    "cruise_fl": 100,
+    "clouds": {
+      "base_ft": 800,
+      "top_ft": 2500,
+      "cover": 1.0
+    },
+    "rain": true,
+    "extra": true
+  }
+]

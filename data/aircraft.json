@@ -1,0 +1,61 @@
+{
+ "order": ["SC-T72", "SC-320", "SC-190", "SC-350"],
+ "types": {
+  "SC-320": {
+   "id": "SC-320", "flare_ft": 40, "name": "Cadet 320", "kind": "Narrow-body twin jet",
+   "blurb": "The all-rounder. Everything you learn in the lessons is shown on this plane.",
+   "difficulty": 2, "seats": 180, "fuel_capacity_kg": 19000, "cruise_fl": 100,
+   "airframe": {"wing_area": 122.6, "wing_span": 34.1, "empty_mass": 42600, "thrust_per_engine": 108000,
+    "wheelbase": 12.6, "gear_height": 3.3, "tail_strike_deg": 11.5, "cl0": 0.2, "cl_alpha": 5.5, "cd0": 0.022, "k_induced": 0.045},
+   "limits": {"vmo_kt": 350, "gear_kt": 250, "flaps_kt": [350, 230, 215, 200, 185]},
+   "handling": {"pitch_rate": 4.5, "roll_rate": 16, "pitch_lag": 3.0, "roll_lag": 2.5},
+   "engines": {"kind": "jet", "speed_lapse": 0.0022, "spool": 1.0, "fuel_flow": 1.0},
+   "visual": {"scale": 1.0, "wing": "low", "engines": "wing", "tail": "normal", "main_wheels": 4},
+   "ui_theme": {"name": "Standard", "panel": [0.08, 0.09, 0.11], "accent": [0.2, 0.9, 1.0], "dials": false, "eicas": false, "font_scale": 1.0},
+   "flight_deck": {"control": "sidestick", "alert_page": "ECAM", "glare_el": -13.5, "top_el": 15, "post_az": 22, "pillar_az": [-42, 78], "side_win": [-18, 10, -100], "frame_w": 0.04, "frame": [0.17, 0.18, 0.2], "glare": [0.11, 0.12, 0.14], "panel": [0.24, 0.28, 0.32], "corners": false, "mask": false, "thrust_name": "THRUST", "thrust_labels": ["IDLE", "CL", "FLX", "TOGA"], "retard": true, "strobe": "double"},
+   "sound": {"whine": 1.0, "fan": 1.0, "vol": 1.0, "beat": 0.0}
+  },
+  "SC-T72": {
+   "id": "SC-T72", "flare_ft": 30, "name": "Cadet Prop 72", "kind": "High-wing twin turboprop",
+   "blurb": "Slow, gentle and forgiving. The easiest plane - best for your first flights.",
+   "difficulty": 1, "seats": 72, "fuel_capacity_kg": 5000, "cruise_fl": 100,
+   "airframe": {"wing_area": 61.0, "wing_span": 27.0, "empty_mass": 13500, "thrust_per_engine": 42000,
+    "wheelbase": 10.8, "gear_height": 2.48, "tail_strike_deg": 9.0, "cl0": 0.2, "cl_alpha": 5.5, "cd0": 0.026, "k_induced": 0.04},
+   "limits": {"vmo_kt": 250, "gear_kt": 180, "flaps_kt": [250, 185, 175, 165, 150]},
+   "handling": {"pitch_rate": 4.5, "roll_rate": 17, "pitch_lag": 3.2, "roll_lag": 2.8},
+   "engines": {"kind": "turboprop", "speed_lapse": 0.0042, "spool": 1.5, "fuel_flow": 0.32},
+   "visual": {"scale": 0.75, "wing": "high", "engines": "prop", "tail": "T", "main_wheels": 4},
+   "ui_theme": {"name": "Classic", "panel": [0.25, 0.24, 0.22], "accent": [1.0, 0.85, 0.45], "dials": true, "eicas": false, "font_scale": 1.15},
+   "flight_deck": {"control": "yoke", "alert_page": "TP", "glare_el": -15, "top_el": 12, "post_az": 20, "pillar_az": [-40, 76], "side_win": [-20, 8, -95], "frame_w": 0.055, "frame": [0.24, 0.23, 0.21], "glare": [0.17, 0.16, 0.15], "panel": [0.3, 0.29, 0.27], "corners": true, "mask": false, "thrust_name": "POWER", "thrust_labels": ["FI", "CLB", "MCT", "TO"], "retard": false, "strobe": "single"},
+   "sound": {"whine": 0.9, "fan": 0.9, "vol": 1.0, "beat": 0.7}
+  },
+  "SC-190": {
+   "id": "SC-190", "flare_ft": 35, "name": "Cadet Jet 190", "unlock": {"missions": 3, "school": true, "text": "Unlocks after 3 passenger flights or the whole Flying School"}, "kind": "Regional jet, rear engines, T-tail",
+   "blurb": "Quick and nimble. Rolls fast and climbs well - fun once you know the basics.",
+   "difficulty": 3, "seats": 100, "fuel_capacity_kg": 12000, "cruise_fl": 100,
+   "airframe": {"wing_area": 92.0, "wing_span": 28.7, "empty_mass": 28000, "thrust_per_engine": 82000,
+    "wheelbase": 11.0, "gear_height": 2.8, "tail_strike_deg": 11.0, "cl0": 0.2, "cl_alpha": 5.5, "cd0": 0.022, "k_induced": 0.045},
+   "limits": {"vmo_kt": 320, "gear_kt": 240, "flaps_kt": [320, 230, 215, 195, 180]},
+   "handling": {"pitch_rate": 5.0, "roll_rate": 20, "pitch_lag": 3.4, "roll_lag": 3.0},
+   "engines": {"kind": "jet", "speed_lapse": 0.0022, "spool": 1.15, "fuel_flow": 0.7},
+   "visual": {"scale": 0.85, "wing": "low", "engines": "rear", "tail": "T", "main_wheels": 4},
+   "ui_theme": {"name": "Compact", "panel": [0.05, 0.08, 0.16], "accent": [0.35, 1.0, 0.5], "dials": false, "eicas": false, "font_scale": 0.95},
+   "flight_deck": {"control": "yoke", "alert_page": "EICAS", "glare_el": -12, "top_el": 17, "post_az": 19, "pillar_az": [-48, 82], "side_win": [-17, 12, -105], "frame_w": 0.045, "frame": [0.12, 0.13, 0.16], "glare": [0.07, 0.08, 0.11], "panel": [0.2, 0.23, 0.27], "corners": true, "mask": false, "thrust_name": "THRUST", "thrust_labels": ["IDLE", "CLB", "MCT", "TO"], "retard": false, "strobe": "single"},
+   "sound": {"whine": 1.12, "fan": 1.1, "vol": 0.8, "beat": 0.0}
+  },
+  "SC-350": {
+   "id": "SC-350", "flare_ft": 50, "name": "Cadet Heavy 350", "unlock": {"missions": 6, "lesson": "L7_landing", "text": "Unlocks after 6 passenger flights or the Landing lesson"}, "kind": "Wide-body long-range twin",
+   "blurb": "Big, heavy and very stable, but slow to react. Plan ahead and be gentle.",
+   "difficulty": 4, "seats": 330, "fuel_capacity_kg": 110000, "cruise_fl": 100,
+   "airframe": {"wing_area": 320.0, "wing_span": 64.0, "empty_mass": 135000, "thrust_per_engine": 330000,
+    "wheelbase": 22.0, "gear_height": 5.28, "tail_strike_deg": 10.0, "cl0": 0.2, "cl_alpha": 5.5, "cd0": 0.021, "k_induced": 0.042},
+   "limits": {"vmo_kt": 330, "gear_kt": 260, "flaps_kt": [330, 240, 220, 205, 180]},
+   "handling": {"pitch_rate": 3.6, "roll_rate": 12, "pitch_lag": 2.2, "roll_lag": 1.9},
+   "engines": {"kind": "jet", "speed_lapse": 0.0022, "spool": 0.8, "fuel_flow": 2.9},
+   "visual": {"scale": 1.6, "wing": "low", "engines": "wing", "tail": "normal", "main_wheels": 6},
+   "ui_theme": {"name": "Wide", "panel": [0.02, 0.02, 0.03], "accent": [0.95, 0.95, 0.95], "dials": false, "eicas": true, "font_scale": 1.05, "auto_athr": true},
+   "flight_deck": {"control": "sidestick", "alert_page": "ECAM", "glare_el": -12.5, "top_el": 16, "post_az": 21, "pillar_az": [-44, 80], "side_win": [-17, 11, -102], "frame_w": 0.05, "frame": [0.09, 0.09, 0.1], "glare": [0.08, 0.08, 0.09], "panel": [0.16, 0.17, 0.19], "corners": false, "mask": true, "thrust_name": "THRUST", "thrust_labels": ["IDLE", "CL", "FLX", "TOGA"], "retard": true, "strobe": "double"},
+   "sound": {"whine": 0.82, "fan": 0.75, "vol": 1.15, "beat": 0.0}
+  }
+ }
+}
