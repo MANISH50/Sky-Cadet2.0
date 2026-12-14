@@ -103,6 +103,7 @@ jobs:
 
   test:
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     container:
       image: barichello/godot-ci:4.3
     steps:
@@ -110,7 +111,14 @@ jobs:
       - name: Import project
         run: godot --headless --path "$PROJECT_DIR" --import || true
       - name: Run tests
-        run: godot --headless --path "$PROJECT_DIR" res://tests/run_tests.tscn
+        # Godot can hang on exit after the last test (seen once, after "493 passed, 0 failed"),
+        # so the run has a time limit and the result comes from the summary line, not the exit code.
+        # A crash, a hang before the summary or any failed test still fails the job.
+        shell: bash
+        run: |
+          timeout -k 30 2400 godot --headless --path "$PROJECT_DIR" res://tests/run_tests.tscn 2>&1 | tee test.log | grep -v -e 'Parameter "m" is null' -e 'mesh_get_surface_count' || true
+          grep -E '^== [0-9]+ passed, [0-9]+ failed ==$' test.log | tail -1
+          grep -qE '^== [0-9]+ passed, 0 failed ==$' test.log
 
   android:
     needs: test

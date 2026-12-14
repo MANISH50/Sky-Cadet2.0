@@ -50,6 +50,7 @@ There are four planes:
 - **Commands:**
   - build the art and pack: `GODOT=$G tools/build_art.sh sd|hd` then `tools/pack_check.sh export/packs/core-sd-v*.pck` (needs Blender 4 + python3-numpy, Pillow, and `assets/cache` from `tools/ci_sources.sh` or `tools/fetch_assets.py`);
   - look screenshots: `VK_ICD_FILENAMES=<lavapipe icd> SHOTS=premium PREMIUM_ONLY=final_orbit QUALITY=2 xvfb-run -a $G --path . --rendering-method mobile res://tests/screenshots.tscn -- /tmp/shots`.
+- **CI test job:** the suite runs under a 40-minute `timeout` and the job passes only on the line `== N passed, 0 failed ==`, because Godot once hung on exit after every test had passed.
 - **CI:** `sources` → `art` (Standard and HD packs, pack check, render check on the `skycadet2-ci-shots` release) → `publish-packs` (`skycadet2-packs-dev`, read by debug builds). Generated files (`dlc/*/*` except `pack.json`, `assets/cache`, `build/`) are git-ignored.
 
 ## How to run things locally
