@@ -7,8 +7,100 @@ on:
 env:
   GODOT_VERSION: "4.3"
   PROJECT_DIR: .
+  GODOT_URL: https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
 
 jobs:
+  # CC0 source textures: taken from the skycadet2-sources release mirror when it matches
+  # assets/sources.json, otherwise downloaded from Poly Haven / ambientCG and mirrored.
+  sources:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: skycadet2-sources
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch or mirror the CC0 sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPLOAD: ${{ github.event_name == 'push' && '1' || '0' }}
+        run: bash "$PROJECT_DIR/tools/ci_sources.sh"
+      - name: Show what was chosen
+        run: cat "$PROJECT_DIR/assets/sources.lock.json" | head -c 4000
+
+  # Ground textures, the Blender SC-320, Standard + HD Core art packs, pack checks, render check.
+  art:
+    needs: sources
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender, Python libraries, xvfb and Mesa (CPU Vulkan)
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            blender python3-numpy python3-pil xvfb mesa-vulkan-drivers libvulkan1 > /dev/null
+      - name: Godot 4.3
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/g.zip" "$GODOT_URL"
+          unzip -q "$RUNNER_TEMP/g.zip" -d "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: CC0 sources from the mirror
+        env:
+          UPLOAD: "0"
+        run: bash "$PROJECT_DIR/tools/ci_sources.sh"
+      - name: First import
+        run: cd "$PROJECT_DIR" && timeout 900 "$GODOT" --headless --import --path . > /dev/null 2>&1 || true
+      - name: Standard pack
+        run: |
+          cd "$PROJECT_DIR"
+          tools/build_art.sh sd
+          tools/pack_check.sh export/packs/core-sd-v*.pck
+      - name: HD pack
+        run: |
+          cd "$PROJECT_DIR"
+          tools/build_art.sh hd
+          tools/pack_check.sh export/packs/core-hd-v*.pck
+      - name: Pack sizes
+        run: |
+          cd "$PROJECT_DIR"
+          ls -l export/packs
+          for f in export/packs/*.pck; do echo "::notice::$(basename "$f"): $(( $(stat -c %s "$f") / 1048576 )) MB"; done
+      - name: Render check (screenshots on the skycadet2-ci-shots release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPLOAD: ${{ github.event_name == 'push' && '1' || '0' }}
+        run: cd "$PROJECT_DIR" && tools/ci_shots.sh "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skycadet2-packs
+          path: |
+            ${{ env.PROJECT_DIR }}/export/packs/*.pck
+            ${{ env.PROJECT_DIR }}/export/packs/*.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skycadet2-screenshots
+          path: ${{ runner.temp }}/shots/*.jpg
+
+  # Uploads new packs and the manifest to the skycadet2-packs-dev release (debug APKs read it).
+  publish-packs:
+    needs: [art, test]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: skycadet2-packs-dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: skycadet2-packs
+          path: ${{ env.PROJECT_DIR }}/export/packs
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: cd "$PROJECT_DIR" && tools/publish_packs.sh export/packs skycadet2-packs-dev
+
   test:
     runs-on: ubuntu-22.04
     container:

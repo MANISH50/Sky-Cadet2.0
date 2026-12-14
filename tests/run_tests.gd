@@ -90,6 +90,7 @@ func _ready() -> void:
 	await test_easy_stick()
 	await test_flying_school()
 	test_aircraft_types()
+	test_premium_visual()
 	await test_aircraft_level_speed()
 	await test_aircraft_beginner_flights()
 	await test_v45_planes()
@@ -885,6 +886,42 @@ func _obedient_flight(plane: String, mission := "M1_first_revenue") -> void:
 	f.queue_free()
 	get_tree().paused = false
 	await get_tree().process_frame
+
+
+## SkyCadet 2.0: the plane must look the same to the game with and without the art pack
+## (same moving parts, update_from works), and the pack model must carry no code.
+func test_premium_visual() -> void:
+	print("premium SC-320: same moving parts with and without the art pack")
+	var sp: Dictionary = GameState.aircraft_spec("SC-320")
+	var counts := []
+	for use_art in [false, true]:
+		Art.enabled = use_art
+		var v := AircraftVisual.new()
+		v.spec_visual = sp.get("visual", {})
+		v.deck = sp.get("flight_deck", {})
+		add_child(v)
+		var fm := FlightModel.new()
+		fm.load_type(sp)
+		fm.flaps_deg = 15.0
+		fm.aileron = 0.5
+		fm.spoilers = 1.0
+		var sys := AircraftSystems.new()
+		for i in 5:
+			v.update_from(fm, sys, DT)
+		counts.append([v._flaps.size(), v._ailerons.size(), v._spoilers.size(), v._elevators.size(), v._gear.size(), v._fans.size(), v._reversers.size(), v._rudder != null])
+		if use_art and Art.available(str(sp.get("visual", {}).get("model", ""))):
+			check(v.premium, "the pack model is used when it is installed")
+			var moved := false
+			for f in v._flaps:
+				moved = moved or absf(f.rotation_degrees.x) > 1.0
+			check(moved, "the premium flaps follow the flap lever")
+		elif use_art:
+			print("    (art pack not installed here: premium model not checked)")
+		else:
+			check(not v.premium, "without the pack the built-in plane is drawn")
+		v.queue_free()
+	Art.enabled = true
+	check(counts[0] == counts[1], "same flaps, ailerons, spoilers, elevators, gear, fans, reversers and rudder", str(counts))
 
 
 func test_aircraft_types() -> void:

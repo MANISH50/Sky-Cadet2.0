@@ -51,6 +51,7 @@ func setup(flight, cfg: Dictionary) -> void:
 	_base_fog = w.world.env.fog_depth_end
 	_base_begin = w.world.env.fog_depth_begin
 	_base_ambient = w.world.env.ambient_light_energy
+	w.world.set_sky_cover(cover)
 	if cover > 0.0:
 		_build_layer()
 	if rain:
@@ -160,4 +161,4 @@ func update(dt: float, cam: Camera3D) -> void:
 		_flash = maxf(0.0, _flash - dt * 4.0)
 		var flicker := _flash * (0.6 + 0.4 * sin(_flash * 40.0))
 		env.ambient_light_energy = _base_ambient + flicker * 3.0
-		env.fog_light_color = w.world.sky_mat.sky_horizon_color.lerp(Color(0.8, 0.85, 1.0), flicker)
+		env.fog_light_color = w.world.horizon_color.lerp(Color(0.8, 0.85, 1.0), flicker)

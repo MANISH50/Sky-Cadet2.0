@@ -46,3 +46,14 @@ static func texture(path: String) -> Texture2D:
 		return null
 	var t = load(path)
 	return t if t is Texture2D else null
+
+
+## Any resource from a pack (for example a Texture2DArray), or null.
+static func resource(path: String) -> Resource:
+	if not available(path):
+		return null
+	return load(path)
+
+
+const GROUND_ALBEDO := "res://dlc/core/terrain/layers_albedo.png"
+const GROUND_NRAH := "res://dlc/core/terrain/layers_nrah.png"

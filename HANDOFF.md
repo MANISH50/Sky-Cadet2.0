@@ -40,6 +40,18 @@ There are four planes:
 | SC-190 regional | yoke | | |
 | SC-350 heavy | sidestick | | scale 1.6 |
 
+## Premium art (SkyCadet 2.0)
+- **Rule:** code stays procedural; art is CC0 or our own, shipped only in data packs (`dlc/<id>/`, never in the APK, no scripts inside). Every art user must fall back to the built-in look when the pack is missing.
+- **Forked from RotorCadet** (each file says so in its first lines): `scripts/core/packs.gd` + `pack_job.gd` (download, resume, SHA-256), `scripts/ui/downloads.gd`, `scripts/render/graphics.gd` (Lite/Medium/High/Ultra, benchmark), `shaders/sky.gdshader`, `tools/*` (fetch_assets, make_textures, build_packs, make_manifest, publish_packs, pack_check, ci_sources, ci_shots, godot_uid), `tests/http_test_server.gd` and the pack tests.
+- **Loading art:** `scripts/render/art.gd` (`Art.model()`, `Art.texture()`, `Art.resource()`; `SC2_NO_ART=1` or `Art.enabled = false` turns it off). `Quality.full()` is 0..3; `Quality.level()` stays 0..2 for old callers.
+- **SC-320:** `data/aircraft.json` `visual.model` names the glTF. `AircraftVisual._use_premium_model()` hides the built-in meshes and moves the model's pivots (`Flap_i`, `Aileron_i`, `Spoiler_i`, `Elevator_i`, `Rudder`, `Fan_i`, `Reverser_i`, `Gear_i`, `Axle_i`, `Wing_i`) onto the existing hinge nodes, so `update_from()` is unchanged. Object names in `airliner.py` are the contract; `test_premium_visual` checks it.
+- **Ground:** `shaders/ground.gdshader` `photo_ground()` (on when `use_art`); the layer order in `tools/make_textures.py` must match its comment. The field grid only bends with the pack, so the fallback is pixel-identical.
+- **Sky:** `World._premium_sky()` (Medium and up with or without the pack: it needs no art).
+- **Commands:**
+  - build the art and pack: `GODOT=$G tools/build_art.sh sd|hd` then `tools/pack_check.sh export/packs/core-sd-v*.pck` (needs Blender 4 + python3-numpy, Pillow, and `assets/cache` from `tools/ci_sources.sh` or `tools/fetch_assets.py`);
+  - look screenshots: `VK_ICD_FILENAMES=<lavapipe icd> SHOTS=premium PREMIUM_ONLY=final_orbit QUALITY=2 xvfb-run -a $G --path . --rendering-method mobile res://tests/screenshots.tscn -- /tmp/shots`.
+- **CI:** `sources` → `art` (Standard and HD packs, pack check, render check on the `skycadet2-ci-shots` release) → `publish-packs` (`skycadet2-packs-dev`, read by debug builds). Generated files (`dlc/*/*` except `pack.json`, `assets/cache`, `build/`) are git-ignored.
+
 ## How to run things locally
 ```
 G=<path to Godot_v4.3-stable_linux.x86_64>

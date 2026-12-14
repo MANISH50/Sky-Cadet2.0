@@ -101,10 +101,10 @@ The harnesses play like an obedient beginner and print one `RESULT OK|FAIL | …
 Each milestone ends with a check-in with the user.
 1. **P1 Look test:**
    - pack pipeline forked from RotorCadet (`MANISH50/Helicopter-Stimulator`), Downloads screen, Lite/Medium/High/Ultra levels;
-   - premium SC-320 exterior and cockpit;
+   - premium SC-320 exterior (done; the 3D cockpit moved to P2);
    - new sky;
    - photo-textured terrain around SKC.
-2. **P2 Airports and night:** SKC, HBF and GUL in detail, night lighting, water and coast.
+2. **P2 Airports, cockpit and night:** the SC-320 3D cockpit with live screens; SKC, HBF and GUL in detail; night lighting, water and coast.
 3. **P3 Fleet:** SC-T72, SC-190 and SC-350 models, cockpits and liveries; traffic uses LODs.
 4. **P4 Weather and effects:** clouds, rain, storms, wet runway, touchdown smoke, heat shimmer.
 5. **P5 Release:** Play AAB, packs promoted to stable, pre-launch report, QA round, performance tuning.

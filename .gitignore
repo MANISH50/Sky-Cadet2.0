@@ -3,3 +3,10 @@ export/
 *.apk
 *.aab
 android/
+build/
+# Downloaded and generated art (CI rebuilds it; the skycadet2-sources release mirrors the downloads)
+assets/cache/
+assets/fetch_report.json
+dlc/*/*
+!dlc/*/pack.json
+__pycache__/

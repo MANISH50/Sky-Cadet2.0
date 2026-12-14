@@ -141,6 +141,7 @@ func _build_environment(night: float) -> void:
 	sky_mat.sun_angle_max = 30.0
 	sky.sky_material = sky_mat
 	env.sky = sky
+	horizon_color = sky_mat.sky_horizon_color
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = lerpf(0.65, 0.25, night)
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -172,12 +173,67 @@ func _build_environment(night: float) -> void:
 	sun.shadow_enabled = Quality.shadows()
 	sun.directional_shadow_max_distance = 400.0
 	add_child(sun)
+	_premium_sky(night, elev, dusk)
 	if night > 0.6:
 		var moon := DirectionalLight3D.new()
 		moon.rotation_degrees = Vector3(-50, 30, 0)
 		moon.light_energy = 0.12
 		moon.light_color = Color(0.6, 0.7, 1.0)
 		add_child(moon)
+
+
+## SkyCadet 2.0: a physically based sky (atmosphere scattering, sun disc, drifting cumulus
+## and cirrus, stars at night; shaders/sky.gdshader, forked from RotorCadet) on Medium and
+## above. Lite keeps the simple gradient sky. Pure code: no download needed.
+var premium_sky: ShaderMaterial
+var horizon_color := Color(0.68, 0.8, 0.95)
+
+
+func _premium_sky(night: float, elev: float, dusk: float) -> void:
+	if Quality.full() < 1:
+		return
+	premium_sky = ShaderMaterial.new()
+	premium_sky.shader = load("res://shaders/sky.gdshader")
+	var cn := NoiseTexture2D.new()
+	var nz := FastNoiseLite.new()
+	nz.noise_type = FastNoiseLite.TYPE_PERLIN
+	nz.frequency = 0.008
+	nz.fractal_type = FastNoiseLite.FRACTAL_FBM
+	nz.fractal_octaves = 5
+	nz.seed = 3
+	cn.noise = nz
+	cn.width = 512
+	cn.height = 512
+	cn.seamless = true
+	cn.normalize = true
+	cn.generate_mipmaps = true
+	premium_sky.set_shader_parameter("cloud_noise", cn)
+	# The real sun path (below the horizon at night), from the same clock as the light.
+	var az := deg_to_rad(160.0 - (time_h - 12.0) * 12.0)
+	var el := deg_to_rad(elev if night < 0.999 else minf(elev, -12.0))
+	var to_sun := Vector3(sin(az) * cos(el), sin(el), cos(az) * cos(el)).normalized()
+	premium_sky.set_shader_parameter("sun_dir", to_sun)
+	premium_sky.set_shader_parameter("coverage", 0.3 if visibility_m > 9000.0 else 0.6)
+	premium_sky.set_shader_parameter("cirrus", 0.55)
+	premium_sky.set_shader_parameter("stars", clampf((night - 0.6) * 2.5, 0.0, 1.0))
+	premium_sky.set_shader_parameter("exposure", 0.42)
+	premium_sky.set_shader_parameter("ground_col", Color(0.16, 0.2, 0.14))
+	premium_sky.set_shader_parameter("haze", 1.0 if visibility_m > 15000.0 else 2.2)
+	env.sky.sky_material = premium_sky
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_128 if Quality.full() <= 2 else Sky.RADIANCE_SIZE_256
+	env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	# Haze in the distance takes the colour of the sky at the horizon.
+	horizon_color = Color(0.72, 0.8, 0.9).lerp(Color(0.05, 0.06, 0.1), night).lerp(Color(0.95, 0.62, 0.42), dusk * 0.7)
+	env.fog_light_color = horizon_color
+	premium_sky.set_shader_parameter("horizon_haze", horizon_color)
+	premium_sky.set_shader_parameter("horizon_mix", 0.75 * (1.0 - night))
+	env.fog_sky_affect = 0.0 if visibility_m > 10000.0 else 0.6
+
+
+## Cloud cover from the weather (0 clear .. 1 overcast), set by the cloud layer.
+func set_sky_cover(c: float) -> void:
+	if premium_sky:
+		premium_sky.set_shader_parameter("coverage", clampf(0.3 + c * 0.6, 0.0, 0.95))
 
 
 func _terrain_color(h: float, x: float, z: float, coast := false) -> Color:
@@ -265,6 +321,13 @@ func ground_material(fields: bool, stripes: float, tint := Color.WHITE, bias := 
 	sm.set_shader_parameter("bias", bias)
 	sm.set_shader_parameter("stripes", stripes)
 	sm.set_shader_parameter("tint", tint)
+	# SkyCadet 2.0: photo-scanned ground layers when the Core art pack is on the phone.
+	var la = Art.resource(Art.GROUND_ALBEDO)
+	if la is TextureLayered:
+		sm.set_shader_parameter("use_art", true)
+		sm.set_shader_parameter("layer_albedo", la)
+		sm.set_shader_parameter("layer_nrah", Art.resource(Art.GROUND_NRAH))
+		sm.set_shader_parameter("detail", Quality.full())
 	return sm
 
 

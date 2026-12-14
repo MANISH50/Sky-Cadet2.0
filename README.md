@@ -7,8 +7,18 @@ You learn and fly the **real-world procedures** of a twin-jet airliner (the fict
 cockpit flows, checklists, ATC clearances, engine start, taxi, V-speeds, rotation, flap and gear
 schedules, autopilot, ILS approaches and landings.
 
-Everything (aircraft, airports, terrain, instruments, sounds) is procedurally generated, so there
-are no third-party assets.
+The code draws everything it needs, so the game always works offline. The premium art (CC0 textures and our own Blender models) comes as optional downloadable packs; see the next section.
+
+## Premium graphics, part 1: the look test (2.0 P1)
+The first step of the premium redesign. The flying, lessons, missions and scores are unchanged; only the look is new, and only when the art is on the phone.
+
+- **Art comes as a download, not in the APK.** The APK stays about 25 MB. On first launch (or from **Downloads** in the menu) the game fetches the **Core art** pack: Standard (smaller) or HD. Downloads resume after a dropped connection, are checked with SHA-256, and can be removed again. Without the pack, or offline, the game draws its classic built-in look.
+- **The SC-320, rebuilt.** A detailed model made by our own Blender script (`tools/blender/airliner.py`): smooth fuselage with a belly fairing, cabin windows and doors, swept wings with winglets and flap-track fairings, engines with spinning fan blades, a tilted fin with the airline title, and gear with tyres. Its flaps, ailerons, spoilers, elevators, rudder, reversers and gear move exactly as before. Paint has baked ambient occlusion and a clear coat on High and Ultra.
+- **A new sky.** Real sun position for the time of day, layered cumulus and cirrus, a soft horizon haze, sunset colours and stars at night.
+- **Photo-scanned ground.** Grass, crops, soil, forest floor, rock, cliff, gravel and sand textures (CC0 from Poly Haven and ambientCG) laid over the same terrain. The farmland no longer forms one big chessboard: the fields turn and stretch from area to area. The terrain heights the wheels use are identical.
+- **Four graphics levels:** Lite, Medium, High and Ultra. The game picks one from a short check of your phone; change it in **Settings**, together with 30 or 60 fps.
+
+Not in this step yet: the 3D cockpit (the cockpit view still uses today's instrument panel), detailed airports, night city lights, the other three planes and the new weather effects. They follow in P2 to P4 (see `CLAUDE.md`).
 
 ## What's in the game
 

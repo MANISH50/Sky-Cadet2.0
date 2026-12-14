@@ -76,10 +76,150 @@ func _ready() -> void:
 	_build_engines()
 	_build_gear()
 	_build_lights()
+	_use_premium_model()
 	if not parked:
 		_build_cockpit_interior()
 	else:
 		transform = transform  # keep placement given by the airport
+
+
+# ===================================================================== premium model
+## SkyCadet 2.0: when the art pack is on the phone, the detailed model from
+## tools/blender/airliner.py replaces the built-in shapes. Its moving parts are moved onto
+## the same hinge nodes the built-in model uses, so update_from() animates them unchanged;
+## lights, the cockpit and the airline titles stay as they are. Without the pack (or with
+## SC2_NO_ART=1) nothing changes.
+var premium := false
+
+
+func _use_premium_model() -> void:
+	var inst := Art.model(str(_vis("model", "")))
+	if inst == null:
+		return
+	premium = true
+	# Hide the built-in exterior (the cockpit interior is built later and stays).
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visible = false
+	add_child(inst)
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		var ext := String(m3.name).begins_with("ext_") or (m3.get_parent() != null and String(m3.get_parent().name).begins_with("ext_"))
+		m3.layers = 1 if parked or not ext else LAYER_EXTERIOR
+		for si in m3.mesh.get_surface_count():
+			var old := m3.mesh.surface_get_material(si)
+			m3.set_surface_override_material(si, _premium_material(old.resource_name if old else "", old))
+	# Moving parts onto the built-in hinges (same index order: left side first).
+	for i in _wings.size():
+		_adopt(inst, "Wing_%d" % i, _wings[i][0])
+		_wings[i][2] = (_wings[i][0] as Node3D).rotation.z
+	for i in _flaps.size():
+		_adopt(inst, "Flap_%d" % i, _flaps[i])
+	for i in _ailerons.size():
+		_adopt(inst, "Aileron_%d" % i, _ailerons[i])
+	for i in _spoilers.size():
+		_adopt(inst, "Spoiler_%d" % i, _spoilers[i])
+	for i in _elevators.size():
+		_adopt(inst, "Elevator_%d" % i, _elevators[i])
+	if _rudder:
+		_adopt(inst, "Rudder", _rudder)
+	for i in _fans.size():
+		_adopt(inst, "Fan_%d" % i, _fans[i])
+	for i in _gear.size():
+		_adopt(inst, "Gear_%d" % i, _gear[i])
+	for i in _axles.size():
+		_adopt(inst, "Axle_%d" % i, _axles[i][0])
+		_axles[i][2] = (_axles[i][0] as Node3D).position.y
+	for i in _reversers.size():
+		var rv := inst.find_child("Reverser_%d" % i, true, false) as Node3D
+		if rv:
+			var holder := MeshInstance3D.new()   # update_from() shows/hides this
+			rv.get_parent().add_child(holder)
+			holder.transform = rv.transform
+			rv.get_parent().remove_child(rv)
+			holder.add_child(rv)
+			rv.transform = Transform3D.IDENTITY
+			holder.visible = false
+			_reversers[i] = holder
+
+
+## Moves a model pivot's contents onto a built-in hinge: the hinge takes the pivot's place
+## (so it turns about the model's own hinge line), the parts keep their look.
+func _adopt(inst: Node3D, pivot_name: String, hinge: Node3D) -> void:
+	var piv := inst.find_child(pivot_name, true, false) as Node3D
+	if piv == null or hinge == null:
+		return
+	var parent_g := (hinge.get_parent() as Node3D).global_transform
+	hinge.transform = parent_g.affine_inverse() * piv.global_transform
+	for c in piv.get_children():
+		if c is Node3D and not _is_pivot_name(String(c.name)):
+			var xf := (c as Node3D).transform
+			piv.remove_child(c)
+			hinge.add_child(c)
+			(c as Node3D).transform = xf
+
+
+## Pivots are adopted on their own (a flap inside the wing frame moves to its own hinge).
+static func _is_pivot_name(n: String) -> bool:
+	for p in ["Flap_", "Aileron_", "Spoiler_", "Elevator_", "Fan_", "Axle_", "Reverser_"]:
+		if n.begins_with(p):
+			return true
+	return false
+
+
+## The look of each model material (by name prefix); the baked shading map stays.
+func _premium_material(name: String, old: Material) -> Material:
+	var n := name.to_lower()
+	var tex: Texture2D = (old as BaseMaterial3D).albedo_texture if old is BaseMaterial3D else null
+	var m := StandardMaterial3D.new()
+	m.roughness = 0.4
+	if n.begins_with("paint"):
+		m.albedo_color = Color(0.95, 0.96, 0.98)
+		m.roughness = 0.28
+		m.clearcoat_enabled = Quality.full() >= 2
+		m.clearcoat = 0.5
+		m.clearcoat_roughness = 0.15
+	elif n.begins_with("livery"):
+		m.albedo_color = livery.color
+		m.roughness = 0.3
+		m.clearcoat_enabled = Quality.full() >= 2
+		m.clearcoat = 0.5
+	elif n.begins_with("grey"):
+		m.albedo_color = Color(0.7, 0.72, 0.75)
+		m.roughness = 0.45
+		m.metallic = 0.1
+	elif n.begins_with("metal"):
+		m.albedo_color = Color(0.72, 0.73, 0.75)
+		m.metallic = 0.9
+		m.roughness = 0.28
+	elif n.begins_with("window"):
+		return _cabin_window_mat()
+	elif n.begins_with("glass"):
+		m.albedo_color = Color(0.04, 0.05, 0.06)
+		m.metallic = 0.4
+		m.roughness = 0.05
+	elif n.begins_with("rubber"):
+		m.albedo_color = Color(0.04, 0.04, 0.04)
+		m.roughness = 0.9
+	else:
+		m.albedo_color = Color(0.08, 0.08, 0.09)
+		m.roughness = 0.5
+		m.metallic = 0.4
+	if tex != null and (n.begins_with("paint") or n.begins_with("livery") or n.begins_with("grey")):
+		m.albedo_texture = tex
+	return m
+
+
+## Cabin windows: dark glass by day; they glow with the cabin lights (same as the built-in).
+func _cabin_window_mat() -> StandardMaterial3D:
+	var m := _mat(Color(0.05, 0.06, 0.08), 0.12, 0.3)
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.85, 0.55)
+	m.emission_energy_multiplier = 0.0
+	_window_mats.append(m)
+	return m
+
+
+var _window_mats: Array[StandardMaterial3D] = []
 
 
 func _mesh(mesh: Mesh, mat: Material, pos: Vector3, rot_deg := Vector3.ZERO, parent: Node3D = self, layer := 1) -> MeshInstance3D:
@@ -807,6 +947,8 @@ func update_from(fm: FlightModel, sys: AircraftSystems, dt: float) -> void:
 		ll.light_energy = (8.0 + 10.0 * night) if (powered and sys.landing_lights) else 0.0
 	_taxi.light_energy = 5.0 if (powered and sys.taxi_lights and fm.gear_pos > 0.9) else 0.0
 	_cabin_mat.emission_energy_multiplier = 1.2 if powered else 0.0
+	for wm in _window_mats:
+		wm.emission_energy_multiplier = (0.25 + 1.6 * night) if powered else 0.0
 	for m in _screen_mats:
 		m.emission_energy_multiplier = (1.0 + night * 1.5) if powered else 0.0
 	if _flood:

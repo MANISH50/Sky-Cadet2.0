@@ -20,6 +20,11 @@ func _ready() -> void:
 		await _perf()
 		get_tree().quit()
 		return
+	if only == "premium":
+		# SkyCadet 2.0 look test: the same views with and without the art packs.
+		await _premium_shots(OS.get_environment("PREMIUM_ONLY"))
+		get_tree().quit()
+		return
 	if only == "" or only == "v1":
 		await _menu()
 		await _scenario("gate_cockpit", {"mode": "lesson", "id": "L2_start"}, "COCKPIT", func(f): f.ui.open_panel("overhead"))
@@ -903,3 +908,21 @@ func _v48_shots(pick := "", tag := "") -> void:
 		await _scenario("v48%s_outside_T72" % tag, {"mode": "free", "id": "free", "start": "final", "aircraft": "SC-T72"}, "WIDE", func(f): _quiet(f), 1.5)
 		await _scenario("v48%s_night_320" % tag, {"mode": "free", "id": "free", "start": "final", "time": "night", "aircraft": "SC-320"}, "COCKPIT", func(f): _quiet(f), 1.5)
 		await _scenario("v48%s_night_T72" % tag, {"mode": "free", "id": "free", "start": "final", "time": "night", "aircraft": "SC-T72"}, "COCKPIT", func(f): _quiet(f), 1.5)
+
+
+# ============================================================ SkyCadet 2.0 look test
+func _premium_shots(only: String) -> void:
+	var list := [
+		["p_climb_wide", {"mode": "free", "id": "free", "start": "airborne_climb"}, "WIDE"],
+		["p_cruise_orbit", {"mode": "free", "id": "free", "start": "airborne_level"}, "ORBIT"],
+		["p_final_orbit", {"mode": "free", "id": "free", "start": "final"}, "ORBIT"],
+		["p_runway_wide", {"mode": "free", "id": "free", "start": "runway"}, "WIDE"],
+		["p_final_cockpit", {"mode": "free", "id": "free", "start": "final"}, "COCKPIT"],
+		["p_sunset_orbit", {"mode": "free", "id": "free", "start": "airborne_level", "time": "sunset"}, "ORBIT"],
+		["p_night_orbit", {"mode": "free", "id": "free", "start": "airborne_level", "time": "night"}, "ORBIT"],
+		["p_rain_wide", {"mode": "free", "id": "free", "start": "final", "weather": "rain"}, "WIDE"],
+	]
+	for s in list:
+		if only != "" and not only.split(",").has(str(s[0]).trim_prefix("p_")):
+			continue
+		await _scenario(s[0], s[1], s[2], func(f): _quiet(f), 1.5)

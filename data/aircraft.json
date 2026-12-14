@@ -10,7 +10,7 @@
    "limits": {"vmo_kt": 350, "gear_kt": 250, "flaps_kt": [350, 230, 215, 200, 185]},
    "handling": {"pitch_rate": 4.5, "roll_rate": 16, "pitch_lag": 3.0, "roll_lag": 2.5},
    "engines": {"kind": "jet", "speed_lapse": 0.0022, "spool": 1.0, "fuel_flow": 1.0},
-   "visual": {"scale": 1.0, "wing": "low", "engines": "wing", "tail": "normal", "main_wheels": 4},
+   "visual": {"scale": 1.0, "wing": "low", "engines": "wing", "tail": "normal", "main_wheels": 4, "model": "res://dlc/core/sc320/sc320.gltf"},
    "ui_theme": {"name": "Standard", "panel": [0.08, 0.09, 0.11], "accent": [0.2, 0.9, 1.0], "dials": false, "eicas": false, "font_scale": 1.0},
    "flight_deck": {"control": "sidestick", "alert_page": "ECAM", "glare_el": -13.5, "top_el": 15, "post_az": 22, "pillar_az": [-42, 78], "side_win": [-18, 10, -100], "frame_w": 0.04, "frame": [0.17, 0.18, 0.2], "glare": [0.11, 0.12, 0.14], "panel": [0.24, 0.28, 0.32], "corners": false, "mask": false, "thrust_name": "THRUST", "thrust_labels": ["IDLE", "CL", "FLX", "TOGA"], "retard": true, "strobe": "double"},
    "sound": {"whine": 1.0, "fan": 1.0, "vol": 1.0, "beat": 0.0}
