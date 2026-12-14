@@ -41,6 +41,9 @@ func _obey(sess: Dictionary, maxt: float) -> void:
 	var t0 := Time.get_ticks_msec()
 	var tag := "%s %s plane=%s" % [sess.mode, sess.id, GameState.settings.aircraft]
 	print("PLAY ", tag)
+	if sess.mode == "lesson" and GameState.lesson_by_id(str(sess.id)).is_empty():
+		print("RESULT FAIL | %s: no lesson with this id (use the full id, e.g. L4_takeoff)" % tag)
+		return
 	var f = await _spawn(sess)
 	print("  actual plane=", f.spec.get("id"), " ui_ctrls=", f.ui.controls.size())
 	f.set_physics_process(false)

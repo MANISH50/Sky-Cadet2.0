@@ -88,7 +88,7 @@ The harnesses play like an obedient beginner and print one `RESULT OK|FAIL | …
 
 ## Data and conventions
 - **Missions:** M1_first_revenue … M10_low_cloud.
-- **Lessons:** L1–L8, S1–S8, E1–E4.
+- **Lessons:** L1–L8, S1–S8, E1–E4. The harness needs the full ids from `data/lessons.json` (`L4_takeoff`, `S4_speed`, `E2_goaround` …); a short id now prints `RESULT FAIL`.
 - **Planes:** SC-320 (free), SC-T72, SC-190, SC-350.
 - **Free version:** L1–L4, M1, the SC-320, day and clear weather, plus the daily challenge. Everything else needs Full Pilot.
 - **Data files:**
