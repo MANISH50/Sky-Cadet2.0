@@ -1,0 +1,141 @@
+name: SkyCadet 2.0 - test and build Android
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.3"
+  PROJECT_DIR: .
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import project
+        run: godot --headless --path "$PROJECT_DIR" --import || true
+      - name: Run tests
+        run: godot --headless --path "$PROJECT_DIR" res://tests/run_tests.tscn
+
+  android:
+    needs: test
+    runs-on: ubuntu-22.04
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the image's export templates and editor settings
+        run: |
+          if [ "$HOME" != "/root" ]; then
+            mkdir -p "$HOME/.local/share/godot" "$HOME/.config"
+            cp -r /root/.local/share/godot/export_templates "$HOME/.local/share/godot/" || true
+            cp -r /root/.config/godot "$HOME/.config/" || true
+          fi
+      - name: Create a debug keystore
+        run: keytool -genkeypair -v -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Export debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          cd "$PROJECT_DIR"
+          mkdir -p export
+          godot --headless --import || true
+          godot --headless --export-debug "Android" export/SkyCadet2-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkyCadet2-debug-apk
+          path: ${{ env.PROJECT_DIR }}/export/SkyCadet2-debug.apk
+
+  # Google Play build: a signed AAB with Google Play Billing (Full Pilot unlock).
+  # Signing uses these repository secrets (Settings > Secrets and variables > Actions):
+  #   SKYCADET2_KEYSTORE_BASE64  base64 of your upload keystore (.jks / .keystore)
+  #   SKYCADET2_KEY_ALIAS        key alias inside it
+  #   SKYCADET2_KEY_PASSWORD     password (Godot uses one password for store and key)
+  # Without them the AAB is signed with a throwaway key: fine to check the build,
+  # NOT for uploading to Google Play.
+  # Builds the Google Play Billing plugin .aar files from the tagged source
+  # (github.com/godot-sdk-integrations/godot-google-play-billing, MIT).
+  billing-plugin:
+    runs-on: ubuntu-22.04
+    env:
+      BILLING_PLUGIN_TAG: "2.0.0"
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build the plugin
+        run: |
+          set -e
+          git clone --depth 1 --branch "$BILLING_PLUGIN_TAG" https://github.com/godot-sdk-integrations/godot-google-play-billing.git plugin
+          cd plugin
+          chmod +x gradlew
+          ./gradlew --no-daemon assemble
+          ls -lR addons/GodotGooglePlayBilling/bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: billing-plugin-aar
+          path: plugin/addons/GodotGooglePlayBilling/bin
+          retention-days: 3
+
+  play-release:
+    needs: [test, billing-plugin]
+    runs-on: ubuntu-22.04
+    container:
+      image: barichello/godot-ci:4.3
+    env:
+      KEYSTORE_B64: ${{ secrets.SKYCADET2_KEYSTORE_BASE64 }}
+      KEY_ALIAS: ${{ secrets.SKYCADET2_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.SKYCADET2_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the image's export templates and editor settings
+        run: |
+          if [ "$HOME" != "/root" ]; then
+            mkdir -p "$HOME/.local/share/godot" "$HOME/.config"
+            cp -r /root/.local/share/godot/export_templates "$HOME/.local/share/godot/" || true
+            cp -r /root/.config/godot "$HOME/.config/" || true
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: billing-plugin-aar
+          path: ${{ env.PROJECT_DIR }}/addons/GodotGooglePlayBilling/bin
+      - name: Check the billing plugin binaries
+        run: ls -lR "$PROJECT_DIR/addons/GodotGooglePlayBilling/bin"
+      - name: Prepare the signing key
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/upload.keystore"
+            echo "KS_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KS_PASS=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "AAB_NAME=SkyCadet2-play.aab" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No SKYCADET2_KEYSTORE_BASE64 secret: signing with a throwaway key (not uploadable to Google Play)."
+            keytool -genkeypair -keystore "$GITHUB_WORKSPACE/upload.keystore" -storepass throwaway -alias throwaway -keypass throwaway -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SkyCadet test,O=SkyCadet,C=US"
+            echo "KS_ALIAS=throwaway" >> "$GITHUB_ENV"
+            echo "KS_PASS=throwaway" >> "$GITHUB_ENV"
+            echo "AAB_NAME=SkyCadet2-play-TEST-SIGNED.aab" >> "$GITHUB_ENV"
+          fi
+      - name: Export signed release AAB
+        run: |
+          set -e
+          cd "$PROJECT_DIR"
+          # Google Play needs a higher version code on every upload: use the run number.
+          sed -i "/^\[preset.1.options\]/,\$ s/^version\/code=.*/version\/code=${{ github.run_number }}/" export_presets.cfg
+          mkdir -p export
+          godot --headless --import || true
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$GITHUB_WORKSPACE/upload.keystore" \
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KS_ALIAS" \
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KS_PASS" \
+            godot --headless --install-android-build-template --export-release "Android Play" "export/$AAB_NAME"
+          ls -l export
+          test -s "export/$AAB_NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkyCadet2-play-aab
+          path: ${{ env.PROJECT_DIR }}/export/*.aab

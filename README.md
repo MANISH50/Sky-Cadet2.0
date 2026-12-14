@@ -1,4 +1,6 @@
-# SkyCadet Flight Academy
+# SkyCadet 2.0
+
+The premium-graphics edition of SkyCadet, a beginner-friendly Android airliner flight sim. It is a separate app (package `com.skycadet.premium`) that started from SkyCadet v4.13; the original SkyCadet stays unchanged in `MANISH50/SecretVaultApp`. The flying, lessons and missions are the same; the graphics are being rebuilt with real art (see the roadmap in `CLAUDE.md`). The version sections below are inherited from SkyCadet.
 
 A cockpit-first airliner flight simulator for Android, built with **Godot 4.3** (GDScript).
 You learn and fly the **real-world procedures** of a twin-jet airliner (the fictional SC-320):
@@ -433,7 +435,7 @@ Lessons are data: each step has instructor text, the control to highlight and a 
 
 ## Running
 1. Install [Godot 4.3](https://godotengine.org/download) (standard build).
-2. Open `Games/SkyCadet/project.godot` and press Play. On desktop the mouse acts as one finger.
+2. Open `project.godot` and press Play. On desktop the mouse acts as one finger.
 
 ## Free version and Full Pilot (v4.11)
 SkyCadet is free to download. The **free tier** covers:
@@ -442,7 +444,7 @@ SkyCadet is free to download. The **free tier** covers:
 - the SC-320;
 - free flight by day in clear weather.
 
-A one-time in-app purchase, **Full Pilot** (product id `full_pilot`), unlocks everything else:
+A one-time in-app purchase, **Full Pilot** (product id `full_pilot_2`), unlocks everything else:
 - all lessons, missions and challenges;
 - every plane;
 - sunset/night, rain, low cloud and crosswind.
@@ -464,15 +466,15 @@ The daily challenge stays free. Locked cards show **★ FULL PILOT** and open th
    `keytool -genkeypair -v -keystore skycadet-upload.keystore -alias skycadet -keyalg RSA -keysize 2048 -validity 10000`.
    Use the same password for the store and the key, because Godot takes one password.
 3. Add these GitHub repository secrets (Settings → Secrets and variables → Actions):
-   - `SKYCADET_KEYSTORE_BASE64`: the output of `base64 -w0 skycadet-upload.keystore`;
-   - `SKYCADET_KEY_ALIAS`: e.g. `skycadet`;
-   - `SKYCADET_KEY_PASSWORD`.
+   - `SKYCADET2_KEYSTORE_BASE64`: the output of `base64 -w0 skycadet-upload.keystore`;
+   - `SKYCADET2_KEY_ALIAS`: e.g. `skycadet`;
+   - `SKYCADET2_KEY_PASSWORD`.
 
-   Push again. The **SkyCadet-play-aab** artifact is now `SkyCadet-play.aab`. Without the secrets you get `SkyCadet-play-TEST-SIGNED.aab`, which Play will not accept.
+   Push again. The **SkyCadet2-play-aab** artifact is now `SkyCadet2-play.aab`. Without the secrets you get `SkyCadet2-play-TEST-SIGNED.aab`, which Play will not accept.
 4. In Play Console:
-   1. Create the app, package `com.skycadet.flightacademy`, and opt in to Play App Signing.
+   1. Create the app, package `com.skycadet.premium`, and opt in to Play App Signing.
    2. Upload the AAB to **Internal testing**. An app must have one upload before you can add products.
-   3. Under Monetize → In-app products, create `full_pilot`, set its price and activate it.
+   3. Under Monetize → In-app products, create `full_pilot_2`, set its price and activate it.
 5. Add yourself as a **license tester** (Settings → License testing) to test purchases for free. Install the app from the internal-testing link, not the debug APK. Billing only works on apps installed from Play.
 6. Before production, fill in:
    - the store listing (screenshots: `tests/screenshots.tscn`);
@@ -569,9 +571,9 @@ up the Android SDK, a JDK 17 and a debug keystore in Editor Settings → Export 
 ([guide](https://docs.godotengine.org/en/4.3/tutorials/export/exporting_for_android.html)).
 Then Project → Export → **Android** → Export Project (`export/SkyCadet.apk`).
 
-**From GitHub Actions:** the workflow `.github/workflows/skycadet-android.yml` runs the tests
-and builds a debug APK (**SkyCadet-debug-apk**), which you can download from the run's artifacts. The
-`play-release` job builds the billing plugin from source and the signed Google Play AAB (**SkyCadet-play-aab**, preset "Android Play",
+**From GitHub Actions:** the workflow `.github/workflows/skycadet2-android.yml` runs the tests
+and builds a debug APK (**SkyCadet2-debug-apk**), which you can download from the run's artifacts. The
+`play-release` job builds the billing plugin from source and the signed Google Play AAB (**SkyCadet2-play-aab**, preset "Android Play",
 gradle build with the billing plugin; see above).
 
 ## Tests

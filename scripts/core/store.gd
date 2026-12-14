@@ -16,7 +16,7 @@ extends Node
 signal changed            # owned / price / busy state changed: redraw the shop
 signal message(text: String)
 
-const PRODUCT_ID := "full_pilot"
+const PRODUCT_ID := "full_pilot_2"
 const PLUGIN := "GodotGooglePlayBilling"
 const RC_OK := 0
 const USER_CANCELED := 1

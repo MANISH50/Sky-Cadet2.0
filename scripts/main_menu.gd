@@ -121,7 +121,7 @@ func _build_ui() -> void:
 	left.add_theme_constant_override("separation", 14)
 	hb.add_child(left)
 	var title := Label.new()
-	title.text = "SKYCADET"
+	title.text = "SKYCADET 2.0"
 	title.add_theme_font_size_override("font_size", 84)
 	title.add_theme_color_override("font_color", Color.WHITE)
 	title.add_theme_constant_override("outline_size", 10)

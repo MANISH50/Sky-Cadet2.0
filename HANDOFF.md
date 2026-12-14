@@ -10,7 +10,7 @@ SkyCadet is an Android airliner flight sim for beginners:
 
 **Delivery:**
 - Push to branch `ccr-bf2da875-ax0l4b`.
-- The GitHub Action `.github/workflows/skycadet-android.yml` runs the full test suite, then builds the APK. The artifact is called `SkyCadet-debug-apk`.
+- The GitHub Action `.github/workflows/skycadet2-android.yml` runs the full test suite, then builds the APK. The artifact is called `SkyCadet2-debug-apk`.
 
 ## Where things are
 | Area | Files |
@@ -43,7 +43,7 @@ There are four planes:
 ## How to run things locally
 ```
 G=<path to Godot_v4.3-stable_linux.x86_64>
-cd Games/SkyCadet
+cd /path/to/sky-cadet2.0
 $G --headless --import --path .                                   # needed after adding a new class_name
 $G --headless --path . res://tests/check_scripts.tscn              # compile check
 ONLY=test_a,test_b $G --headless --path . res://tests/run_tests.tscn > log 2>&1   # selected tests
