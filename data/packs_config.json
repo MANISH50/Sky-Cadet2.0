@@ -1,0 +1,5 @@
+{
+  "about": "Where the app downloads its art packs. Debug builds use the dev channel, Play builds the stable one.",
+  "base_url_dev": "https://github.com/MANISH50/Sky-Cadet2.0/releases/download/skycadet2-packs-dev/",
+  "base_url_stable": "https://github.com/MANISH50/Sky-Cadet2.0/releases/download/skycadet2-packs/"
+}

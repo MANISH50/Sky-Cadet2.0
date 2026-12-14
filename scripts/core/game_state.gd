@@ -52,7 +52,9 @@ var settings := {
 	"show_guidance": true,      # green taxi chevrons
 	"flight_guidance": true,    # flight director bars + sky-path hoops
 	"assist": 0,                # 0 Beginner, 1 Normal, 2 Pro
-	"quality": 1,               # 0 Low, 1 Medium, 2 High
+	"quality": -1,              # 0 Lite, 1 Medium, 2 High, 3 Ultra; -1 = not chosen yet (Graphics guesses)
+	"art_variant": "",          # downloaded art: "" automatic, "sd" Standard, "hd" HD
+	"fps60": true,              # frame cap: 60 (true) or 30 frames per second
 	"haptics": true,
 	"coach": true,              # step-by-step help in every mode
 	"hand_hints": true,         # animated hand shows what to press
@@ -60,7 +62,7 @@ var settings := {
 	"traffic_labels": true,     # name + distance tags on other aircraft and vehicles
 }
 const ASSIST_NAMES := ["Beginner", "Normal", "Pro"]
-const QUALITY_NAMES := ["Low", "Medium", "High"]
+const QUALITY_NAMES := ["Lite", "Medium", "High", "Ultra"]
 const BADGES := {
 	"first_solo": {"title": "First Solo", "desc": "Land any flight by yourself."},
 	"first_pax": {"title": "Revenue Pilot", "desc": "Complete a passenger flight."},
@@ -147,6 +149,20 @@ func plane_unlocked(id: String) -> bool:
 
 func plane_unlock_text(id: String) -> String:
 	return str(aircraft_spec(id).get("unlock", {}).get("text", ""))
+
+
+static func _read_json(path: String):
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return null
+	return JSON.parse_string(f.get_as_text())
+
+
+func set_setting(key: String, value) -> void:
+	settings[key] = value
+	save_progress()
 
 
 func load_progress() -> void:

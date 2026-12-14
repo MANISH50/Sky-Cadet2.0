@@ -18,6 +18,8 @@ general/text_to_speech=true
 
 GameState="*res://scripts/core/game_state.gd"
 Store="*res://scripts/core/store.gd"
+Graphics="*res://scripts/render/graphics.gd"
+Packs="*res://scripts/core/packs.gd"
 
 [display]
 

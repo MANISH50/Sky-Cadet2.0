@@ -5,6 +5,7 @@ extends Node
 
 var failures := 0
 var passes := 0
+const DT := 1.0 / 60.0
 
 
 func check(cond: bool, name: String, detail := "") -> void:
@@ -59,6 +60,10 @@ func _ready() -> void:
 	test_ils_geometry()
 	test_badges()
 	test_beginner_assists()
+	test_graphics_levels()
+	test_no_scripts_guard()
+	await test_pack_job()
+	await test_packs_flow()
 	await test_full_flight_scene()
 	GameState.settings.quality = 0
 	await test_full_flight_scene()
@@ -2063,11 +2068,11 @@ func test_full_pilot() -> void:
 	check(menu._content.find_child("Buy", true, false) == null, "the page then says thank you instead of BUY")
 	# Google Play answers (simulated): a purchase, a refund, a cancel.
 	GameState.progress.full_pilot = false
-	Store._on_purchases({"response_code": 0, "result_array": [{"product_ids": ["full_pilot"], "purchase_state": 1, "is_acknowledged": true, "purchase_token": "t"}]}, false)
+	Store._on_purchases({"response_code": 0, "result_array": [{"product_ids": [Store.PRODUCT_ID], "purchase_state": 1, "is_acknowledged": true, "purchase_token": "t"}]}, false)
 	check(GameState.full_pilot, "a completed Google Play purchase unlocks Full Pilot")
 	Store._on_purchases({"response_code": 0, "result_array": []}, true)
 	check(not GameState.full_pilot, "Google Play no longer lists it (refunded): locked again")
-	Store._on_purchases({"response_code": 0, "result_array": [{"product_ids": ["full_pilot"], "purchase_state": 2, "is_acknowledged": false, "purchase_token": "t"}]}, false)
+	Store._on_purchases({"response_code": 0, "result_array": [{"product_ids": [Store.PRODUCT_ID], "purchase_state": 2, "is_acknowledged": false, "purchase_token": "t"}]}, false)
 	check(not GameState.full_pilot and Store.status.contains("pending"), "a pending payment does not unlock yet")
 	Store._on_purchases({"response_code": 1}, false)
 	check(not GameState.full_pilot and Store.status.contains("cancelled"), "cancelling the purchase changes nothing")
@@ -2390,3 +2395,214 @@ func FlightScene_classify(reason: String) -> String:
 	var scr: Script = load("res://scripts/flight.gd")
 	return scr.classify_crash(reason)
 
+
+# ------------------------------------------------------------------ SkyCadet 2.0: graphics levels and art packs
+
+func test_graphics_levels() -> void:
+	check(Graphics.level_for_gpu("Adreno (TM) 740", "Android") == 3, "Adreno 740 guesses Ultra")
+	check(Graphics.level_for_gpu("Adreno (TM) 650", "Android") == 2, "Adreno 650 guesses High")
+	check(Graphics.level_for_gpu("Mali-G52 MC2", "Android") == 1, "Mali-G52 guesses Medium")
+	check(Graphics.level_for_gpu("PowerVR Rogue GE8320", "Android") == 0, "PowerVR guesses Lite")
+	check(Graphics.level_for_gpu("llvmpipe (LLVM 15)", "Linux") == 2, "software rendering guesses High")
+	var mk := func(gpu_ms: float, frame_ms: float) -> Array:
+		var s: Array = []
+		for i in 100:
+			s.append([frame_ms, (60.0 if i < 20 else gpu_ms), 3.0])
+		return s
+	check(Graphics.pick_level(mk.call(8.0, 16.0), 3) == 3, "fast phone: Ultra")
+	check(Graphics.pick_level(mk.call(15.0, 16.0), 3) == 2, "mid-range phone: High")
+	check(Graphics.pick_level(mk.call(25.0, 33.0), 3) == 1, "slower phone: Medium")
+	check(Graphics.pick_level(mk.call(40.0, 50.0), 3) == 0, "slow phone: Lite")
+	check(Graphics.pick_level(mk.call(8.0, 16.0), 1) == 2, "never more than one level above the chip guess")
+	check(Graphics.pick_level(mk.call(0.0, 25.0), 3) == 1, "no GPU timing: uses the frame time")
+	check(Graphics.pick_level([], 2) == 2, "too few frames: keeps the guess")
+
+
+func test_no_scripts_guard() -> void:
+	var root := Node3D.new()
+	var child := MeshInstance3D.new()
+	root.add_child(child)
+	check(Art.no_scripts(root), "a plain model passes")
+	var s := GDScript.new()
+	s.source_code = "extends MeshInstance3D\n"
+	s.reload()
+	child.set_script(s)
+	check(not Art.no_scripts(root), "a model with a script is refused")
+	root.free()
+
+
+# ------------------------------------------------------------------ packs
+
+func _blob(n: int, seed_v: int) -> PackedByteArray:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v
+	var b := PackedByteArray()
+	b.resize(n)
+	for i in n:
+		b[i] = rng.randi() & 255
+	return b
+
+
+func _sha(b: PackedByteArray) -> String:
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	h.update(b)
+	return h.finish().hex_encode()
+
+
+func _pump(srv: HttpTestServer, done: Callable, secs := 20.0) -> void:
+	var t0 := Time.get_ticks_msec()
+	while not done.call() and Time.get_ticks_msec() - t0 < secs * 1000.0:
+		srv.poll()
+		OS.delay_msec(1)
+
+
+func _job(srv: HttpTestServer, path: String, file: String, data: PackedByteArray) -> PackJob:
+	var j := PackJob.new()
+	j.path = file
+	j.expect_bytes = data.size()
+	j.expect_sha = _sha(data)
+	j.start(srv.url(path))
+	_pump(srv, func() -> bool:
+		j.poll()
+		return j.finished)
+	return j
+
+
+func test_pack_job() -> void:
+	var srv := HttpTestServer.new()
+	check(srv.start(), "test server listens", "port %d" % srv.port)
+	var data := _blob(1500 * 1024 + 7, 11)
+	srv.files["a.pck"] = data
+	var dir := "user://test_downloads/"
+	DirAccess.make_dir_recursive_absolute(dir)
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir + f)
+
+	var j := _job(srv, "/a.pck", dir + "a.pck", data)
+	check(j.error == "" and FileAccess.get_file_as_bytes(dir + "a.pck") == data, "full download, SHA-256 checked", j.error)
+
+	srv.requests.clear()
+	j = _job(srv, "/drop/a.pck", dir + "b.pck", data)
+	var ranges: Array = srv.requests.map(func(r): return int(r.range))
+	check(j.error == "" and FileAccess.get_file_as_bytes(dir + "b.pck") == data, "dropped connection: resumes and completes", j.error)
+	check(srv.requests.size() == 2 and ranges[1] > 0, "the resume asks only for the missing part", str(ranges))
+
+	j = _job(srv, "/bad/a.pck", dir + "c.pck", data)
+	check(j.error.contains("damaged") and not FileAccess.file_exists(dir + "c.pck") and not FileAccess.file_exists(dir + "c.pck.part"),
+		"a damaged file is refused and deleted", j.error)
+
+	j = _job(srv, "/redirect/a.pck", dir + "d.pck", data)
+	check(j.error == "" and FileAccess.file_exists(dir + "d.pck"), "follows a relative redirect on the same port", j.error)
+	j = _job(srv, "/away/a.pck", dir + "e.pck", data)
+	check(j.error == "" and FileAccess.file_exists(dir + "e.pck"), "follows an absolute redirect", j.error)
+
+	j = _job(srv, "/missing.pck", dir + "f.pck", data)
+	check(j.error.contains("404"), "a missing file reports the server's answer", j.error)
+
+	# A stale partial file bigger than the real one: the server says 416, start again.
+	var big := FileAccess.open(dir + "g.pck.part", FileAccess.WRITE)
+	big.store_buffer(_blob(16, 3))
+	big.close()
+	var small := _blob(10, 5)
+	srv.files["small.pck"] = small
+	j = _job(srv, "/small.pck", dir + "g.pck", small)
+	check(j.error == "" and FileAccess.get_file_as_bytes(dir + "g.pck") == small, "a partial file that no longer fits is thrown away", j.error)
+
+	srv.files["m.json"] = '{"packs": []}'.to_utf8_buffer()
+	j = PackJob.new()
+	j.to_memory = true
+	j.start(srv.url("/m.json?nocache=1"))
+	_pump(srv, func() -> bool:
+		j.poll()
+		return j.finished)
+	check(j.error == "" and j.body.get_string_from_utf8() == '{"packs": []}', "small files download into memory", j.error)
+
+	srv.stop()
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir + f)
+
+
+func _test_pack(path: String) -> void:
+	var p := PCKPacker.new()
+	p.pck_start(path)
+	var tmp := "user://unit_pack_tmp/"
+	DirAccess.make_dir_recursive_absolute(tmp)
+	var hello := FileAccess.open(tmp + "hello.txt", FileAccess.WRITE)
+	hello.store_string("hello from a pack")
+	hello.close()
+	var idx := FileAccess.open(tmp + "pack_index.json", FileAccess.WRITE)
+	idx.store_string('{"id": "unit_test", "files": []}')
+	idx.close()
+	p.add_file("res://dlc/unit_test/hello.txt", ProjectSettings.globalize_path(tmp + "hello.txt"))
+	p.add_file("res://dlc/unit_test/pack_index.json", ProjectSettings.globalize_path(tmp + "pack_index.json"))
+	p.flush()
+
+
+func test_packs_flow() -> void:
+	var srv := HttpTestServer.new()
+	srv.start()
+	var root := "user://test_packs/"
+	DirAccess.make_dir_recursive_absolute(root)
+	for f in DirAccess.get_files_at(root):
+		DirAccess.remove_absolute(root + f)
+	_test_pack("user://unit_test-sd-v1.pck")
+	var pck := FileAccess.get_file_as_bytes("user://unit_test-sd-v1.pck")
+	DirAccess.remove_absolute("user://unit_test-sd-v1.pck")
+	srv.files["unit_test-sd-v1.pck"] = pck
+	var manifest := {"format": 1, "packs": [
+		{"id": "unit_test", "title": "Unit test", "version": 1, "full": false, "min_app": 1,
+			"variants": {"sd": {"file": "unit_test-sd-v1.pck", "bytes": pck.size(), "sha256": _sha(pck)}}},
+		{"id": "future", "title": "Future", "version": 1, "min_app": 99, "variants": {"sd": {"file": "x.pck", "bytes": 1}}},
+	]}
+	srv.files["manifest.json"] = JSON.stringify(manifest).to_utf8_buffer()
+
+	var keep_root := Packs.root
+	var keep_url := Packs.base_url
+	Packs.use_root(root)
+	Packs.base_url = srv.url("/")
+	Packs.refresh_manifest()
+	_pump(srv, func() -> bool:
+		Packs._process(DT)
+		return Packs.manifest_status != "loading")
+	check(Packs.manifest_status == "ok" and Packs.manifest_pack("unit_test").size() > 0, "reads the manifest", Packs.manifest_status)
+	check(FileAccess.file_exists(root + "manifest.json"), "keeps a copy of the manifest for offline use")
+	check(Packs.download("future") != "", "a pack for a newer app is refused")
+	check(Packs.info("future").too_new, "the Downloads list marks it")
+	check(Packs.download("nope") != "", "an unknown pack is refused")
+
+	check(Packs.info("unit_test").state == "remote", "not installed yet")
+	var done := []
+	var on_done := func(id: String, ok: bool, msg: String) -> void: done.append([id, ok, msg])
+	Packs.pack_done.connect(on_done)
+	check(Packs.download("unit_test", "sd") == "", "download starts")
+	check(Packs.info("unit_test").state == "downloading", "shown as downloading")
+	_pump(srv, func() -> bool:
+		Packs._process(DT)
+		return not Packs.busy())
+	Packs.pack_done.disconnect(on_done)
+	check(done.size() == 1 and done[0][1], "download finishes", str(done))
+	check(Packs.is_installed("unit_test") and FileAccess.get_file_as_string("res://dlc/unit_test/hello.txt") == "hello from a pack",
+		"the pack is mounted and its files can be read")
+	check(Packs.info("unit_test").state == "installed" and Packs.installed_bytes() == pck.size(), "listed as installed with its size")
+
+	var msg := Packs.remove("unit_test")
+	check(msg.contains("next start") and Packs.info("unit_test").state == "restart", "removing a mounted pack waits for a restart", msg)
+	check(FileAccess.file_exists(root + "unit_test-sd-v1.pck"), "the file stays until then")
+	Packs._apply_pending()
+	check(not FileAccess.file_exists(root + "unit_test-sd-v1.pck"), "the next start deletes it")
+
+	var keep_variant := str(GameState.settings.art_variant)
+	GameState.settings.art_variant = ""
+	check(Packs.variant_for_level(0) == "sd" and Packs.variant_for_level(1) == "sd", "Lite and Medium get Standard art")
+	check(Packs.variant_for_level(2) == "hd" and Packs.variant_for_level(3) == "hd", "High and Ultra get HD art")
+	GameState.settings.art_variant = "sd"
+	check(Packs.variant_for_level(3) == "sd", "the player's choice wins")
+	GameState.settings.art_variant = keep_variant
+	check(Packs.size_text(25 * 1048576) == "25 MB" and Packs.size_text(3 * 1073741824) == "3.0 GB", "sizes read as MB and GB")
+
+	srv.stop()
+	Packs.use_root(keep_root)
+	Packs.base_url = keep_url
+	for f in DirAccess.get_files_at(root):
+		DirAccess.remove_absolute(root + f)

@@ -153,7 +153,7 @@ func _build_ui() -> void:
 	fp.add_theme_font_size_override("font_size", 28)
 	fp.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 	fp.pressed.connect(show_shop)
-	for d in [["Flight School", show_lessons], ["Passenger Flights", show_missions], ["Challenges", show_challenges], ["Free Flight", show_free], ["Hangar", show_hangar], ["Pilot Logbook", show_logbook], ["Settings", show_settings]]:
+	for d in [["Flight School", show_lessons], ["Passenger Flights", show_missions], ["Challenges", show_challenges], ["Free Flight", show_free], ["Hangar", show_hangar], ["Pilot Logbook", show_logbook], ["Downloads", show_downloads], ["Settings", show_settings]]:
 		var b := Button.new()
 		b.text = d[0]
 		b.custom_minimum_size = Vector2(480, 76)
@@ -596,6 +596,14 @@ func show_logbook() -> void:
 		_content.add_child(l)
 
 
+## Art packs from the cloud (scripts/ui/downloads.gd): sizes, download, update, remove.
+func show_downloads() -> void:
+	_clear("Downloads", "Premium art downloads from the cloud, so the app stays small. Without it the game uses the built-in look, and packs already on the phone work offline.")
+	var d := DownloadsPanel.new()
+	d.name = "Downloads"
+	_content.add_child(d)
+
+
 func show_settings() -> void:
 	_apply_quality()
 	_clear("Settings")
@@ -607,7 +615,8 @@ func show_settings() -> void:
 	_option_row("Look-around", ["Stay", "Return"], "glance_return", "Drag the windscreen to look around.  Return: like a pilot's glance, the view drifts back to straight ahead a moment after you let go.  Stay: it stays where you left it (double-tap to recentre).")
 	_option_row("Panel lights", ["Night", "Dim", "Full"], "panel_light", "Brightness of the instrument panel and screens. Night or Dim is easier on the eyes in a dark room.")
 	_option_row("Hand", ["Right-handed", "Left-handed"], "left_hand", "Left-handed: the stick goes on the right side of the panel and the thrust levers on the left.")
-	_option_row("Graphics quality", GameState.QUALITY_NAMES, "quality", "Low for older phones (fewer clouds, trees and effects, no shadows). High adds shadows, MSAA and full effects.")
+	_option_row("Graphics quality", GameState.QUALITY_NAMES, "quality", "Lite for older phones (fewer clouds, trees and effects, no shadows). High adds shadows and MSAA. Ultra: full resolution and the longest shadows, for the fastest phones. Chosen automatically at first start.")
+	Graphics.apply()
 	for opt in [["coach", "Coach: tell me every step (plain English)"], ["hand_hints", "Show me with a hand when I'm stuck"], ["landing_guide", "Landing guide card on every approach"], ["traffic_labels", "Labels on other aircraft and vehicles"], ["flight_guidance", "Flight director & sky-path hoops"], ["haptics", "Vibration (touchdown, stall, warnings)"]]:
 		var cb2 := CheckButton.new()
 		cb2.text = opt[1]
